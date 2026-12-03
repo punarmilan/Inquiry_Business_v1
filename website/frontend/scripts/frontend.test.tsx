@@ -119,6 +119,20 @@ describe('public frontend interactions', () => {
     expect(container.querySelector('.qrPanel svg title')?.textContent).toContain('Play Store');
   });
 
+  it('serves the account deletion page at /delete-account and via footer link', async () => {
+    await render();
+    await click(container.querySelector('.footerLinks a[href="/delete-account"]')!);
+    expect(window.location.pathname).toBe('/delete-account');
+    expect(container.querySelector('h1')?.textContent).toContain('Delete your InquiryExperts account');
+    expect(container.textContent).toContain('Delete Account');
+    expect(container.textContent).toContain('support@inquiryexperts.app');
+    expect(container.querySelectorAll('.deleteTable tbody tr').length).toBeGreaterThanOrEqual(4);
+
+    window.history.replaceState(null, '', '/delete-account');
+    await render();
+    expect(container.querySelector('.deleteForm')).not.toBeNull();
+  });
+
   it('supports Escape, focus restoration and a contained mobile menu tab cycle', async () => {
     await render();
     const toggle = container.querySelector<HTMLButtonElement>('.menuToggle')!;

@@ -2,9 +2,11 @@ import { navItems } from '../constants';
 import { categories } from '../data/siteData';
 import type { BaseRoutePath, RoutePath } from '../types';
 
+const EXTRA_ROUTES: BaseRoutePath[] = ['/delete-account'];
+
 export function getCurrentRoute(): RoutePath {
   const path = window.location.pathname;
-  if (navItems.some((item) => item.path === path)) {
+  if (navItems.some((item) => item.path === path) || EXTRA_ROUTES.includes(path as BaseRoutePath)) {
     return path as BaseRoutePath;
   }
 

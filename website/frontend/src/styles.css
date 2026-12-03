@@ -2011,3 +2011,227 @@ h3 {
     grid-template-columns: 1fr;
   }
 }
+
+.deleteAccountSection {
+  display: grid;
+  gap: 24px;
+  margin-bottom: 56px;
+}
+
+.deleteGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.deleteCard {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(22px, 3vw, 32px);
+  box-shadow: var(--shadow);
+}
+
+.deleteCardHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.deleteCardHead .eyebrow {
+  margin-bottom: 4px;
+}
+
+.deleteCardHead h2 {
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  margin: 0;
+}
+
+.deleteCardIcon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--orange-soft);
+  color: var(--orange);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.deleteLead {
+  color: var(--muted);
+  font-size: 0.94rem;
+  line-height: 1.65;
+  margin-bottom: 16px;
+}
+
+.deleteSteps {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  display: grid;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+.deleteNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border-left: 4px solid var(--offer);
+  background: var(--offer-soft);
+  color: #5c2a12;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.deleteNotice p {
+  margin: 0;
+}
+
+.deleteLink {
+  color: var(--orange);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.deleteForm {
+  display: grid;
+  gap: 14px;
+}
+
+.deleteField {
+  display: grid;
+  gap: 6px;
+}
+
+.deleteField label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.deleteField input,
+.deleteField select,
+.deleteField textarea {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #f8fafb;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+.deleteField input:focus,
+.deleteField select:focus,
+.deleteField textarea:focus {
+  outline: 2px solid rgba(15, 125, 127, 0.25);
+  border-color: var(--orange);
+  background: #ffffff;
+}
+
+.deleteSubmit {
+  width: 100%;
+  border: 0;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.deleteSuccess {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--green-soft);
+  border: 1px solid var(--green);
+  color: var(--green);
+}
+
+.deleteSuccess strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.deleteSuccess p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.deleteTableHead .eyebrow {
+  margin-bottom: 4px;
+}
+
+.deleteTableHead h2 {
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  margin-bottom: 16px;
+}
+
+.deleteTableWrap {
+  overflow-x: auto;
+}
+
+.deleteTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.deleteTable th,
+.deleteTable td {
+  padding: 12px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.deleteTable th {
+  font-weight: 700;
+  color: var(--ink);
+  background: #f4f8f9;
+}
+
+.deleteTable td {
+  color: var(--muted);
+}
+
+.deleteBadge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.deleteBadge.deleted {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.deleteBadge.retained {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.footerLinks {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+@media (max-width: 860px) {
+  .deleteGrid {
+    grid-template-columns: 1fr;
+  }
+}

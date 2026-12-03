@@ -4,6 +4,7 @@ import { ScrollTrigger } from './animations/motion';
 import { useReducedMotion } from './hooks/useReducedMotion';
 import Navbar from './components/Navbar';
 import DownloadPage from './pages/DownloadPage';
+import DeleteAccountPage from './pages/DeleteAccountPage';
 import FeaturesPage from './pages/FeaturesPage';
 import HomePage from './pages/HomePage';
 import ServiceDetailPage from './pages/ServiceDetailPage';
@@ -56,8 +57,16 @@ function App() {
       {activeService && <ServiceDetailPage service={activeService} navigate={navigate} />}
       {route === '/features' && <FeaturesPage />}
       {route === '/download' && <DownloadPage />}
+      {route === '/delete-account' && <DeleteAccountPage />}
       </main>
-      <footer className="experienceFooter"><strong>Inquiry<span>Experts</span></strong><p>A little closer. A lot more possible.</p><a href="#top">Back to top ↑</a></footer>
+      <footer className="experienceFooter">
+        <strong>Inquiry<span>Experts</span></strong>
+        <p>A little closer. A lot more possible.</p>
+        <div className="footerLinks">
+          <a href="/delete-account" onClick={event => navigate(event, '/delete-account')}>Delete Account</a>
+          <a href="#top">Back to top ↑</a>
+        </div>
+      </footer>
     </div></MotionConfig>
   );
 }

@@ -15,7 +15,7 @@ export type ServiceItem = IconText & {
   intro: string;
 };
 
-export type BaseRoutePath = '/' | '/work-hub' | '/services' | '/features' | '/download';
+export type BaseRoutePath = '/' | '/work-hub' | '/services' | '/features' | '/download' | '/delete-account';
 export type RoutePath = BaseRoutePath | `/services/${string}`;
 
 export type NavItem = {
