@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+has_docker_edge_proxy() {
+  local docker_cmd=()
+  if command -v docker >/dev/null 2>&1; then
+    if docker ps -q >/dev/null 2>&1; then
+      docker_cmd=(docker)
+    elif sudo -n docker ps -q >/dev/null 2>&1; then
+      docker_cmd=(sudo docker)
+    fi
+  fi
+  [ "${#docker_cmd[@]}" -gt 0 ] || return 1
+  [ -n "$("${docker_cmd[@]}" ps -q --filter 'publish=80' 2>/dev/null || true)" ] ||
+    [ -n "$("${docker_cmd[@]}" ps -q --filter 'publish=443' 2>/dev/null || true)" ]
+}
+
+# On hosts where a containerized reverse proxy (e.g. lovenzea-gateway / NPM / Caddy)
+# owns ports 80/443 and systemd nginx is intentionally inactive/disabled, do not try
+# to start host nginx (which would fail with EADDRINUSE).
+if ! sudo systemctl is-active --quiet nginx && has_docker_edge_proxy; then
+  echo "Docker reverse proxy already owns ports 80/443; skipping host nginx configuration/restart."
+  exit 0
+fi
+
 backup_dir="/var/backups/inquiryexperts-nginx/$(date -u +%Y%m%d%H%M%S)"
 sudo mkdir -p "$backup_dir"
 
