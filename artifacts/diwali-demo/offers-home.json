@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "rendererVersion": 3,
+  "kind": "page",
+  "key": "offersHome",
+  "slots": {
+    "beforeContent": [
+      {
+        "id": "diwali_welcome",
+        "type": "heroBanner",
+        "props": {
+          "title": {
+            "en": "Shubh Diwali!",
+            "hi": "शुभ दीपावली!"
+          },
+          "subtitle": {
+            "en": "Light up your celebrations with offers from nearby businesses.",
+            "hi": "अपने आस-पास के व्यवसायों के ऑफ़र के साथ त्योहार की खुशियाँ बढ़ाएँ।"
+          },
+          "buttonLabel": {
+            "en": "Explore festive offers",
+            "hi": "त्योहार के ऑफ़र देखें"
+          },
+          "action": "offers.openAll",
+          "colorToken": "text",
+          "backgroundToken": "surface"
+        }
+      },
+      {
+        "id": "diwali_diya",
+        "type": "lottie",
+        "props": {
+          "assetId": "6ad5caef2975ba000d0d2a35",
+          "fallback": {
+            "en": "Wishing you a bright and joyful Diwali",
+            "hi": "आपकी दीपावली रोशनी और खुशियों से भरपूर हो"
+          },
+          "width": 160,
+          "height": 120,
+          "alignment": "center",
+          "speed": 0.8,
+          "loop": true,
+          "loopCount": 2
+        }
+      },
+      {
+        "id": "diwali_nearby_heading",
+        "type": "text",
+        "props": {
+          "text": {
+            "en": "Diwali picks near you",
+            "hi": "आपके पास दीपावली के खास ऑफ़र"
+          },
+          "variant": "heading",
+          "colorToken": "text",
+          "backgroundToken": "background"
+        }
+      },
+      {
+        "id": "diwali_nearby_offers",
+        "type": "offerRail",
+        "props": {
+          "source": "nearby",
+          "variant": "compact",
+          "limit": 4
+        }
+      },
+      {
+        "id": "diwali_spacing",
+        "type": "spacer",
+        "props": {
+          "height": 12
+        }
+      }
+    ],
+    "afterContent": [
+      {
+        "id": "diwali_local_message",
+        "type": "text",
+        "props": {
+          "text": {
+            "en": "Celebrate local this Diwali. Discover the businesses that brighten your neighbourhood.",
+            "hi": "इस दीपावली स्थानीय व्यवसायों के साथ खुशियाँ बाँटें। अपने पड़ोस की दुकानों और सेवाओं को जानें।"
+          },
+          "variant": "body",
+          "colorToken": "textSecondary",
+          "backgroundToken": "surface"
+        }
+      },
+      {
+        "id": "diwali_business_action",
+        "type": "actionLink",
+        "props": {
+          "label": {
+            "en": "Bring your business to the celebration",
+            "hi": "अपने व्यवसाय को भी इस उत्सव से जोड़ें"
+          },
+          "action": "business.openCenter"
+        }
+      }
+    ]
+  }
+}

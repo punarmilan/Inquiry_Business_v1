@@ -1,0 +1,51 @@
+{
+  "completedAt": "2026-10-29T12:23:25.544Z",
+  "adminUnitTests": {
+    "passed": 20
+  },
+  "runtimeAndApiTests": {
+    "passed": 89,
+    "skipped": 1,
+    "failed": 0
+  },
+  "browser": {
+    "passed": true,
+    "isolatedApi": true,
+    "realDataChanged": false,
+    "checks": [
+      "canvas selection",
+      "live text and typography",
+      "icon selection",
+      "image crop/upload",
+      "light/dark",
+      "unsaved screen-switch recovery",
+      "save failure/retry",
+      "save/validate/publish",
+      "390px viewport",
+      "keyboard focus"
+    ],
+    "generation": 3,
+    "publishCount": 1,
+    "overflow": {
+      "content": 380,
+      "viewport": 390
+    }
+  },
+  "adminBuild": "passed",
+  "mobileTypecheck": "passed",
+  "lint": "passed with 5 pre-existing warnings",
+  "backendParity": "passed",
+  "staticAudit": {
+    "errors": 23,
+    "editorFindings": 0
+  },
+  "live": {
+    "environment": "local",
+    "apiPorts": [
+      5000,
+      5001
+    ],
+    "publishedDiwaliGeneration": 2,
+    "privateImageEndpointRequiresAuth": true
+  }
+}

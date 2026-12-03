@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { ArrowLeft, ChevronRight, Crown, LifeBuoy, LogOut, MapPin, MoreVertical, Store, Tag, UserCog, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, Crown, LifeBuoy, LogOut, MapPin, MoreVertical, Store, Tag, Trash2, UserCog, type LucideIcon } from 'lucide-react-native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -81,6 +81,9 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
           <Menu appearance={appearance} icon={LifeBuoy} title={t('help')} onPress={() => navigation.navigate('HelpSupport')} />
           <Menu appearance={appearance} icon={LogOut} title={t('logout')} onPress={confirmLogout} last emphasized />
         </View>
+        <View style={[styles.optionGroup, styles.dangerGroup, appearance.card]}>
+          <Menu appearance={appearance} icon={Trash2} title={t('deleteAccount')} subtitle={t('deleteAccountMenuSubtitle')} onPress={() => navigation.navigate('DeleteAccount')} last destructive />
+        </View>
       </View>
       <DynamicRenderer pageKey="profile" slot="afterContent" />
     </ScrollView>
@@ -89,14 +92,14 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
 
 const STROKE = 1.75;
 
-const Menu = ({ icon: Icon, title, subtitle, onPress, photo, last = false, emphasized = false, appearance }: { appearance: ReturnType<typeof useUIPage>; icon: LucideIcon; title: string; subtitle?: string; onPress: () => void; photo?: string; last?: boolean; emphasized?: boolean }) => (
+const Menu = ({ icon: Icon, title, subtitle, onPress, photo, last = false, emphasized = false, destructive = false, appearance }: { appearance: ReturnType<typeof useUIPage>; icon: LucideIcon; title: string; subtitle?: string; onPress: () => void; photo?: string; last?: boolean; emphasized?: boolean; destructive?: boolean }) => (
   <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [styles.menu, appearance.option('menuVariant') === 'separated' && { marginVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.border }, last && styles.lastMenu, pressed && styles.pressed]}>
-    {photo ? <Image source={{ uri: photo }} style={styles.menuPhoto} resizeMode="cover" /> : <View style={styles.menuIcon}><Icon size={24} color={appearance.iconColor} strokeWidth={STROKE} /></View>}
+    {photo ? <Image source={{ uri: photo }} style={styles.menuPhoto} resizeMode="cover" /> : <View style={styles.menuIcon}><Icon size={24} color={destructive ? theme.colors.danger : appearance.iconColor} strokeWidth={STROKE} /></View>}
     <View style={styles.flex}>
-      <Text numberOfLines={1} style={[styles.menuTitle, emphasized && styles.emphasizedText]}>{title}</Text>
+      <Text numberOfLines={1} style={[styles.menuTitle, emphasized && styles.emphasizedText, destructive && styles.destructiveText]}>{title}</Text>
       {subtitle ? <Text numberOfLines={2} style={styles.menuSubtitle}>{subtitle}</Text> : null}
     </View>
-    <ChevronRight size={21} color={theme.colors.textMuted} strokeWidth={STROKE} />
+    <ChevronRight size={21} color={destructive ? theme.colors.danger : theme.colors.textMuted} strokeWidth={STROKE} />
   </Pressable>
 );
 
@@ -117,6 +120,7 @@ const styles = createThemedStyles((c) => ({
   options: { paddingHorizontal: 16, paddingTop: 20 },
 
   optionGroup: { borderWidth: 1, borderColor: c.border, borderRadius: 24, backgroundColor: c.surface, overflow: 'hidden' },
+  dangerGroup: { marginTop: 14, borderColor: c.danger },
   menu: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 13, marginHorizontal: 10, paddingHorizontal: 7, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: c.divider },
   lastMenu: { borderBottomWidth: 0 },
   pressed: { backgroundColor: c.surfaceAlt },
@@ -127,4 +131,5 @@ const styles = createThemedStyles((c) => ({
   menuSubtitle: { fontSize: 12.5, lineHeight: 17, color: c.textMuted, marginTop: 2 },
   noBusinessText: { flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 17, color: c.textSecondary },
   emphasizedText: { color: c.text },
+  destructiveText: { color: c.danger, fontWeight: '600' },
 }));

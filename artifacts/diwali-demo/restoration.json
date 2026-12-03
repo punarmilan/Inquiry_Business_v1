@@ -1,0 +1,22 @@
+{
+  "previousGeneration": 2,
+  "previousReleaseId": "6ae32e28c3d1efdedad6b1cc",
+  "restored": true,
+  "publications": [
+    {
+      "kind": "page",
+      "draftId": "6ae33c0a24fc0861af7c1de8",
+      "generation": 3,
+      "releaseId": "6ae33c0a24fc0861af7c1df9"
+    },
+    {
+      "kind": "theme",
+      "draftId": "6ae33c0a24fc0861af7c1dfc",
+      "generation": 4,
+      "releaseId": "6ae33c0a24fc0861af7c1e08"
+    }
+  ],
+  "generation": 4,
+  "releaseId": "6ae33c0a24fc0861af7c1e08",
+  "verifiedAt": "2026-10-29T12:28:58.349Z"
+}

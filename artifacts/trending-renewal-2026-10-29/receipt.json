@@ -1,0 +1,62 @@
+{
+  "renewed": true,
+  "requestedAt": "2026-10-29T12:36:08.555Z",
+  "localExpiry": "29 November 2026, 23:59:59 IST",
+  "expiresAt": "2026-11-29T18:29:59.999Z",
+  "original": [
+    {
+      "id": "6a953d338864ae757e1643c7",
+      "title": "CHICKEN\nCOMBO",
+      "startsAt": "2026-08-31T08:29:33.192Z",
+      "expiresAt": "2026-09-30T08:29:33.192Z"
+    },
+    {
+      "id": "6a954447298ce8943cebf70f",
+      "title": "COFFEE\n& DESSERT",
+      "startsAt": "2026-08-31T09:06:36.866Z",
+      "expiresAt": "2026-09-30T09:06:36.866Z"
+    },
+    {
+      "id": "6a954532298ce8943cebf74f",
+      "title": "CAKE\nSPECIAL",
+      "startsAt": "2026-08-31T09:10:22.838Z",
+      "expiresAt": "2026-10-02T09:10:00.000Z"
+    },
+    {
+      "id": "6aa256156ba113451ffe3849",
+      "title": "WEEKEND SPECIAL",
+      "startsAt": "2026-09-10T07:02:32.412Z",
+      "expiresAt": "2026-10-10T07:02:32.412Z"
+    },
+    {
+      "id": "6aa25ef06ba113451ffe3a1a",
+      "title": "CHICKEN\nCOMBO",
+      "startsAt": "2026-09-10T07:39:59.381Z",
+      "expiresAt": "2026-10-10T07:39:59.381Z"
+    },
+    {
+      "id": "6aa7a95b4974ad4d346d861c",
+      "title": "GOOD FOOD.\nGOOD MOOD.",
+      "startsAt": "2026-09-14T07:58:23.571Z",
+      "expiresAt": "2026-10-14T07:58:23.571Z"
+    }
+  ],
+  "updated": [
+    "6a953d338864ae757e1643c7",
+    "6a954447298ce8943cebf70f",
+    "6a954532298ce8943cebf74f",
+    "6aa256156ba113451ffe3849",
+    "6aa25ef06ba113451ffe3a1a",
+    "6aa7a95b4974ad4d346d861c"
+  ],
+  "verifiedAt": "2026-10-29T12:36:08.748Z",
+  "visibleTrendingIds": [
+    "6aa7a95b4974ad4d346d861c",
+    "6aa256156ba113451ffe3849",
+    "6a954447298ce8943cebf70f",
+    "6aa25ef06ba113451ffe3a1a",
+    "6a954532298ce8943cebf74f",
+    "6a953d338864ae757e1643c7"
+  ],
+  "nearbyCount": 6
+}

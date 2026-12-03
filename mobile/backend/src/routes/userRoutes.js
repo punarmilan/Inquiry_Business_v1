@@ -19,6 +19,7 @@ const userIdSchema = Joi.object({
 router.get('/profile', requireAuth, userController.getProfile);
 router.post('/profile', requireAuth, validate(upsertProfileSchema), userController.upsertProfile);
 router.put('/profile', requireAuth, validate(upsertProfileSchema), userController.updateProfile);
+router.delete('/profile', requireAuth, userController.deleteAccount);
 router.get('/:id/rating', requireAuth, validate(userIdSchema), userController.getUserRating);
 router.get('/:id/profile', requireAuth, validate(userIdSchema), userController.getPublicProfile);
 

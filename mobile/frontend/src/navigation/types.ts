@@ -90,6 +90,7 @@ export type MoreStackParamList = {
   ChatList: undefined;
   ChatThread: ChatThreadParams;
   Settings: undefined;
+  DeleteAccount: undefined;
   HelpSupport: undefined;
   AiAssistant: undefined;
   OfferDetails: { offerId: string; latitude?: number; longitude?: number };
@@ -100,6 +101,7 @@ export type ProfileStackParamList = {
   ProfileMain: undefined;
   SavedLocations: undefined;
   Settings: undefined;
+  DeleteAccount: undefined;
   HelpSupport: undefined;
   Faq: undefined;
   AiAssistant: undefined;

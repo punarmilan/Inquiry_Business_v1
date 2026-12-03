@@ -24,6 +24,7 @@ import {
   requestAccountTypeChange as apiRequestAccountTypeChange,
   cancelAccountTypeChangeRequest as apiCancelAccountTypeChangeRequest,
   getProfile as apiGetProfile,
+  deleteAccount as apiDeleteAccount,
   listMyBusinesses as apiListMyBusinesses,
   addWalletMoney as apiAddWalletMoney,
   withdrawWalletMoney as apiWithdrawWalletMoney,
@@ -181,6 +182,7 @@ interface AppContextValue {
   cancelAccountTypeChangeRequest: () => Promise<void>;
   addWalletMoney: (amount: number) => Promise<void>;
   withdrawWalletMoney: (amount: number) => Promise<void>;
+  deleteAccount: () => Promise<void>;
   logout: () => void;
 
   remoteSettings: RemoteSettings;
@@ -579,12 +581,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [tokens]
   );
 
-  const logout = useCallback(() => {
-    // Clear the API client's module-level session before any pending request can
-    // refresh or restore the old credentials. The persistence write below is
-    // intentionally synchronous from the auth flow's perspective as well.
-    const refreshToken = getAuthTokens()?.refreshToken;
-    if (refreshToken) apiLogoutSession(refreshToken).catch(() => {});
+  const clearLocalSession = useCallback(() => {
     setAuthTokens(null);
     clearSessionTokens().catch(() => {});
     disconnectSocket();
@@ -603,6 +600,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAnnouncementSeen(true);
     setWelcome(null);
   }, []);
+
+  const logout = useCallback(() => {
+    // Clear the API client's module-level session before any pending request can
+    // refresh or restore the old credentials. The persistence write below is
+    // intentionally synchronous from the auth flow's perspective as well.
+    const refreshToken = getAuthTokens()?.refreshToken;
+    if (refreshToken) apiLogoutSession(refreshToken).catch(() => {});
+    clearLocalSession();
+  }, [clearLocalSession]);
+
+  const deleteAccount = useCallback(async () => {
+    if (!tokens) throw new Error('Not authenticated');
+    await apiDeleteAccount(tokens.accessToken);
+    clearLocalSession();
+  }, [tokens, clearLocalSession]);
 
   // Keeps api.ts's module-level token copy in sync so request() can silently refresh an
   // expired access token and retry, mid-request, without every call site needing to care.
@@ -736,6 +748,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cancelAccountTypeChangeRequest,
       addWalletMoney,
       withdrawWalletMoney,
+      deleteAccount,
       logout,
       remoteSettings,
       categories,
@@ -782,6 +795,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cancelAccountTypeChangeRequest,
       addWalletMoney,
       withdrawWalletMoney,
+      deleteAccount,
       logout,
       remoteSettings,
       categories,

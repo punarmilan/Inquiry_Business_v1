@@ -1,0 +1,36 @@
+{
+  "passed": true,
+  "isolatedApi": true,
+  "realDataChanged": false,
+  "checks": [
+    "canvas selection",
+    "live text and typography",
+    "icon selection",
+    "image crop/upload",
+    "light/dark",
+    "unsaved screen-switch recovery",
+    "save failure/retry",
+    "save/validate/publish",
+    "390px viewport",
+    "keyboard focus",
+    "native home controls",
+    "Lottie upload and preview",
+    "multiple card/banner animations",
+    "renderer-5 publication",
+    "app content sidebar and overview",
+    "trending load failure and retry",
+    "trending publication preserves existing banner",
+    "320/390/768px navigation",
+    "drawer Escape and trigger focus",
+    "unsaved sidebar cancellation",
+    "explicit discard through mobile menu",
+    "reduced motion drawer opacity"
+  ],
+  "generation": 5,
+  "publishCount": 3,
+  "showcaseSaves": 1,
+  "overflow": {
+    "content": 380,
+    "viewport": 390
+  }
+}

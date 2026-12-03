@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "kind": "theme",
+  "key": "global",
+  "modes": {
+    "light": {
+      "colors": {
+        "primary": "#C5620B",
+        "primaryBright": "#F5A623",
+        "primaryDark": "#8A3D05",
+        "accent": "#B24D08",
+        "background": "#FFF8ED",
+        "surface": "#FFFFFF",
+        "text": "#3F230E",
+        "textSecondary": "#75563D",
+        "border": "#E8D1B5",
+        "backdropStart": "#FFF1D6",
+        "backdropEnd": "#FFF8ED"
+      }
+    },
+    "dark": {
+      "colors": {
+        "primary": "#C5620B",
+        "primaryBright": "#F5A623",
+        "primaryDark": "#8A3D05",
+        "accent": "#B24D08",
+        "background": "#1D1210",
+        "surface": "#30201B",
+        "text": "#FFF3DF",
+        "textSecondary": "#D6B99D",
+        "border": "#674936",
+        "backdropStart": "#2E180F",
+        "backdropEnd": "#1D1210"
+      }
+    }
+  }
+}

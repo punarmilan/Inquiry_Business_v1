@@ -1,0 +1,220 @@
+{
+    "success":  true,
+    "releaseId":  "6ae33c0a24fc0861af7c1e08",
+    "generation":  4,
+    "schemaVersion":  1,
+    "rendererVersion":  1,
+    "enabled":  true,
+    "useNativeFallback":  false,
+    "fallbackReason":  null,
+    "serverTime":  "2026-10-31T12:07:53.292Z",
+    "refreshAfter":  "2026-10-31T12:08:53.292Z",
+    "validUntil":  "2026-11-07T12:07:53.292Z",
+    "base":  {
+                 "pages":  {
+                               "onboarding":  {
+                                                  "schemaVersion":  1,
+                                                  "kind":  "page",
+                                                  "key":  "onboarding",
+                                                  "rendererVersion":  1,
+                                                  "slots":  {
+                                                                "beforeContent":  [
+
+                                                                                  ],
+                                                                "afterContent":  [
+
+                                                                                 ]
+                                                            }
+                                              },
+                               "login":  {
+                                             "schemaVersion":  1,
+                                             "kind":  "page",
+                                             "key":  "login",
+                                             "rendererVersion":  1,
+                                             "slots":  {
+                                                           "beforeContent":  [
+
+                                                                             ],
+                                                           "afterContent":  [
+
+                                                                            ]
+                                                       }
+                                         },
+                               "otp":  {
+                                           "schemaVersion":  1,
+                                           "kind":  "page",
+                                           "key":  "otp",
+                                           "rendererVersion":  1,
+                                           "slots":  {
+                                                         "beforeContent":  [
+
+                                                                           ],
+                                                         "afterContent":  [
+
+                                                                          ]
+                                                     }
+                                       },
+                               "profileSetup":  {
+                                                    "schemaVersion":  1,
+                                                    "kind":  "page",
+                                                    "key":  "profileSetup",
+                                                    "rendererVersion":  1,
+                                                    "slots":  {
+                                                                  "beforeContent":  [
+
+                                                                                    ],
+                                                                  "afterContent":  [
+
+                                                                                   ]
+                                                              }
+                                                },
+                               "offersHome":  {
+                                                  "schemaVersion":  1,
+                                                  "kind":  "page",
+                                                  "key":  "offersHome",
+                                                  "rendererVersion":  1,
+                                                  "slots":  {
+                                                                "beforeContent":  [
+
+                                                                                  ],
+                                                                "afterContent":  [
+
+                                                                                 ]
+                                                            }
+                                              },
+                               "offerDetails":  {
+                                                    "schemaVersion":  1,
+                                                    "kind":  "page",
+                                                    "key":  "offerDetails",
+                                                    "rendererVersion":  1,
+                                                    "slots":  {
+                                                                  "beforeContent":  [
+
+                                                                                    ],
+                                                                  "afterContent":  [
+
+                                                                                   ]
+                                                              }
+                                                },
+                               "servicesHome":  {
+                                                    "schemaVersion":  1,
+                                                    "kind":  "page",
+                                                    "key":  "servicesHome",
+                                                    "rendererVersion":  1,
+                                                    "slots":  {
+                                                                  "beforeContent":  [
+
+                                                                                    ],
+                                                                  "afterContent":  [
+
+                                                                                   ]
+                                                              }
+                                                },
+                               "serviceCategories":  {
+                                                         "schemaVersion":  1,
+                                                         "kind":  "page",
+                                                         "key":  "serviceCategories",
+                                                         "rendererVersion":  1,
+                                                         "slots":  {
+                                                                       "beforeContent":  [
+
+                                                                                         ],
+                                                                       "afterContent":  [
+
+                                                                                        ]
+                                                                   }
+                                                     },
+                               "serviceProviders":  {
+                                                        "schemaVersion":  1,
+                                                        "kind":  "page",
+                                                        "key":  "serviceProviders",
+                                                        "rendererVersion":  1,
+                                                        "slots":  {
+                                                                      "beforeContent":  [
+
+                                                                                        ],
+                                                                      "afterContent":  [
+
+                                                                                       ]
+                                                                  }
+                                                    },
+                               "businessCenter":  {
+                                                      "schemaVersion":  1,
+                                                      "kind":  "page",
+                                                      "key":  "businessCenter",
+                                                      "rendererVersion":  1,
+                                                      "slots":  {
+                                                                    "beforeContent":  [
+
+                                                                                      ],
+                                                                    "afterContent":  [
+
+                                                                                     ]
+                                                                }
+                                                  },
+                               "plans":  {
+                                             "schemaVersion":  1,
+                                             "kind":  "page",
+                                             "key":  "plans",
+                                             "rendererVersion":  1,
+                                             "slots":  {
+                                                           "beforeContent":  [
+
+                                                                             ],
+                                                           "afterContent":  [
+
+                                                                            ]
+                                                       }
+                                         },
+                               "more":  {
+                                            "schemaVersion":  1,
+                                            "kind":  "page",
+                                            "key":  "more",
+                                            "rendererVersion":  1,
+                                            "slots":  {
+                                                          "beforeContent":  [
+
+                                                                            ],
+                                                          "afterContent":  [
+
+                                                                           ]
+                                                      }
+                                        },
+                               "profile":  {
+                                               "schemaVersion":  1,
+                                               "kind":  "page",
+                                               "key":  "profile",
+                                               "rendererVersion":  1,
+                                               "slots":  {
+                                                             "beforeContent":  [
+
+                                                                               ],
+                                                             "afterContent":  [
+
+                                                                              ]
+                                                         }
+                                           }
+                           },
+                 "theme":  {
+                               "schemaVersion":  1,
+                               "kind":  "theme",
+                               "key":  "global",
+                               "modes":  {
+                                             "light":  {
+                                                           "colors":  {
+
+                                                                      }
+                                                       },
+                                             "dark":  {
+                                                          "colors":  {
+
+                                                                     }
+                                                      }
+                                         }
+                           }
+             },
+    "overlay":  null,
+    "assets":  {
+
+               }
+}

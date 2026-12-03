@@ -1,0 +1,29 @@
+{
+  "published": true,
+  "environment": "local admin / connected mobile development app",
+  "actor": {
+    "id": "6a927860c5a247e9f3a40d0e",
+    "name": "Suraj"
+  },
+  "previousGeneration": 0,
+  "previousReleaseId": null,
+  "assetId": "6ad5caef2975ba000d0d2a35",
+  "themeDraftId": "6ae32e28c3d1efdedad6b1b1",
+  "pageDraftId": "6ae32e28c3d1efdedad6b1b3",
+  "publications": [
+    {
+      "kind": "theme",
+      "releaseId": "6ae32e28c3d1efdedad6b1bc",
+      "generation": 1
+    },
+    {
+      "kind": "page",
+      "releaseId": "6ae32e28c3d1efdedad6b1cc",
+      "generation": 2
+    }
+  ],
+  "generation": 2,
+  "releaseId": "6ae32e28c3d1efdedad6b1cc",
+  "verifiedAt": "2026-10-29T11:29:44.884Z",
+  "publicRuntime": "http://localhost:5000/ui/runtime?rendererVersion=3&campaignVersion=1&locale=en"
+}

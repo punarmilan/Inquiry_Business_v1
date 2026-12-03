@@ -1,6 +1,11 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Worker = require('../models/Worker');
+const Business = require('../models/Business');
+const Offer = require('../models/Offer');
+const Notification = require('../models/Notification');
+const RefreshToken = require('../models/RefreshToken');
+const OtpVerification = require('../models/OtpVerification');
 const Rating = require('../models/Rating');
 const WalletTransaction = require('../models/WalletTransaction');
 const ApiError = require('../utils/ApiError');
@@ -277,10 +282,89 @@ const listWalletTransactions = asyncHandler(async (req, res) => {
   res.json({ success: true, ...paginatedResponse({ data, total, page, limit }) });
 });
 
+// Self-service account deletion: anonymizes personal data, releases phone/email so the
+// user can re-register fresh in the future, revokes active sessions, and hides any
+// linked provider/business/offer listings while keeping historical booking/payment refs intact.
+const deleteAccount = asyncHandler(async (req, res) => {
+  const user = req.user;
+  const originalPhone = user.phone;
+  const originalEmail = user.email;
+  const anonymizedPhone = `deleted_${user._id}_${Date.now()}`;
+
+  await User.updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        name: 'Deleted User',
+        phone: anonymizedPhone,
+        email: '',
+        photoUrl: '',
+        passwordHash: '',
+        education: '',
+        currentAddress: '',
+        languages: [],
+        savedOffers: [],
+        savedProviders: [],
+        termsAccepted: false,
+        isActive: false,
+        'aadhaarVerification.isVerified': false,
+        'kyc.status': 'not_started',
+        'kyc.aadhaarCardUrl': '',
+        'kyc.selfieUrl': '',
+        'kyc.drivingLicenseUrl': '',
+        'kyc.categoryDocuments': [],
+        'kyc.rejectionReason': '',
+        'wallet.status': 'not_started',
+        'wallet.upiId': '',
+        'wallet.bankAccountNumber': '',
+        'wallet.bankAccountHolderName': '',
+        'wallet.ifscCode': '',
+        'wallet.panNumber': '',
+        'wallet.rejectionReason': '',
+        'employerProfile.companyName': '',
+        'employerProfile.gstNumber': '',
+        'employerProfile.officeAddress': '',
+        'employerProfile.companyLogoUrl': '',
+        'employerProfile.companyVerificationRequested': false,
+        'workerProfile.skills': [],
+        'workerProfile.preferredWorkCategories': [],
+      },
+      $unset: {
+        dateOfBirth: '',
+        gender: '',
+        location: '',
+        termsAcceptedAt: '',
+        'aadhaarVerification.maskedLast4': '',
+        'aadhaarVerification.providerReferenceId': '',
+        'kyc.submittedAt': '',
+        'kyc.verifiedAt': '',
+        'wallet.setupCompletedAt': '',
+        'wallet.submittedAt': '',
+        'wallet.verifiedAt': '',
+        'workerProfile.experienceYears': '',
+        'workerProfile.workRadiusKm': '',
+      },
+    }
+  );
+
+  const identifiers = [originalPhone, originalEmail].filter(Boolean);
+  await Promise.all([
+    RefreshToken.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }),
+    ...(identifiers.length ? [OtpVerification.deleteMany({ identifier: { $in: identifiers } })] : []),
+    Worker.updateMany({ user: user._id }, { $set: { isActive: false, availability: 'offline' } }),
+    Business.updateMany({ owner: user._id }, { $set: { isActive: false } }),
+    Offer.updateMany({ owner: user._id }, { $set: { isActive: false } }),
+    Notification.deleteMany({ user: user._id }),
+  ]);
+
+  res.json({ success: true, message: 'Account deleted successfully' });
+});
+
 module.exports = {
   getProfile,
   upsertProfile,
   updateProfile,
+  deleteAccount,
   requestAccountTypeChange,
   cancelAccountTypeChangeRequest,
   getUserRating,

@@ -603,6 +603,12 @@ export const cancelAccountTypeChangeRequest = (accessToken: string) =>
     accessToken,
   });
 
+export const deleteAccount = (accessToken: string) =>
+  request<{ success: true; message: string }>('/users/profile', {
+    method: 'DELETE',
+    accessToken,
+  });
+
 // ---- Wallet ----
 
 export const addWalletMoney = (accessToken: string, amount: number) =>

@@ -76,7 +76,7 @@ function nativeScreen({ api = {}, app = {}, options = {}, mocks = {} } = {}) {
     '@react-navigation/bottom-tabs': { useBottomTabBarHeight: () => 60 },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 20, bottom: 20 }) },
     '@expo/vector-icons': { MaterialCommunityIcons: 'Icon' },
-    'lucide-react-native': Object.fromEntries(['ArrowLeft','ChevronRight','Crown','LifeBuoy','LogOut','MapPin','MoreVertical','Store','Tag','UserCog','Bookmark','CreditCard','Bell','Languages','FileText','ShieldCheck','Tags','Siren','X'].map((name) => [name, name])),
+    'lucide-react-native': Object.fromEntries(['ArrowLeft','ChevronRight','Crown','LifeBuoy','LogOut','MapPin','MoreVertical','Store','Tag','Trash2','UserCog','Bookmark','CreditCard','Bell','Languages','FileText','ShieldCheck','Tags','Siren','X'].map((name) => [name, name])),
     'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Path', Rect: 'Rect', Circle: 'Circle', Defs: 'Defs', LinearGradient: 'SvgGradient', Stop: 'Stop' },
     './ServiceUI': { ServiceHeader: 'ServiceHeader', ServiceSearch: 'ServiceSearch', ServiceImage: 'ServiceImage', ServiceBackdrop: 'ServiceBackdrop', safeIcon: () => 'tools', isEmergencyCategory: (name) => /police/i.test(name), serviceColors: { background: '#FFFFFF', teal: '#118F91' }, ui: {} },
     './OfferUI': { colors: { bg: '#FFFFFF', ink: '#111111', teal: '#118F91' }, money: (value) => String(value), whatsappUrl: (value) => 'https://wa.me/' + value, openContact: (value) => calls.push(['contact', value]), OfferArtwork: 'OfferArtwork', RemotePhoto: 'RemotePhoto', RoundAction: 'RoundAction' },
@@ -431,6 +431,59 @@ test('More and Profile retain trusted destinations, business gates and logout co
     prompt[3].find((item) => item.style === 'destructive').onPress();
   }
   assert.equal(loggedOut, 2);
+});
+
+test('Profile, Settings and DeleteAccount screens support safe account deletion', async () => {
+  const routes = [];
+  let deleted = 0;
+  const navigation = { navigate: (...args) => routes.push(args), goBack() {}, canGoBack: () => true };
+
+  const h = nativeScreen({
+    api: {
+      listMyBusinesses: async () => ({ data: [] }),
+    },
+    app: {
+      currentUser: { name: 'Alice', phone: '+919876543210' },
+      deleteAccount: async () => { deleted++; },
+    },
+    mocks: {
+      '../../components/ThemeToggle': { ThemeToggle: 'ThemeToggle' },
+    },
+  });
+
+  const { ProfileScreen } = h.load('src/screens/profile/ProfileScreen');
+  const profileTree = h.render(ProfileScreen, { navigation });
+  const profileDelete = elements(profileTree).find((node) => typeof node.type === 'function' && node.props?.title === 'deleteAccount');
+  assert.ok(profileDelete, 'ProfileScreen should include deleteAccount menu item');
+  profileDelete.type(profileDelete.props).props.onPress();
+  assert.deepEqual(routes.at(-1), ['DeleteAccount']);
+
+  const { SettingsScreen } = h.load('src/screens/profile/SettingsScreen');
+  const settingsTree = h.render(SettingsScreen, { navigation });
+  const settingsDelete = elements(settingsTree).find((node) => typeof node.type === 'function' && node.props?.label === 'deleteAccount');
+  assert.ok(settingsDelete, 'SettingsScreen should include deleteAccount row');
+  settingsDelete.type(settingsDelete.props).props.onPress();
+  assert.deepEqual(routes.at(-1), ['DeleteAccount']);
+
+  const { DeleteAccountScreen } = h.load('src/screens/profile/DeleteAccountScreen');
+  let screen = h.render(DeleteAccountScreen, { navigation });
+  const deleteBtnDisabled = elements(screen).find((node) => node.props?.accessibilityLabel === 'deleteAccountButton');
+  assert.equal(deleteBtnDisabled.props.disabled, true);
+  deleteBtnDisabled.props.onPress();
+  assert.equal(h.calls.filter((call) => call[0] === 'alert').length, 0);
+
+  const checkbox = elements(screen).find((node) => node.props?.accessibilityRole === 'checkbox');
+  checkbox.props.onPress();
+  screen = h.render(DeleteAccountScreen, { navigation });
+  const deleteBtnEnabled = elements(screen).find((node) => node.props?.accessibilityLabel === 'deleteAccountButton');
+  assert.equal(deleteBtnEnabled.props.disabled, false);
+  deleteBtnEnabled.props.onPress();
+
+  const confirmAlert = h.calls.find((call) => call[0] === 'alert' && call[1] === 'deleteAccountConfirmTitle');
+  assert.ok(confirmAlert, 'Confirm alert should be shown');
+  confirmAlert[3].find((item) => item.style === 'destructive').onPress();
+  await tick();
+  assert.equal(deleted, 1);
 });
 
 test('native login and onboarding render with their controls and stable local slide navigation', () => {

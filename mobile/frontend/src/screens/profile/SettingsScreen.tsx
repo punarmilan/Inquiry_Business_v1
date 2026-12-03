@@ -56,9 +56,20 @@ export const SettingsScreen: React.FC<Props> = ({ navigation }) => {
           <SettingAction
             icon="account-edit-outline"
             label={t('editProfile')}
+            first
             onPress={() => navigation.navigate('EditProfile', { section: 'profile' })}
           />
           <SettingAction icon="logout" label={t('logout')} destructive onPress={confirmLogout} />
+        </View>
+
+        <View style={[styles.card, styles.dangerCard]}>
+          <SettingAction
+            icon="delete-outline"
+            label={t('deleteAccount')}
+            destructive
+            first
+            onPress={() => navigation.navigate('DeleteAccount')}
+          />
         </View>
       </ScrollView>
     </ScreenContainer>
@@ -69,9 +80,10 @@ const SettingAction: React.FC<{
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
   label: string;
   destructive?: boolean;
+  first?: boolean;
   onPress: () => void;
-}> = ({ icon, label, destructive, onPress }) => (
-  <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}>
+}> = ({ icon, label, destructive, first = false, onPress }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.actionRow, first && styles.actionRowFirst, pressed && styles.pressed]}>
     <MaterialCommunityIcons name={icon} size={23} color={destructive ? theme.colors.danger : theme.colors.textSecondary} />
     <Text style={[styles.actionText, destructive && styles.actionTextDestructive]}>{label}</Text>
     <MaterialCommunityIcons name="chevron-right" size={20} color={theme.colors.textMuted} />
@@ -100,6 +112,9 @@ const styles = createThemedStyles((c) => ({
     borderColor: c.border,
     backgroundColor: c.surface,
     overflow: 'hidden',
+  },
+  dangerCard: {
+    borderColor: c.danger,
   },
   settingRow: {
     minHeight: 72,
@@ -134,6 +149,9 @@ const styles = createThemedStyles((c) => ({
     paddingHorizontal: theme.spacing.md,
     borderTopWidth: 1,
     borderTopColor: c.divider,
+  },
+  actionRowFirst: {
+    borderTopWidth: 0,
   },
   actionText: {
     ...theme.typography.bodyLg,
