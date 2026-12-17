@@ -29,8 +29,8 @@ export const fetchInsights = async () => {
   return data;
 };
 
-export const searchEverything = async (q: string) => {
-  const { data } = await client.get<{ success: true; results: GlobalSearchResults }>('/dashboard/search', { params: { q } });
+export const searchEverything = async (q: string, signal?: AbortSignal) => {
+  const { data } = await client.get<{ success: true; results: GlobalSearchResults }>('/dashboard/search', { params: { q }, signal });
   return data.results;
 };
 

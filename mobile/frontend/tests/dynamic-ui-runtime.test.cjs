@@ -67,7 +67,7 @@ function nativeScreen({ api = {}, app = {}, options = {}, mocks = {} } = {}) {
   const appearance = { option: (key) => options[key] || 'default', copy: (_key, fallback) => fallback, card: {}, header: {}, title: {}, content: {}, selector: {}, iconColor: '#123456', hasSections: true };
   const state = { accessToken: 'test-token', businesses: [], refreshBusinesses: async () => {}, refreshProfile: async () => {}, remoteSettings: {}, t: (key) => key, language: 'en', ...app };
   const h = loader({ react, mocks: {
-    '../../hooks/useUIPage': { useUIPage: () => appearance }, '../../context/AppContext': { useApp: () => state }, '../../services/api': api,
+    '../../hooks/useUIPage': { useUIPage: () => appearance }, '../../context/AppContext': { useApp: () => state }, '../../services/api': api, '../services/api': api,
     '../../components/ScreenContainer': { ScreenContainer: 'NativeScreen' }, '../../components/DynamicRenderer': { DynamicRenderer: 'DynamicSlot' },
     '../../components/Button': { Button: 'Button' }, '../../components/IconButton': { IconButton: 'IconButton' }, '../../components/Input': { Input: 'Input' }, '../../components/PlanPaymentSheet': { PlanPaymentSheet: 'PaymentSheet' }, '../../components/Avatar': { Avatar: 'Avatar' }, '../../components/GoogleMark': { GoogleMark: 'GoogleMark' }, '../../components/LogoLoader': { LogoLoader: 'LogoLoader' },
     '../../components/CityPickerModal': { CityPickerModal: 'CityPicker' }, '../../components/LanguageToggle': { LanguageToggle: 'LanguageToggle' }, '../../components/NeonUI': { SkylineMasthead: 'SkylineMasthead' },
@@ -99,13 +99,13 @@ test('home restores saved hearts, prevents duplicate toggles and rolls back a fa
     '../../hooks/useUIConfig': { useUIConfig: () => ({ refresh: async () => {}, locale: 'en', state: publishedHome ? { config: publishedHome } : undefined }) },
     '../../hooks/useHyperlocalLocation': { useHyperlocalLocation: () => ({ location: { latitude: 18, longitude: 73, locality: 'Nigdi', city: { _id: 'pune', name: 'Pune' } }, cities: [], setPickerVisible() {} }) },
     '../../components/HyperlocalHeader': { HyperlocalHeader: 'Header' },
+    '../../components/HomeMotion': { Reveal: 'Reveal', TrendingFlame: 'Flame' },
     '../../components/UIHomeBanner': { UIHomeBanner: 'HomeBanner' },
     '../../components/OfferCard': { OfferCard: 'OfferCard' },
     '../../components/NeonUI': { SectionHeading: 'Heading' },
     '../../navigation/hideTabBarOnScroll': { showTabBar() {} },
     './OfferUI': { offerCategories: [] },
-    './HomePromoCarousel': { HomePromoCarousel: 'Promo' },
-    './HomeShortcuts': { HomeShortcuts: 'ServiceShortcuts' },
+    './HomeCampaign': { HomeCampaign: 'Campaign' },
     '@react-native-community/slider': { __esModule: true, default: 'Slider' },
     'expo-status-bar': { StatusBar: 'StatusBar' },
   } });
@@ -113,6 +113,19 @@ test('home restores saved hearts, prevents duplicate toggles and rolls back a fa
   const Home = h.load('src/screens/offers/OffersHomeScreen').OffersHomeScreen;
   const props = { navigation: { navigate: (...args) => routes.push(args), getParent: () => ({ navigate: (...args) => routes.push(args) }) } };
   const emptyHome = elements(h.render(Home, props));
+  const campaignPanel = emptyHome.find(node => node.type === 'LinearGradient' && node.props.onLayout);
+  const scroll = emptyHome.find(node => node.type === 'ScrollView' && node.props.onScroll);
+  const pastCampaign = () => elements(h.render(Home, props)).find(node => node.type === 'Header').props.pastCampaign;
+  const scrollTo = y => scroll.props.onScroll({ nativeEvent: {
+    contentOffset: { y }, layoutMeasurement: { height: 640 }, contentSize: { height: 1800 },
+  } });
+  campaignPanel.props.onLayout({ nativeEvent: { layout: { y: 40, height: 190 } } });
+  scrollTo(229);
+  assert.equal(pastCampaign(), false);
+  scrollTo(230);
+  assert.equal(pastCampaign(), true);
+  scrollTo(0);
+  assert.equal(pastCampaign(), false);
   const emptyBanner = emptyHome.find(node => node.props?.accessibilityLabel === 'homeMoreDealsTitle navExplore');
   assert.ok(emptyBanner, 'bottom banner stays visible before nearby offers arrive');
   emptyBanner.props.onPress();
@@ -129,16 +142,19 @@ test('home restores saved hearts, prevents duplicate toggles and rolls back a fa
   const confirmed = card().props.onSave(); resolveToggle({ saved: false }); await confirmed;
   assert.equal(card().props.saved, false);
   const nodes = elements(h.render(Home, props));
-  const shortcut = key => elements(h.render(Home, props)).find(node => node.type === 'ServiceShortcuts').props.onSelect(key);
+  const shortcut = key => elements(h.render(Home, props)).find(node => node.type === 'Campaign').props.onSelect(key);
   shortcut('offers'); assert.deepEqual(routes.pop(), ['AllOffers', { latitude: 18, longitude: 73, cityId: 'pune', locality: 'Nigdi' }]);
   shortcut('services'); assert.deepEqual(routes.pop(), ['ServicesTab', { screen: 'ServicesHome' }]);
   shortcut('post'); assert.deepEqual(routes.pop(), ['MoreTab', { screen: 'BusinessCenter' }]);
-  shortcut('events'); assert.ok(h.calls.some(call => call[0] === 'alert' && call[1] === 'postStatusUpcoming' && call[2] === 'quickTileEvent postOptionComingSoon'));
-  nodes.find(node => node.type === 'Promo').props.onPost();
+  const campaign = nodes.find(node => node.type === 'Campaign');
+  assert.equal(campaign.props.feed, 'all');
+  const promos = h.load('src/utils/uiHome').defaultHomeCards();
+  campaign.props.onCardPress(promos[2]); assert.ok(h.calls.some(call => call[0] === 'alert' && call[1] === 'postStatusUpcoming' && call[2] === 'quickTileEvent postOptionComingSoon'));
+  nodes.find(node => node.type === 'Campaign').props.onCardPress(promos[1]);
   assert.deepEqual(routes.pop(), ['MoreTab', { screen: 'BusinessCenter' }]);
   h.state.hasApprovedBusiness = true;
   shortcut('post'); assert.deepEqual(routes.pop(), ['PostTab', { screen: 'PostMenu' }]);
-  elements(h.render(Home, props)).find(node => node.type === 'Promo').props.onPost();
+  elements(h.render(Home, props)).find(node => node.type === 'Campaign').props.onCardPress(promos[1]);
   assert.deepEqual(routes.pop(), ['PostTab', { screen: 'PostMenu' }]);
   publishedHome = fixture(h.load); publishedHome.rendererVersion = 5;
   const controls = h.load('src/utils/uiHome').defaultHomeCards();
@@ -149,10 +165,12 @@ test('home restores saved hearts, prevents duplicate toggles and rolls back a fa
   controls[5].hidden = true;
   Object.assign(controls[6].props, { media: 'lottie', assetId: '507f1f77bcf86cd799439055', limit: 1 });
   const managed = elements(h.render(Home, props));
-  assert.equal(managed.find(node => node.type === 'Promo').props.cards[0].props.title.en, 'Admin promotion');
+  assert.equal(managed.find(node => node.type === 'Campaign').props.cards[0].props.title.en, 'Admin promotion');
   assert.equal(managed.filter(node => node.type === 'OfferCard').length, 1);
   assert.equal(managed.find(node => node.type === 'OfferCard').props.homeMedia.props.assetId, '507f1f77bcf86cd799439055');
-  managed.find(node => node.type === 'HomeBanner' && node.props.card.id === 'home_support').props.onPress();
+  assert.equal(managed.some(node => node.type === 'HomeBanner' && node.props.card.id === 'home_support'), false);
+  controls[4].props.bundled = 'events';
+  elements(h.render(Home, props)).find(node => node.type === 'HomeBanner' && node.props.card.id === 'home_support').props.onPress();
   assert.deepEqual(routes.pop(), ['ServicesTab', { screen: 'ServicesHome' }]);
   controls[6].hidden = true;
   assert.equal(elements(h.render(Home, props)).filter(node => node.type === 'OfferCard').length, 0);
@@ -288,7 +306,7 @@ test('shared renderer safely renders decorations across all screens and bundled 
 
 test('Services filtering, verified badges and Call/WhatsApp/Share retain native API data and handlers', async () => {
   const records = [{ _id: 'one', name: 'Alice', phone: '9876543210', whatsapp: '9876543210', verificationStatus: 'verified', ratingCount: 0 }, { _id: 'two', name: 'Bob', phone: '', verificationStatus: 'pending', ratingCount: 0 }];
-  const requests = []; const h = nativeScreen({ api: { listServiceProviders: async (...args) => { requests.push(args); return { data: records }; } }, options: { providerVariant: 'compact' } });
+  const requests = []; const h = nativeScreen({ api: { historyPage: async (path, _token, cursor, signal, filters) => { assert.equal(path, '/services/providers'); assert.equal(cursor, undefined); assert.ok(signal instanceof AbortSignal); requests.push([filters.cityId, filters.categoryId, filters.locality]); return { data: records, pagination: { hasMore: false, nextCursor: null } }; } }, options: { providerVariant: 'compact' } });
   const Component = h.load('src/screens/services/ServiceProvidersScreen').ServiceProvidersScreen;
   const props = { route: { params: { cityId: 'city', categoryId: 'category', categoryName: 'Plumber', locality: 'Central', cityName: 'Town' } }, navigation: { goBack() {} } };
   h.render(Component, props); await tick(); let nodes = elements(h.render(Component, props));
@@ -673,6 +691,33 @@ test('transport reuses the API URL, sends ETags, treats 304 as bodyless and leav
   status = 200;
   assert.deepEqual(await api.request('/health'), { success: true, existingEndpoint: true });
   assert.equal(hooks, 2);
+});
+
+test('dev transport remembers a successful localhost fallback after the LAN API is unreachable', async () => {
+  const requests = [];
+  const { load } = loader({
+    dev: true,
+    mocks: { 'expo-constants': { expoConfig: { hostUri: '192.168.1.10:8081' } } },
+    fetch: async (url) => {
+      requests.push(String(url));
+      if (String(url).startsWith('http://192.168.1.10:5000')) throw new Error('NoRouteToHostException');
+      return {
+        status: 200,
+        ok: true,
+        headers: new Headers(),
+        text: async () => JSON.stringify(fixture(load)),
+        json: async () => ({ success: true }),
+      };
+    },
+  });
+  const api = load('src/services/api');
+
+  await api.fetchUIRuntime({ locale: 'en' });
+  await api.fetchUIRuntime({ locale: 'en' });
+  await api.request('/health');
+
+  assert.equal(requests.filter((url) => url.startsWith('http://192.168.1.10:5000')).length, 1);
+  assert.equal(requests.filter((url) => url.startsWith('http://localhost:5000')).length, 3);
 });
 
 test('transport bounds HTTP errors, malformed JSON, oversized responses, timeouts and cancellation', async () => {
@@ -1295,6 +1340,8 @@ test('existing auth/boot branches and conditional Post tab remain unchanged', ()
   const hooks = { ...React, useEffect: () => {}, useCallback: (callback) => callback, useRef: (value) => ({ current: value }), useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}] };
   const mocks = {
     '../context/AppContext': { useApp: () => appState },
+    '../components/HomeMotion': { Motion: { Provider: 'MotionProvider' }, useMotionPreference: () => true },
+    'lottie-react-native': { __esModule: true, default: 'LottieView' },
     '@react-navigation/bottom-tabs': { createBottomTabNavigator: () => ({ Navigator: 'Tabs', Screen: 'TabScreen' }) },
     '@react-navigation/native-stack': { createNativeStackNavigator: () => ({ Navigator: 'Stack', Screen: 'StackScreen' }) },
     '@react-navigation/native': { NavigationContainer: 'NavigationContainer', DefaultTheme: { colors: {} }, DarkTheme: { colors: {} } },
@@ -1307,7 +1354,9 @@ test('existing auth/boot branches and conditional Post tab remain unchanged', ()
   for (const name of ['GlobalLoadingHost', 'LogoLoader', 'WelcomeModal', 'AnnouncementModal']) mocks[`../components/${name}`] = { [name]: name };
   const { load } = loader({ mocks, react: hooks });
   const tabs = load('src/navigation/MainTabNavigator').MainTabNavigator;
-  const names = () => tabs().props.children.filter(Boolean).map((element) => element.props.name);
+  const navigator = () => tabs().props.children;
+  assert.equal(navigator().props.screenOptions.animation, 'shift');
+  const names = () => navigator().props.children.filter(Boolean).map((element) => element.props.name);
   assert.deepEqual(names(), ['OffersTab', 'ServicesTab', 'MoreTab', 'ProfileTab']);
   appState.hasApprovedBusiness = true;
   assert.deepEqual(names(), ['OffersTab', 'ServicesTab', 'PostTab', 'MoreTab', 'ProfileTab']);
@@ -1327,4 +1376,38 @@ test('existing auth/boot branches and conditional Post tab remain unchanged', ()
   assert.match(home, /nearby: sortedOffers, showcase: homeShowcase\?\.trendingOffers/);
   assert.match(home, /<HyperlocalHeader/);
   assert.match(home, /<CityPickerModal/);
+});
+
+test('home campaigns animate each letter and route distinct tab actions', () => {
+  const { load } = loader({ mocks: {
+    '../../components/HomeMotion': { Reveal:'Reveal', useLiveMotion:()=>true },
+    '../../components/UIHomeMedia': { UIHomeMedia:'Media' },
+    'lottie-react-native':'Player', '@expo/vector-icons':{ MaterialCommunityIcons:'Icon' },
+  } });
+  const { HomeCampaign } = load('src/screens/offers/HomeCampaign');
+  const { campaigns, campaignAnimation } = load('src/screens/offers/campaignAnimation');
+  const cards = load('src/utils/uiHome').defaultHomeCards().filter(c => c.props.placement === 'promo');
+  const sets = new Set();
+  for (const feed of ['all','popular','offers','nearby']) {
+    const animation = campaignAnimation(feed);
+    assert.equal(animation.layers.length, campaigns[feed].title.replaceAll(' ', '').length);
+    assert.ok(animation.layers.every(l => l.ks.p.k.at(-1).t < animation.op));
+    const actions = [];
+    const render = offers => elements(HomeCampaign({ feed, cards, offers, locale:'en',
+      onSelect:key => actions.push(key), onOffer:id => actions.push(id)
+    })).filter(n => n.type === 'Pressable');
+    const tiles = render([]);
+    assert.equal(tiles.length, 4);
+    tiles.forEach(tile => tile.props.onPress());
+    sets.add(actions.join(','));
+    render([{_id:'real', title:'Local shop'}])[0].props.onPress();
+    assert.equal(actions.pop(), 'real');
+  }
+  assert.equal(sets.size, 4);
+  cards[0].props.title.en = 'Weekend campaign';
+  const props = { feed:'all', cards, offers:[], locale:'en' };
+  const hasPromo = () => elements(HomeCampaign(props)).some(n => n.props?.accessibilityLabel === 'Weekend campaign');
+  assert.equal(hasPromo(), true);
+  cards[0].hidden = true;
+  assert.equal(hasPromo(), false);
 });

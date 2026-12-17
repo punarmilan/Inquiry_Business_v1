@@ -1,8 +1,9 @@
 import React from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { ListRowSkeleton } from '../../components/SkeletonPresets';
 import { CityPickerModal } from '../../components/CityPickerModal';
 import { useHyperlocalLocation } from '../../hooks/useHyperlocalLocation';
 import type { ProfileStackParamList } from '../../navigation/types';
@@ -46,9 +47,7 @@ export const SavedLocationsScreen: React.FC<Props> = ({ navigation }) => {
       </View>
 
       {locationState.loadingLocation ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={theme.colors.primary} />
-        </View>
+        <ListRowSkeleton count={4} showTrailing={false} />
       ) : locations.length ? (
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.sectionLabel}>DISCOVERY LOCATION</Text>

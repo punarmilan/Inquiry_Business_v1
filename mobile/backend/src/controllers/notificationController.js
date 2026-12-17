@@ -7,8 +7,13 @@ const listNotifications = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = { user: req.user._id };
 
+  if (req.query.paginationMode === 'cursor' || req.query.cursor) {
+    const response = await require('../utils/historyPagination').findPage(Notification, filter, req.query);
+    const unreadCount = await Notification.countDocuments({ user: req.user._id, read: false });
+    return res.json({ success: true, unreadCount, ...response });
+  }
   const [data, total, unreadCount] = await Promise.all([
-    Notification.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Notification.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
     Notification.countDocuments(filter),
     Notification.countDocuments({ user: req.user._id, read: false }),
   ]);

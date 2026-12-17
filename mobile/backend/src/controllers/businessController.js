@@ -60,38 +60,48 @@ const createBusiness = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, business });
 });
 
+const history = require('../utils/historyPagination');
+const fields = require('../utils/readFields');
+
 const listMine = asyncHandler(async (req, res) => {
-  const businesses = await Business.find({ owner: req.user._id })
+  const paging = history.read(req.query, { owner: req.user._id });
+  const rows = await Business.find(paging.filter).select(fields.BUSINESS)
     .populate('city', 'name state slug offersEnabled servicesEnabled')
-    .sort({ createdAt: -1 });
+    .sort(paging.sort).limit(paging.limit + 1).lean();
+  const page = history.result(rows, paging);
+  const businesses = page.data;
   const now = new Date();
-  const subscriptions = await Subscription.find({
+  const subscriptions = await require('../utils/catalog')(Subscription.find({
+    business: { $in: businesses.map(row => row._id) },
     owner: req.user._id,
     status: 'active',
     startsAt: { $lte: now },
     endsAt: { $gte: now },
-  }).populate('plan', 'name code price');
+  }).populate('plan', 'name code price').lean());
   const byBusiness = new Map(subscriptions.map((item) => [item.business.toString(), item]));
   res.json({
     success: true,
-    data: businesses.map((business) => ({ ...business.toJSON(), activeSubscription: byBusiness.get(business._id.toString()) || null })),
+    pagination: page.pagination,
+    data: businesses.map((business) => ({ ...business, activeSubscription: byBusiness.get(business._id.toString()) || null })),
   });
 });
 
 const getBusiness = asyncHandler(async (req, res) => {
   const business = await Business.findOne({ _id: req.params.id, isActive: true })
-    .select('-verificationNote')
-    .populate('city', 'name state slug offersEnabled');
+    .select(fields.BUSINESS.split(' ').filter(key => key !== 'verificationNote').join(' '))
+    .populate('city', 'name state slug offersEnabled').lean();
   if (!business || !business.city?.offersEnabled) throw new ApiError(404, 'Business not found', 'BUSINESS_NOT_FOUND');
   const now = new Date();
-  const offers = await Offer.find({
+  const paging = history.read(req.query, {
     business: business._id,
     status: 'approved',
     isActive: true,
     startsAt: { $lte: now },
     expiresAt: { $gte: now },
-  }).select('-analytics').sort({ isFeatured: -1, priorityRank: -1, createdAt: -1 });
-  res.json({ success: true, business, offers });
+  }, { isFeatured: -1, priorityRank: -1, createdAt: -1, _id: -1 });
+  const rows = await Offer.find(paging.filter).select(fields.OFFER.split(' ').filter(key => key !== 'moderationReason').join(' ')).sort(paging.sort).limit(paging.limit + 1);
+  const page = history.result(rows, paging);
+  res.json({ success: true, business, offers: page.data, pagination: page.pagination });
 });
 
 const updateBusiness = asyncHandler(async (req, res) => {

@@ -1,0 +1,296 @@
+{
+  "groups": [
+    {
+      "name": "inquiryexperts",
+      "interval": "15s",
+      "rules": [
+        {
+          "alert": "BackendDown",
+          "expr": "up{job=\"backends\"} == 0",
+          "for": "1m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "BackendDown on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "DatabaseUnavailable",
+          "expr": "inquiry_mongo_available == 0",
+          "for": "1m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "DatabaseUnavailable on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "RedisUnavailable",
+          "expr": "inquiry_redis_enabled == 1 and on(instance,service,role) inquiry_redis_available == 0",
+          "for": "1m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "RedisUnavailable on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "HostCpuWarning",
+          "expr": "inquiry_windows_host_cpu_ratio > 0.8",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "HostCpuWarning on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "HostCpuCritical",
+          "expr": "inquiry_windows_host_cpu_ratio > 0.9",
+          "for": "5m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "HostCpuCritical on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "MemoryWarning",
+          "expr": "inquiry_windows_host_memory_used_bytes / inquiry_windows_host_memory_total_bytes > 0.8",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "MemoryWarning on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "MemoryCritical",
+          "expr": "inquiry_windows_host_memory_used_bytes / inquiry_windows_host_memory_total_bytes > 0.9",
+          "for": "2m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "MemoryCritical on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "MemoryGrowth",
+          "expr": "deriv(inquiry_process_resident_memory_bytes[15m]) > 1048576",
+          "for": "10m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "MemoryGrowth on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "DiskWarning",
+          "expr": "inquiry_windows_filesystem_available_bytes / inquiry_windows_filesystem_size_bytes < 0.15",
+          "for": "1m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "DiskWarning on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "DiskCritical",
+          "expr": "inquiry_windows_filesystem_available_bytes / inquiry_windows_filesystem_size_bytes < 0.05",
+          "for": "1m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "DiskCritical on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "ApiHighLatency",
+          "expr": "histogram_quantile(0.95,sum by(le,service)(rate(inquiry_http_duration_seconds_bucket[5m]))) > 0.5",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "ApiHighLatency on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "UnexpectedApiErrors",
+          "expr": "sum by(service)(rate(inquiry_http_requests_total{status=~\"5..\"}[5m]))/clamp_min(sum by(service)(rate(inquiry_http_requests_total[5m])),.001) > 0.01",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "UnexpectedApiErrors on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "PoolSaturated",
+          "expr": "inquiry_mongo_pool_checked_out / clamp_min(inquiry_mongo_pool_max,1) > 0.9",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "PoolSaturated on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "RateLimitRejectionsRequireInvestigation",
+          "expr": "sum by(service)(rate(inquiry_http_requests_total{status=\"429\"}[5m]))/clamp_min(sum by(service)(rate(inquiry_http_requests_total[5m])),.001) > 0.01",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "RateLimitRejectionsRequireInvestigation on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "SocketInstability",
+          "expr": "sum by(service)(rate(inquiry_socket_events_total{event=\"disconnect\"}[5m])) > 1",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "SocketInstability on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "SocketAdapterUnavailable",
+          "expr": "inquiry_redis_enabled{role=\"socket\"} == 1 and on(instance,service) inquiry_socket_adapter_available == 0",
+          "for": "1m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "SocketAdapterUnavailable on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "MissingReplicas",
+          "expr": "(sum by(service)(up{job=\"backends\"}) or on(service) (0 * inquiry_expected_replicas)) < on(service) inquiry_expected_replicas",
+          "for": "1m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "MissingReplicas on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "MonitoringCollectorStale",
+          "expr": "absent(inquiry_windows_collector_last_success_unixtime) or (time()-inquiry_windows_collector_last_success_unixtime > 30)",
+          "for": "30s",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "MonitoringCollectorStale on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "MonitoringScrapeDown",
+          "expr": "up{job=\"infrastructure\"} == 0",
+          "for": "1m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "MonitoringScrapeDown on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "ReplicaDiscoveryStale",
+          "expr": "absent(inquiry_discovery_last_success_unixtime) or (time()-inquiry_discovery_last_success_unixtime > 30)",
+          "for": "30s",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "ReplicaDiscoveryStale on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "ContainerMemoryWarning",
+          "expr": "(inquiry_container_memory_bytes / inquiry_container_memory_limit_bytes > 0.8) and on(service,replica) inquiry_container_memory_limit_bytes > 0",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "ContainerMemoryWarning on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        },
+        {
+          "alert": "ContainerMemoryCritical",
+          "expr": "(inquiry_container_memory_bytes / inquiry_container_memory_limit_bytes > 0.9) and on(service,replica) inquiry_container_memory_limit_bytes > 0",
+          "for": "2m",
+          "labels": {
+            "severity": "critical",
+            "system": "inquiryexperts"
+          },
+          "annotations": {
+            "summary": "ContainerMemoryCritical on {{ $labels.instance }}",
+            "description": "Inspect the matching dashboard and operational guide; no external notification receiver is configured."
+          }
+        }
+      ]
+    }
+  ]
+}

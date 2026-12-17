@@ -1,0 +1,11 @@
+const fs=require('node:fs'),m=require('../../mobile/backend/node_modules/mongoose');const {step4Uri}=require('../phase12-step4/guards.cjs');
+const f=JSON.parse(fs.readFileSync('tmp/phase12-step4/private/fixture.json'));
+const totals=x=>{const found=[];function walk(v){if(!v||typeof v!=='object')return;if(v.executionStats&&typeof v.executionStats.totalDocsExamined==='number')found.push({docs:v.executionStats.totalDocsExamined,keys:v.executionStats.totalKeysExamined,ms:v.executionStats.executionTimeMillis});for(const w of Object.values(v))if(typeof w==='object')walk(w);}walk(x);return found;};
+async function main(){await m.connect(step4Uri(f.uri),{autoIndex:false});const db=m.connection.db;
+ const profile=await db.collection('system.profile').findOne({'command.aggregate':'offers','command.comment':/^step4_nearby/},{sort:{ts:-1}});const original=profile.command.pipeline;
+ const variants=[['projected_lookups',original],['simple_lookups',original.map(stage=>stage.$lookup?{$lookup:Object.fromEntries(Object.entries(stage.$lookup).filter(([k])=>k!=='pipeline'))}:stage)]];
+ const result=[];for(const [label,pipeline]of variants){const x=await db.collection('offers').aggregate(pipeline).explain('executionStats');fs.writeFileSync('tmp/phase12-step4b/explain-'+label+'.json',JSON.stringify(x,null,2));result.push({label,root:totals(x),stages:(x.stages||[]).filter(s=>s.$lookup).map(s=>({from:s.$lookup.from,docs:s.totalDocsExamined,keys:s.totalKeysExamined,ms:s.executionTimeMillisEstimate,indexes:s.indexesUsed}))});}
+ const dashboard=await db.collection('system.profile').find({'command.comment':/^step4_dashboard/}).sort({ts:-1}).limit(24).project({docsExamined:1,keysExamined:1,millis:1,'command.aggregate':1,'command.pipeline':1,_id:0}).toArray();fs.writeFileSync('tmp/phase12-step4b/dashboard-after-queries.json',JSON.stringify(dashboard,null,2));
+ fs.writeFileSync('tmp/phase12-step4b/explain-summary.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+ for(const r of dashboard)console.log(JSON.stringify({collection:r.command.aggregate,docs:r.docsExamined,keys:r.keysExamined,ms:r.millis}));}
+main().catch(e=>{console.error(e.name);process.exitCode=1}).finally(()=>m.disconnect());

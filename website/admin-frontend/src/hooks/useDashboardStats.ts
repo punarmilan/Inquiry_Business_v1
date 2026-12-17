@@ -23,7 +23,7 @@ export const useDashboardInsights = () =>
   useQuery({ queryKey: ['dashboard', 'insights'], queryFn: fetchInsights });
 
 export const useGlobalSearch = (q: string) =>
-  useQuery({ queryKey: ['dashboard', 'search', q], queryFn: () => searchEverything(q), enabled: q.length >= 2, staleTime: 15_000 });
+  useQuery({ queryKey: ['dashboard', 'search', q], queryFn: ({ signal }) => searchEverything(q, signal), enabled: q.length >= 2, staleTime: 15_000 });
 
 export const useRevenueSeries = (filters: RevenueSeriesFilters, enabled = true) =>
   useQuery({

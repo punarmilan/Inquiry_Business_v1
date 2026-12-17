@@ -1,9 +1,55 @@
 services:
+  redis:
+    image: redis:8.4.10-alpine@sha256:0c0e8ac24792a847348f32f0f319315f450ce05b497cc5ca73aaaa60021e3b45
+    restart: unless-stopped
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        test "$${#REDIS_PASSWORD}" -ge 24 || { echo 'Redis password configuration missing or too short' >&2; exit 1; }
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory 128mb --maxmemory-policy allkeys-lfu --save "" --appendonly no --protected-mode yes
+    mem_limit: 192m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks: [cache-internal]
+
+  # Dedicated Redis instance for distributed rate-limiting & security counters:
+  # isolated from the evictable allkeys-lfu cache so cache churn never drops active limits.
+  redis-ratelimit:
+    image: redis:8.4.10-alpine@sha256:0c0e8ac24792a847348f32f0f319315f450ce05b497cc5ca73aaaa60021e3b45
+    restart: unless-stopped
+    environment:
+      - REDIS_PASSWORD=${RATE_LIMIT_REDIS_PASSWORD:-${REDIS_PASSWORD:-}}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        test "$${#REDIS_PASSWORD}" -ge 24 || { echo 'Rate-limit Redis password configuration missing or too short' >&2; exit 1; }
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory 64mb --maxmemory-policy noeviction --save "" --appendonly no --protected-mode yes
+    mem_limit: 96m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks: [cache-internal]
+
   mongodb:
     image: mongo:6
     restart: always
     environment:
       MONGO_INITDB_DATABASE: inquiryexperts
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     volumes:
       - mongo-data:/data/db
     networks:
@@ -36,19 +82,67 @@ services:
 
   mobile-backend:
     image: ${DOCKERHUB_NAMESPACE:-demonicorpse23}/inquiryexperts-mobile-backend:${IMAGE_TAG:-latest}
+    build: ./mobile/backend
     restart: always
-    ports:
-      - "5010:5000"
+    init: true
+    stop_grace_period: 15s
+    mem_limit: 512m
+    cpus: 1.0
+    expose:
+      - "5000"
     environment:
       - NODE_ENV=production
       - PORT=5000
-      - MONGO_URI=${MONGO_URI:-mongodb+srv://InquiryExperts:hospital123@inquiryexperts.jf52n0x.mongodb.net/inquiryexperts?retryWrites=true&w=majority}
-      - JWT_ACCESS_SECRET=${MOBILE_JWT_ACCESS_SECRET:-mobile-access-secret-inquiryexperts-prod-2026}
-      - JWT_REFRESH_SECRET=${MOBILE_JWT_REFRESH_SECRET:-mobile-refresh-secret-inquiryexperts-prod-2026}
+      - MONGO_URI=${MONGO_URI:?MONGO_URI must be set}
+      # Combined pool budget for up to 3 mobile + 2 website replicas: 3*25 + 2*15 = 105 max connections.
+      - MONGO_MAX_POOL_SIZE=${MOBILE_MONGO_MAX_POOL_SIZE:-25}
+      - MONGO_MIN_POOL_SIZE=${MOBILE_MONGO_MIN_POOL_SIZE:-20}
+      - MONGO_MAX_CONNECTING=${MONGO_MAX_CONNECTING:-2}
+      - MONGO_MAX_IDLE_TIME_MS=${MONGO_MAX_IDLE_TIME_MS:-60000}
+      - MONGO_WAIT_QUEUE_TIMEOUT_MS=${MONGO_WAIT_QUEUE_TIMEOUT_MS:-5000}
+      - MONGO_CONNECT_TIMEOUT_MS=${MONGO_CONNECT_TIMEOUT_MS:-10000}
+      - MONGO_SERVER_SELECTION_TIMEOUT_MS=${MONGO_SERVER_SELECTION_TIMEOUT_MS:-5000}
+      - MONGO_SOCKET_TIMEOUT_MS=${MONGO_SOCKET_TIMEOUT_MS:-45000}
+      - REDIS_ENABLED=${REDIS_ENABLED:-true}
+      - CACHE_BYPASS=${CACHE_BYPASS:-false}
+      - CACHE_NAMESPACE=${CACHE_NAMESPACE:-inquiryexperts-prod}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - REDIS_COMMAND_TIMEOUT_MS=${REDIS_COMMAND_TIMEOUT_MS:-250}
+      # Socket.IO Redis adapter shares cache pub/sub Redis cleanly; separated from rate-limit counters.
+      - SOCKET_REDIS_ENABLED=${SOCKET_REDIS_ENABLED:-${REDIS_ENABLED:-true}}
+      - SOCKET_REDIS_HOST=${SOCKET_REDIS_HOST:-redis}
+      - SOCKET_REDIS_PORT=${SOCKET_REDIS_PORT:-6379}
+      - SOCKET_REDIS_DB=${SOCKET_REDIS_DB:-0}
+      - SOCKET_REDIS_PASSWORD=${SOCKET_REDIS_PASSWORD:-${REDIS_PASSWORD:-}}
+      - RATE_LIMIT_REDIS_ENABLED=${RATE_LIMIT_REDIS_ENABLED:-${REDIS_ENABLED:-true}}
+      - RATE_LIMIT_REDIS_HOST=${RATE_LIMIT_REDIS_HOST:-redis-ratelimit}
+      - RATE_LIMIT_REDIS_PORT=${RATE_LIMIT_REDIS_PORT:-6379}
+      - RATE_LIMIT_REDIS_DB=${RATE_LIMIT_REDIS_DB:-0}
+      - RATE_LIMIT_REDIS_PASSWORD=${RATE_LIMIT_REDIS_PASSWORD:-${REDIS_PASSWORD:-}}
+      - RATE_LIMIT_REDIS_TIMEOUT_MS=${RATE_LIMIT_REDIS_TIMEOUT_MS:-150}
+      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - BURST_MAX_INFLIGHT=${BURST_MAX_INFLIGHT:-300}
+      - CACHE_METRICS_TOKEN=${CACHE_METRICS_TOKEN:-}
+      - METRICS_ENABLED=${METRICS_ENABLED:-true}
+      - MONITORING_METRICS_TOKEN=${MONITORING_METRICS_TOKEN:-}
+      - SHUTDOWN_TIMEOUT_MS=${SHUTDOWN_TIMEOUT_MS:-10000}
+      - HEALTH_CHECK_TIMEOUT_MS=${HEALTH_CHECK_TIMEOUT_MS:-2000}
+      - JWT_ACCESS_SECRET=${MOBILE_JWT_ACCESS_SECRET:?MOBILE_JWT_ACCESS_SECRET must be set}
+      - JWT_REFRESH_SECRET=${MOBILE_JWT_REFRESH_SECRET:?MOBILE_JWT_REFRESH_SECRET must be set}
       - JWT_ACCESS_EXPIRES_IN=15m
       - JWT_REFRESH_EXPIRES_IN=30d
       - OTP_PEPPER=${MOBILE_OTP_PEPPER:?MOBILE_OTP_PEPPER must be set for production}
-      - CORS_ORIGIN=*
+      - OTP_DELIVERY_PROVIDER=${OTP_DELIVERY_PROVIDER:-}
+      - MSG91_AUTH_KEY=${MSG91_AUTH_KEY:-}
+      - MSG91_TEMPLATE_ID=${MSG91_TEMPLATE_ID:-}
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-}
+      - TWILIO_FROM=${TWILIO_FROM:-}
+      - OTP_WEBHOOK_URL=${OTP_WEBHOOK_URL:-}
+      - OTP_WEBHOOK_SECRET=${OTP_WEBHOOK_SECRET:-}
+      - CORS_ORIGIN=${MOBILE_CORS_ORIGIN:-https://inquiry.business,https://app.inquiry.business}
       # Server-side Places API key for location search. Injected by the deploy
       # workflow into /var/www/inquiryexperts/.env from the GitHub secret of the
       # same name — never committed to the repo.
@@ -67,31 +161,94 @@ services:
       # admin-verified flow. rzp_test_* keys take fake payments; use rzp_live_* for real money.
       - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-}
       - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-}
+      - RAZORPAY_WEBHOOK_SECRET=${RAZORPAY_WEBHOOK_SECRET:-}
       - OLLAMA_BASE_URL=http://ollama:11434
       - OLLAMA_MODEL=llama3.2:3b
     depends_on:
+      redis:
+        condition: service_healthy
+      redis-ratelimit:
+        condition: service_healthy
       ollama-model:
         condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - inquiryexperts-net
+      - cache-internal
 
   website-backend:
     image: ${DOCKERHUB_NAMESPACE:-demonicorpse23}/inquiryexperts-website-backend:${IMAGE_TAG:-latest}
+    build: ./website/backend
     restart: always
-    ports:
-      - "5011:5001"
+    init: true
+    stop_grace_period: 15s
+    mem_limit: 512m
+    cpus: 1.0
+    expose:
+      - "5001"
     environment:
       - NODE_ENV=production
       - PORT=5001
-      - MONGO_URI=${MONGO_URI:-mongodb+srv://InquiryExperts:hospital123@inquiryexperts.jf52n0x.mongodb.net/inquiryexperts?retryWrites=true&w=majority}
-      - JWT_ACCESS_SECRET=${WEB_JWT_ACCESS_SECRET:-web-access-secret-inquiryexperts-prod-2026}
-      - JWT_REFRESH_SECRET=${WEB_JWT_REFRESH_SECRET:-web-refresh-secret-inquiryexperts-prod-2026}
+      - MONGO_URI=${MONGO_URI:?MONGO_URI must be set}
+      - MONGO_MAX_POOL_SIZE=${WEB_MONGO_MAX_POOL_SIZE:-15}
+      - MONGO_MIN_POOL_SIZE=${WEB_MONGO_MIN_POOL_SIZE:-4}
+      - MONGO_MAX_CONNECTING=${MONGO_MAX_CONNECTING:-2}
+      - MONGO_MAX_IDLE_TIME_MS=${MONGO_MAX_IDLE_TIME_MS:-60000}
+      - MONGO_WAIT_QUEUE_TIMEOUT_MS=${MONGO_WAIT_QUEUE_TIMEOUT_MS:-5000}
+      - MONGO_CONNECT_TIMEOUT_MS=${MONGO_CONNECT_TIMEOUT_MS:-10000}
+      - MONGO_SERVER_SELECTION_TIMEOUT_MS=${MONGO_SERVER_SELECTION_TIMEOUT_MS:-5000}
+      - MONGO_SOCKET_TIMEOUT_MS=${MONGO_SOCKET_TIMEOUT_MS:-45000}
+      - REDIS_ENABLED=${REDIS_ENABLED:-true}
+      - CACHE_BYPASS=${CACHE_BYPASS:-false}
+      - CACHE_NAMESPACE=${CACHE_NAMESPACE:-inquiryexperts-prod}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - REDIS_COMMAND_TIMEOUT_MS=${REDIS_COMMAND_TIMEOUT_MS:-250}
+      # Socket.IO Redis adapter shares cache pub/sub Redis cleanly; separated from rate-limit counters.
+      - SOCKET_REDIS_ENABLED=${SOCKET_REDIS_ENABLED:-${REDIS_ENABLED:-true}}
+      - SOCKET_REDIS_HOST=${SOCKET_REDIS_HOST:-redis}
+      - SOCKET_REDIS_PORT=${SOCKET_REDIS_PORT:-6379}
+      - SOCKET_REDIS_DB=${SOCKET_REDIS_DB:-0}
+      - SOCKET_REDIS_PASSWORD=${SOCKET_REDIS_PASSWORD:-${REDIS_PASSWORD:-}}
+      - RATE_LIMIT_REDIS_ENABLED=${RATE_LIMIT_REDIS_ENABLED:-${REDIS_ENABLED:-true}}
+      - RATE_LIMIT_REDIS_HOST=${RATE_LIMIT_REDIS_HOST:-redis-ratelimit}
+      - RATE_LIMIT_REDIS_PORT=${RATE_LIMIT_REDIS_PORT:-6379}
+      - RATE_LIMIT_REDIS_DB=${RATE_LIMIT_REDIS_DB:-0}
+      - RATE_LIMIT_REDIS_PASSWORD=${RATE_LIMIT_REDIS_PASSWORD:-${REDIS_PASSWORD:-}}
+      - RATE_LIMIT_REDIS_TIMEOUT_MS=${RATE_LIMIT_REDIS_TIMEOUT_MS:-150}
+      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - BURST_MAX_INFLIGHT=${BURST_MAX_INFLIGHT:-300}
+      - CACHE_METRICS_TOKEN=${CACHE_METRICS_TOKEN:-}
+      - METRICS_ENABLED=${METRICS_ENABLED:-true}
+      - MONITORING_METRICS_TOKEN=${MONITORING_METRICS_TOKEN:-}
+      - SHUTDOWN_TIMEOUT_MS=${SHUTDOWN_TIMEOUT_MS:-10000}
+      - HEALTH_CHECK_TIMEOUT_MS=${HEALTH_CHECK_TIMEOUT_MS:-2000}
+      - JWT_ACCESS_SECRET=${WEB_JWT_ACCESS_SECRET:?WEB_JWT_ACCESS_SECRET must be set}
+      - JWT_REFRESH_SECRET=${WEB_JWT_REFRESH_SECRET:?WEB_JWT_REFRESH_SECRET must be set}
       - JWT_ACCESS_EXPIRES_IN=15m
       - JWT_REFRESH_EXPIRES_IN=7d
-      - CORS_ORIGIN=https://admin.inquiry.business,https://inquiry.business
+      - CORS_ORIGIN=${WEB_CORS_ORIGIN:-https://admin.inquiry.business,https://inquiry.business}
       - GOOGLE_MAPS_SERVER_API_KEY=${GOOGLE_MAPS_SERVER_API_KEY:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+      redis-ratelimit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - inquiryexperts-net
+      - cache-internal
 
   website-frontend:
     image: ${DOCKERHUB_NAMESPACE:-demonicorpse23}/inquiryexperts-website-frontend:${IMAGE_TAG:-latest}
@@ -117,10 +274,14 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - website-frontend
-      - admin-frontend
-      - website-backend
-      - mobile-backend
+      website-frontend:
+        condition: service_started
+      admin-frontend:
+        condition: service_started
+      website-backend:
+        condition: service_healthy
+      mobile-backend:
+        condition: service_healthy
     networks:
       - inquiryexperts-net
 
@@ -129,5 +290,7 @@ volumes:
   ollama-data:
 
 networks:
+  cache-internal:
+    internal: true
   inquiryexperts-net:
     driver: bridge

@@ -1,0 +1,57 @@
+# Optional external Alertmanager receiver configuration template (NOT active by default).
+# Keep live `monitoring/alertmanager.yml` on `local-only` until external delivery is explicitly approved.
+# Store SMTP passwords, Slack webhook URLs, and bearer secrets in Docker/VPS secrets or ignored files — never commit real secrets.
+
+global:
+  resolve_timeout: 1m
+  smtp_from: alerts@inquiry.business
+  smtp_smarthost: smtp.example.com:587
+  smtp_auth_username: alerts@inquiry.business
+  smtp_auth_password_file: /run/secrets/alertmanager-smtp-password
+  smtp_require_tls: true
+
+route:
+  receiver: local-only
+  group_by: [alertname, service, severity]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity="critical"
+      receiver: ops-critical-multi
+      continue: true
+    - matchers:
+        - severity="warning"
+      receiver: ops-slack-warning
+
+receivers:
+  - name: local-only
+
+  - name: ops-slack-warning
+    slack_configs:
+      - api_url_file: /run/secrets/alertmanager-slack-webhook
+        channel: '#inquiryexperts-alerts'
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
+        text: '{{ range .Alerts }}*{{ .Labels.service }}* - {{ .Annotations.summary }}\n{{ end }}'
+
+  - name: ops-critical-multi
+    email_configs:
+      - to: ops-oncall@inquiry.business
+        send_resolved: true
+    webhook_configs:
+      - url_file: /run/secrets/alertmanager-webhook-url
+        send_resolved: true
+        max_alerts: 10
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/alertmanager-webhook-token
+
+inhibit_rules:
+  - source_matchers:
+      - severity="critical"
+    target_matchers:
+      - severity="warning"
+    equal: [alertname, instance]

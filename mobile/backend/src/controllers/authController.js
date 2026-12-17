@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
@@ -10,8 +11,9 @@ const { hashOtp, hashToken } = require('../utils/crypto');
 const { issueTokenPair } = require('../utils/tokens');
 const { normalizePhone } = require('../utils/phone');
 const { verifyOauthProfile } = require('../services/oauthService');
+const otpDeliveryService = require('../services/otpDeliveryService');
 
-const generateOtp = () => String(Math.floor(1000 + Math.random() * 9000));
+const generateOtp = () => String(crypto.randomInt(1000, 10000));
 
 // OAuth profile verification is shared with provider applications so both flows use the
 // same server-side token and audience checks.
@@ -159,21 +161,55 @@ const sendOtp = asyncHandler(async (req, res) => {
     }
   }
 
+  if (env.nodeEnv === 'production' && !otpDeliveryService.isDeliveryConfigured()) {
+    throw new ApiError(503, 'OTP delivery provider is not configured for production', 'OTP_DELIVERY_NOT_CONFIGURED');
+  }
+
+  if (env.otpResendCooldownSeconds > 0) {
+    const cooldownSince = new Date(Date.now() - env.otpResendCooldownSeconds * 1000);
+    const recentOtp = await OtpVerification.findOne({
+      identifier,
+      consumedAt: null,
+      createdAt: { $gt: cooldownSince },
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+    if (recentOtp) {
+      const elapsedSeconds = Math.floor((Date.now() - new Date(recentOtp.createdAt).getTime()) / 1000);
+      const retryAfterSeconds = Math.max(env.otpResendCooldownSeconds - elapsedSeconds, 1);
+      res.set('Retry-After', String(retryAfterSeconds));
+      throw new ApiError(429, 'Please wait before requesting another verification code', 'OTP_COOLDOWN_ACTIVE', {
+        retryAfterSeconds,
+      });
+    }
+  }
+
   const otp = generateOtp();
 
   await OtpVerification.deleteMany({ identifier, consumedAt: null });
-  await OtpVerification.create({
+  const verificationRecord = await OtpVerification.create({
     identifier,
     otpHash: hashOtp(identifier, otp),
     expiresAt: new Date(Date.now() + env.otpExpiresMinutes * 60 * 1000),
   });
 
-  // TODO: Plug in MSG91/Twilio (phone) or an email provider here to actually deliver `otp`.
-  // When real delivery is enabled, remove `otp` from this API response.
+  try {
+    await otpDeliveryService.deliverOtp({
+      field,
+      identifier,
+      otp,
+      expiresMinutes: env.otpExpiresMinutes,
+    });
+  } catch (error) {
+    await OtpVerification.deleteOne({ _id: verificationRecord._id }).catch(() => {});
+    throw error;
+  }
+
   res.json({
     success: true,
-    otp,
-    message: 'OTP sent (dev mode)',
+    expiresInSeconds: env.otpExpiresMinutes * 60,
+    cooldownSeconds: env.otpResendCooldownSeconds,
+    message: 'Verification code sent',
   });
 });
 
@@ -194,15 +230,47 @@ const verifyOtp = asyncHandler(async (req, res) => {
     throw new ApiError(429, 'Maximum OTP attempts exceeded', 'OTP_ATTEMPTS_EXCEEDED');
   }
 
-  if (record.otpHash !== hashOtp(identifier, otp)) {
-    record.attempts += 1;
-    await record.save();
-    const remainingAttempts = Math.max(env.otpMaxAttempts - record.attempts, 0);
+  const now = new Date();
+  const expectedHash = hashOtp(identifier, otp);
+  const consumedRecord = await OtpVerification.findOneAndUpdate(
+    {
+      _id: record._id,
+      consumedAt: null,
+      otpHash: expectedHash,
+      attempts: { $lt: env.otpMaxAttempts },
+      expiresAt: { $gt: now },
+    },
+    { $set: { consumedAt: now } },
+    { new: true }
+  );
+
+  if (!consumedRecord) {
+    const failedUpdate = await OtpVerification.findOneAndUpdate(
+      {
+        _id: record._id,
+        consumedAt: null,
+        attempts: { $lt: env.otpMaxAttempts },
+        expiresAt: { $gt: now },
+      },
+      { $inc: { attempts: 1 } },
+      { new: true }
+    );
+    if (!failedUpdate) {
+      const latest = await OtpVerification.findById(record._id).lean();
+      if (latest && latest.expiresAt && new Date(latest.expiresAt).getTime() < Date.now()) {
+        throw new ApiError(400, 'Expired OTP', 'OTP_EXPIRED');
+      }
+      if (latest && latest.attempts >= env.otpMaxAttempts) {
+        throw new ApiError(429, 'Maximum OTP attempts exceeded', 'OTP_ATTEMPTS_EXCEEDED');
+      }
+      throw new ApiError(400, 'Invalid or already used OTP', 'OTP_INVALID');
+    }
+    if (failedUpdate.attempts >= env.otpMaxAttempts) {
+      throw new ApiError(429, 'Maximum OTP attempts exceeded', 'OTP_ATTEMPTS_EXCEEDED');
+    }
+    const remainingAttempts = Math.max(env.otpMaxAttempts - failedUpdate.attempts, 0);
     throw new ApiError(400, 'Invalid OTP', 'OTP_INVALID', { remainingAttempts });
   }
-
-  record.consumedAt = new Date();
-  await record.save();
 
   let user = await User.findOne({ [field]: identifier });
 
@@ -247,15 +315,24 @@ const refresh = asyncHandler(async (req, res) => {
     throw new ApiError(401, 'Invalid token type', 'REFRESH_TOKEN_INVALID_TYPE');
   }
 
+  const now = new Date();
   const tokenHash = hashToken(refreshToken);
-  const storedToken = await RefreshToken.findOne({
-    user: payload.sub,
-    tokenHash,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
-  });
+  const storedToken = await RefreshToken.findOneAndUpdate(
+    {
+      user: payload.sub,
+      tokenHash,
+      revokedAt: null,
+      expiresAt: { $gt: now },
+    },
+    { $set: { revokedAt: now } },
+    { new: true }
+  );
 
   if (!storedToken) {
+    const existingToken = await RefreshToken.findOne({ user: payload.sub, tokenHash }).lean();
+    if (existingToken && existingToken.revokedAt) {
+      await RefreshToken.updateMany({ user: payload.sub, revokedAt: null }, { $set: { revokedAt: now } });
+    }
     throw new ApiError(401, 'Refresh token has been revoked or expired', 'REFRESH_TOKEN_REVOKED');
   }
 
@@ -263,9 +340,6 @@ const refresh = asyncHandler(async (req, res) => {
   if (!user || !user.isActive || user.isBlocked) {
     throw new ApiError(401, 'User session is no longer active', 'USER_INACTIVE');
   }
-
-  storedToken.revokedAt = new Date();
-  await storedToken.save();
 
   const tokens = await issueTokenPair(user);
   res.json({ success: true, ...tokens });

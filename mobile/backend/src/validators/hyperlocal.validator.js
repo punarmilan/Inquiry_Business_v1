@@ -115,12 +115,14 @@ const nearbyOffersSchema = Joi.object({
     cityId: objectId,
     category: Joi.string().trim().max(80),
     search: Joi.string().trim().max(120),
+    cursor: pagination.cursor,
+    paginationMode: pagination.paginationMode,
     page: pagination.page,
     limit: pagination.limit,
   }),
 });
 
-const offerIdSchema = Joi.object({ params: cityIdParams });
+const offerIdSchema = Joi.object({ params: cityIdParams, query: Joi.object(pagination) });
 const offerTemplateListSchema = Joi.object({
   query: Joi.object({ category: Joi.string().trim().max(80) }),
 });
@@ -149,6 +151,12 @@ const createServicePaymentOrderSchema = Joi.object({
     method: Joi.string().valid(...PAYMENT_METHODS),
   }),
 });
+const createWalletTopupOrderSchema = Joi.object({
+  body: Joi.object({
+    amount: Joi.number().precision(2).min(1).max(100000).required(),
+    method: Joi.string().valid(...PAYMENT_METHODS),
+  }),
+});
 const retryPaymentSchema = Joi.object({
   params: cityIdParams,
   body: Joi.object({ method: Joi.string().valid(...PAYMENT_METHODS) }),
@@ -166,6 +174,8 @@ const razorpayVerifySchema = Joi.object({
 const listServiceCategoriesSchema = Joi.object({ query: Joi.object({ cityId: objectId.required() }) });
 const listProvidersSchema = Joi.object({
   query: Joi.object({
+    ...pagination,
+    search: Joi.string().trim().max(120),
     cityId: objectId.required(),
     categoryId: objectId,
     locality: Joi.string().trim().allow('').max(120),
@@ -222,6 +232,7 @@ module.exports = {
   analyticsSchema,
   createPaymentOrderSchema,
   createServicePaymentOrderSchema,
+  createWalletTopupOrderSchema,
   retryPaymentSchema,
   razorpayVerifySchema,
   listServiceCategoriesSchema,

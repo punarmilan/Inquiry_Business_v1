@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Image, Text, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
+import { optimizeCloudinaryUrl } from '../utils/mediaUrl';
 
 interface AvatarProps {
   uri?: string;
@@ -18,11 +19,15 @@ export const Avatar: React.FC<AvatarProps> = ({ uri, name, size = 44, verified }
     .join('')
     .toUpperCase();
 
+  const optimizedUri = optimizeCloudinaryUrl(uri, {
+    width: Math.min(480, Math.max(96, Math.round(size * 3))),
+  });
+
   return (
     <View style={{ width: size, height: size }}>
-      {uri ? (
+      {optimizedUri ? (
         <Image
-          source={{ uri }}
+          source={{ uri: optimizedUri }}
           style={[styles.image, { width: size, height: size, borderRadius: size / 2 }]}
         />
       ) : (

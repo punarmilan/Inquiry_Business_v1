@@ -13,4 +13,11 @@ const schema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+schema.index(
+  { providerPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { providerPaymentId: { $type: 'string', $gt: '' } },
+  }
+);
 module.exports = mongoose.model('Payment', schema);

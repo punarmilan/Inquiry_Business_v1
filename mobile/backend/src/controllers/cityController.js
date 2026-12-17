@@ -1,3 +1,4 @@
+const catalog = require('../utils/catalog');
 const City = require('../models/City');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
@@ -9,7 +10,7 @@ const listCities = asyncHandler(async (req, res) => {
   const filter = { isActive: true };
   if (req.query.feature === 'offers') filter.offersEnabled = true;
   if (req.query.feature === 'services') filter.servicesEnabled = true;
-  const cities = await City.find(filter).select(publicFields).sort({ name: 1 });
+  const cities = await require('../services/cacheService').catalogs.remember('cities', { feature: ['offers', 'services'].includes(req.query.feature) ? req.query.feature : 'all' }, () => catalog(City.find(filter).select(publicFields).sort({ name: 1 })));
   res.json({ success: true, data: cities });
 });
 
@@ -19,7 +20,7 @@ const getAvailability = asyncHandler(async (req, res) => {
     city = await City.findById(req.query.cityId).select(publicFields);
     if (!city) throw new ApiError(404, 'City not found', 'CITY_NOT_FOUND');
   } else {
-    const allCities = await City.find({ isActive: true }).select(publicFields);
+    const allCities = await catalog(City.find({ isActive: true }).select(publicFields));
     const userLocation = {
       latitude: Number(req.query.latitude),
       longitude: Number(req.query.longitude),
@@ -36,7 +37,7 @@ const getAvailability = asyncHandler(async (req, res) => {
       .sort((a, b) => a.distance - b.distance)[0]?.candidate;
   }
 
-  const availableCities = await City.find({ isActive: true }).select(publicFields).sort({ name: 1 });
+  const availableCities = await catalog(City.find({ isActive: true }).select(publicFields).sort({ name: 1 }));
   res.json({
     success: true,
     city: city || null,

@@ -4,6 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
 import { Button } from './Button';
 import { LoginAnnouncement } from '../services/settings';
+import { optimizeCloudinaryUrl } from '../utils/mediaUrl';
 
 interface AnnouncementModalProps {
   visible: boolean;
@@ -28,7 +29,10 @@ export const AnnouncementModal: React.FC<AnnouncementModalProps> = ({ visible, a
           </Pressable>
 
           {announcement.imageUrl ? (
-            <Image source={{ uri: announcement.imageUrl }} style={styles.image} />
+            <Image
+              source={{ uri: optimizeCloudinaryUrl(announcement.imageUrl, { width: 960 }) }}
+              style={styles.image}
+            />
           ) : null}
 
           <View style={styles.body}>

@@ -1,0 +1,35 @@
+// Same indexed fixtures for before/after; copied baseline modules are never overwritten.
+process.env.NODE_ENV='test';process.env.DISABLE_RATE_LIMIT='true';
+const fs=require('fs'),path=require('path'),http=require('http'),zlib=require('zlib'),crypto=require('crypto');
+const {AsyncLocalStorage}=require('async_hooks'),context=new AsyncLocalStorage();
+const root=path.resolve(__dirname,'../..'),phase=process.argv[2];if(!['before','after'].includes(phase))throw Error('Choose before or after');
+const mongo=require('../../mobile/backend/node_modules/mongoose'),web=require('../../website/backend/node_modules/mongoose');
+for(const driver of [mongo,web])driver.plugin(schema=>{
+ for(const op of ['find','findOne','countDocuments','updateOne','updateMany'])schema.pre(op,function(){const tag=context.getStore();if(tag)this.setOptions({comment:tag});});
+ schema.pre('aggregate',function(){const tag=context.getStore();if(tag)this.option({comment:tag});});
+});
+const source=phase==='before'?path.join(root,'tmp/phase12-step2/before'):root;
+const apps=[require(path.join(source,'mobile/backend/src/app')),require(path.join(source,'website/backend/src/app'))];
+const envs=[require(path.join(source,'mobile/backend/src/config/env')),require(path.join(source,'website/backend/src/config/env'))];
+for (const env of envs) env.jwtAccessSecret='synthetic-step2-only-signing-material-123456789';
+const jwt=require('../../mobile/backend/node_modules/jsonwebtoken'),{validateUri}=require('../phase12/migrate-indexes.cjs');
+const fixtures=JSON.parse(fs.readFileSync(path.join(root,'tmp/phase12-step2/fixtures.json')));
+const percentile=(arr,p)=>[...arr].sort((a,b)=>a-b)[Math.max(0,Math.ceil(p*arr.length)-1)];
+async function request(server,url,token,headers={}){return new Promise((resolve,reject)=>{const r=http.get({host:'127.0.0.1',port:server.address().port,path:url,headers:{...(token?{Authorization:'Bearer '+token}:{}),'Accept-Encoding':'gzip',...headers}},res=>{const chunks=[];res.on('data',b=>chunks.push(b));res.on('end',()=>{const wire=Buffer.concat(chunks);const bytes=res.headers['content-encoding']==='gzip'?zlib.gunzipSync(wire):wire;resolve({status:res.statusCode,wireBytes:wire.length,jsonBytes:bytes.length,etag:res.headers.etag,body:bytes.length?JSON.parse(bytes.toString()):null});});});r.setTimeout(60000,()=>r.destroy(Error('Local benchmark timeout')));r.on('error',reject);});}
+async function main(){const results=[];for(const fixture of fixtures){await Promise.all([mongo.connect(validateUri(fixture.uri),{autoIndex:false,maxPoolSize:100,serverSelectionTimeoutMS:3000}),web.connect(validateUri(fixture.uri),{autoIndex:false,maxPoolSize:100,serverSelectionTimeoutMS:3000})]);const db=mongo.connection.db;
+ await db.command({profile:0});
+ await db.command({collMod:'system.profile', cappedSize:67108864}); // Enlarge only; never drop prior profiling records.
+ await db.command({profile:2,slowms:0});
+ const servers=[];for(const app of apps){const s=http.createServer((req,res)=>context.run(req.headers['x-benchmark-tag'],()=>app(req,res)));await new Promise(r=>s.listen(0,'127.0.0.1',r));servers.push(s);}
+ const token=[jwt.sign({sub:fixture.owner,type:'access'},envs[0].jwtAccessSecret,{expiresIn:'1h'}),jwt.sign({sub:fixture.admin,type:'access'},envs[1].jwtAccessSecret,{expiresIn:'1h'})];
+ const cases=[['offers',0,'/offers/mine'],['business',0,'/businesses/'+fixture.business],['providers',0,'/services/providers?cityId='+fixture.city+'&categoryId='+fixture.category+'&locality=Central'],['bookings',0,'/services/bookings?paginationMode=cursor'],['payments',0,'/payments/mine'],['nearby',0,'/offers/nearby?latitude=18&longitude=73&cityId='+fixture.city+'&paginationMode=cursor'],['adminUsers',1,'/users'],['adminCities',1,'/hyperlocal/cities'],['dashboard',1,'/dashboard/stats'],['releaseHistory',1,'/ui/releases'],['runtime',0,'/ui/runtime?campaignVersion=1'],['runtime304',0,'/ui/runtime?campaignVersion=1']];
+ const measurements={};for(const [name,which,url]of cases){let etag;for(let w=0;w<5;w++){const r=await request(servers[which],url,token[which]);if(r.status!==200)throw Error(name+' warmup failed '+r.status);if(name.startsWith('runtime')&&!r.body.enabled)throw Error('Runtime fixture must be published and enabled');etag=r.etag;}
+ const samples=[];for(let i=0;i<30;i++){const tag='s2_'+phase+'_'+fixture.n+'_'+name+'_'+i+'_'+crypto.randomBytes(4).toString('hex');const beforeCpu=process.cpuUsage(),beforeMemory=process.memoryUsage(),start=performance.now();const r=await request(servers[which],url,token[which],{'X-Benchmark-Tag':tag,...(name==='runtime304'?{'If-None-Match':etag}:{})});const wallMs=performance.now()-start,cpu=process.cpuUsage(beforeCpu),afterMemory=process.memoryUsage();
+ await new Promise(resolve=>setTimeout(resolve,3));
+ const profiles=await db.collection('system.profile').find({$or:[{'command.comment':tag},{'originatingCommand.comment':tag}],ns:{$ne:fixture.database+'.system.profile'}}).toArray();
+ const examined=field=>({sum:profiles.reduce((n,p)=>n+(typeof p[field]==='number'?p[field]:0),0),missing:profiles.filter(p=>typeof p[field]!=='number').length});
+ samples.push({wallMs,cpuUserUs:cpu.user,cpuSystemUs:cpu.system,cpuOneCorePercent:((cpu.user+cpu.system)/1000/wallMs)*100,beforeMemory,afterMemory,status:r.status,jsonBytes:r.jsonBytes,wireBytes:r.wireBytes,queryCount:profiles.length,docsExamined:examined('docsExamined'),keysExamined:examined('keysExamined'),databaseMillis:profiles.reduce((n,p)=>n+(p.millis||0),0),operations:profiles.map(p=>p.op+':'+(p.command?.find||p.command?.aggregate||p.command?.update||'other'))});}
+ const ok=name==='runtime304'?304:200;measurements[name]={samples,p50Ms:percentile(samples.map(s=>s.wallMs),.5),p95Ms:percentile(samples.map(s=>s.wallMs),.95),p99Ms:percentile(samples.map(s=>s.wallMs),.99),errorRate:samples.filter(s=>s.status!==ok).length/samples.length,queryCountP50:percentile(samples.map(s=>s.queryCount),.5),docsExaminedP50:percentile(samples.map(s=>s.docsExamined.sum),.5),keysExaminedP50:percentile(samples.map(s=>s.keysExamined.sum),.5),jsonBytesP50:percentile(samples.map(s=>s.jsonBytes),.5),wireBytesP50:percentile(samples.map(s=>s.wireBytes),.5),cpuOneCorePercentP50:percentile(samples.map(s=>s.cpuOneCorePercent),.5),cpuMsP50:percentile(samples.map(s=>(s.cpuUserUs+s.cpuSystemUs)/1000),.5)};
+ console.log(phase+' '+fixture.n+' '+name+' p50='+measurements[name].p50Ms.toFixed(2)+'ms queries='+measurements[name].queryCountP50);}
+ const status=await db.admin().serverStatus();results.push({n:fixture.n,database:fixture.database,cityCount:fixture.cityCount,measurements,mongoMemory:{residentMiB:status.mem.resident,virtualMiB:status.mem.virtual,wiredTigerCacheBytes:status.wiredTiger?.cache?.['bytes currently in the cache']}});fs.writeFileSync(path.join(root,'tmp/phase12-step2/'+phase+'.json'),JSON.stringify(results,null,2));await db.command({profile:0});await Promise.all(servers.map(s=>new Promise(r=>s.close(r))));await Promise.all([mongo.disconnect(),web.disconnect()]);}}
+main().catch(e=>{console.error(e.stack);process.exitCode=1}).finally(()=>Promise.all([mongo.disconnect(),web.disconnect()]));

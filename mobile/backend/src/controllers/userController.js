@@ -125,6 +125,15 @@ const profilePayload = async (body, user) => {
   delete payload.accountType;
   delete payload.workerProfile;
   delete payload.employerProfile;
+  delete payload.role;
+  delete payload.isBlocked;
+  delete payload.isActive;
+  delete payload.aadhaarVerification;
+  delete payload.subscription;
+  delete payload.ratingAverage;
+  delete payload.ratingCount;
+  delete payload.jobsCompletedCount;
+  delete payload.jobsPostedCount;
   return payload;
 };
 
@@ -168,7 +177,7 @@ const getUserRating = asyncHandler(async (req, res) => {
   }
 
   const latestRatings = await Rating.find({ ratedUser: user._id })
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .limit(10)
     .populate('ratedBy', 'name photoUrl');
 
@@ -191,7 +200,7 @@ const getPublicProfile = asyncHandler(async (req, res) => {
   }
 
   const latestRatings = await Rating.find({ ratedUser: user._id })
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .limit(10)
     .populate('ratedBy', 'name photoUrl');
 
@@ -227,55 +236,57 @@ const requireWalletVerified = (user) => {
   }
 };
 
-const addMoney = asyncHandler(async (req, res) => {
-  const user = req.user;
-  requireWalletVerified(user);
-
-  user.wallet.balance = (user.wallet.balance || 0) + req.body.amount;
-  await user.save();
-
-  const transaction = await WalletTransaction.create({
-    user: user._id,
-    type: 'credit',
-    source: 'add_money',
-    amount: req.body.amount,
-    status: 'completed',
-    balanceAfter: user.wallet.balance,
-  });
-
-  res.json({ success: true, user, transaction });
+const addMoney = asyncHandler(async (_req, _res) => {
+  throw new ApiError(
+    403,
+    'Direct wallet credits are disabled. Wallet top-ups require verified payment gateway settlement.',
+    'WALLET_CREDIT_VERIFICATION_REQUIRED'
+  );
 });
 
 const requestWithdrawal = asyncHandler(async (req, res) => {
   const user = req.user;
   requireWalletVerified(user);
 
-  const currentBalance = user.wallet.balance || 0;
-  if (req.body.amount > currentBalance) {
+  const amount = Number(req.body.amount);
+  const updatedUser = await User.findOneAndUpdate(
+    {
+      _id: user._id,
+      'wallet.status': 'verified',
+      'wallet.balance': { $gte: amount },
+    },
+    { $inc: { 'wallet.balance': -amount } },
+    { new: true }
+  );
+
+  if (!updatedUser) {
     throw new ApiError(422, 'Withdrawal amount exceeds available balance', 'INSUFFICIENT_BALANCE');
   }
 
-  user.wallet.balance = currentBalance - req.body.amount;
-  await user.save();
+  try {
+    const transaction = await WalletTransaction.create({
+      user: updatedUser._id,
+      type: 'debit',
+      source: 'withdrawal',
+      amount,
+      status: 'pending',
+      balanceAfter: updatedUser.wallet.balance,
+    });
 
-  const transaction = await WalletTransaction.create({
-    user: user._id,
-    type: 'debit',
-    source: 'withdrawal',
-    amount: req.body.amount,
-    status: 'pending',
-    balanceAfter: user.wallet.balance,
-  });
-
-  res.json({ success: true, user, transaction });
+    res.json({ success: true, user: updatedUser, transaction });
+  } catch (error) {
+    await User.updateOne({ _id: updatedUser._id }, { $inc: { 'wallet.balance': amount } }).catch(() => {});
+    throw error;
+  }
 });
 
 const listWalletTransactions = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = { user: req.user._id };
 
+  if (req.query.paginationMode === 'cursor' || req.query.cursor) return res.json({ success: true, ...await require('../utils/historyPagination').findPage(WalletTransaction, filter, req.query) });
   const [data, total] = await Promise.all([
-    WalletTransaction.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    WalletTransaction.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
     WalletTransaction.countDocuments(filter),
   ]);
 

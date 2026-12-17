@@ -10,7 +10,7 @@ const listWithdrawals = asyncHandler(async (req, res) => {
   if (req.query.status) filter.status = req.query.status;
 
   const [data, total] = await Promise.all([
-    WalletTransaction.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('user', 'name phone'),
+    WalletTransaction.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).populate('user', 'name phone'),
     WalletTransaction.countDocuments(filter),
   ]);
 
@@ -28,18 +28,23 @@ const approveWithdrawal = asyncHandler(async (req, res) => {
 });
 
 const rejectWithdrawal = asyncHandler(async (req, res) => {
-  const transaction = await WalletTransaction.findOne({
-    _id: req.params.id,
-    source: 'withdrawal',
-    status: 'pending',
-  });
+  const transaction = await WalletTransaction.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      source: 'withdrawal',
+      status: 'pending',
+    },
+    {
+      $set: {
+        status: 'rejected',
+        note: req.body.reason || 'Rejected by admin',
+      },
+    },
+    { new: true }
+  );
   if (!transaction) throw new ApiError(404, 'Pending withdrawal not found', 'WITHDRAWAL_NOT_FOUND');
 
-  transaction.status = 'rejected';
-  transaction.note = req.body.reason || 'Rejected by admin';
-  await transaction.save();
-
-  // Withdrawals debit the balance up front, so a rejection refunds the amount back.
+  // Withdrawals debit the balance up front, so a single atomic rejection refunds the amount back once.
   const user = await User.findByIdAndUpdate(
     transaction.user,
     { $inc: { 'wallet.balance': transaction.amount } },

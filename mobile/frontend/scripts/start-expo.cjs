@@ -65,10 +65,12 @@ const isPortFree = (port) =>
     server.listen(port, '0.0.0.0');
   });
 
-const getLanAddress = () => {
-  const interfaces = os.networkInterfaces();
-
-  for (const addresses of Object.values(interfaces)) {
+const getLanAddress = (interfaces = os.networkInterfaces()) => {
+  // Windows often enumerates WSL before the phone's Wi-Fi network.
+  const priority = name => /^(wi-?fi|wlan|wireless lan)\b/i.test(name) ? 0
+    : /vethernet|virtual|docker|wsl|vmware|loopback/i.test(name) ? 2 : 1;
+  const adapters = Object.entries(interfaces).sort(([a], [b]) => priority(a) - priority(b));
+  for (const [, addresses] of adapters) {
     for (const address of addresses ?? []) {
       if (address.family === 'IPv4' && !address.internal && !address.address.startsWith('169.254.')) {
         return address.address;
@@ -132,7 +134,7 @@ const reversePortForDevices = (adbPath, devices, port) => {
   return reversed;
 };
 
-const connectionMode = ({ args, connected = false, hostname }) => {
+const connectionMode = ({ args, connected = false, hostname, lanHostname }) => {
   const tunnel = args.includes('--tunnel');
   const local = args.includes('--usb') || args.includes('--localhost');
   if (tunnel && local) throw new Error('Choose either --usb/--localhost or --tunnel.');
@@ -140,7 +142,9 @@ const connectionMode = ({ args, connected = false, hostname }) => {
   // Explicit LAN/tunnel choices retain their meaning. USB advertises IPv4
   // loopback while Metro binds in LAN mode, avoiding Windows IPv6-only binding.
   const usb = local || (!tunnel && !args.includes('--lan') && connected);
-  return { usb, tunnel, hostname: usb ? '127.0.0.1' : hostname,
+  const staleLoopback = typeof hostname === 'string' && /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[?::1\]?)$/i.test(hostname);
+  const advertisedHost = usb ? '127.0.0.1' : !tunnel && staleLoopback && lanHostname ? lanHostname : hostname;
+  return { usb, tunnel, hostname: advertisedHost,
     args: local ? [...args.filter((arg) => !['--usb', '--localhost'].includes(arg)), '--lan'] : args };
 };
 
@@ -212,7 +216,7 @@ const run = async () => {
     const secondIsEmulator = second.startsWith('emulator-');
     return Number(firstIsEmulator) - Number(secondIsEmulator);
   });
-  const mode = connectionMode({ args: userArgs, connected: androidDevices.length > 0, hostname: env.REACT_NATIVE_PACKAGER_HOSTNAME });
+  const mode = connectionMode({ args: userArgs, connected: androidDevices.length > 0, hostname: env.REACT_NATIVE_PACKAGER_HOSTNAME, lanHostname: getLanAddress() });
   const shouldMaintainReverse = !!selectedPort && !mode.tunnel && !!adbPath;
   const shouldTryReverse = shouldMaintainReverse && androidDevices.length > 0;
   const shouldOpenAndroidDirectly = hasFlag('--android') && !hasFlag('--dev-client') && !useDevClientByEnv;
@@ -359,4 +363,4 @@ if (require.main === module) run().catch((error) => {
   console.error(`[expo-start] ${error.message}`);
   process.exit(1);
 });
-module.exports = { connectionMode, getAdbCandidates, getConnectedAndroidDevices, inspectMetro, openExistingAndroid };
+module.exports = { connectionMode, getLanAddress, getAdbCandidates, getConnectedAndroidDevices, inspectMetro, openExistingAndroid };

@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, Image, Modal, Pressable, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
+import { optimizeCloudinaryUrl } from '../utils/mediaUrl';
 
 interface ImagePreviewModalProps {
   visible: boolean;
@@ -42,7 +43,7 @@ export const ImagePreviewModal: React.FC<ImagePreviewModalProps> = ({ visible, u
         </Pressable>
       </View>
 
-      {uri && <Image source={{ uri }} style={styles.image} resizeMode="contain" />}
+      {uri && <Image source={{ uri: optimizeCloudinaryUrl(uri, { width: 1440 }) }} style={styles.image} resizeMode="contain" />}
 
       <View style={styles.footer}>
         <Text style={styles.hint}>Tap the arrow above to save</Text>

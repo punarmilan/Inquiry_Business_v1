@@ -1,6 +1,7 @@
+import { useCursorList } from '../../hooks/useCursorList';
+import { PaginationFooter } from '../../components/PaginationFooter';
 import React, { useState, useRef, useLayoutEffect, useEffect, useCallback } from 'react';
 import {
-  ActivityIndicator,
   View,
   Text,
   FlatList,
@@ -13,9 +14,11 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { theme, createThemedStyles } from '../../theme';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { ChatThreadSkeleton } from '../../components/SkeletonPresets';
 import { IconButton } from '../../components/IconButton';
 import { Avatar } from '../../components/Avatar';
-import { getThreadMessages, markThreadRead, BackendMessage } from '../../services/api';
+import { historyPage, markThreadRead, BackendMessage } from '../../services/api';
+import { recoverChatMessages } from '../../utils/chatRecovery';
 import { getSocket } from '../../services/socket';
 import { useApp } from '../../context/AppContext';
 import { OffersStackParamList, ServicesStackParamList, MoreStackParamList, ProfileStackParamList } from '../../navigation/types';
@@ -33,10 +36,16 @@ export const ChatThreadScreen: React.FC<Props> = ({ route, navigation }) => {
   const otherUserName = route.params?.otherUserName || 'User';
   const otherUserAvatar = route.params?.otherUserAvatar;
   const { t, accessToken, currentUser } = useApp();
-  const [messages, setMessages] = useState<BackendMessage[]>([]);
+  const page = useCursorList<BackendMessage>('/chats/' + chatId + '/messages', accessToken, {}, !!accessToken && !!chatId);
+  const setMessages = page.setItems;
+  const knownMessages = useRef(page.items);
+  knownMessages.current = page.items;
+  const messages = [...page.items].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a._id.localeCompare(b._id));
+  const initiallyScrolled = useRef(false);
   const [draft, setDraft] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const loading = page.loading;
+  const [sendError, setError] = useState<string | null>(null);
+  const error = sendError || page.error;
   const [chatUnavailable, setChatUnavailable] = useState(false);
   const listRef = useRef<FlatList>(null);
 
@@ -49,45 +58,42 @@ export const ChatThreadScreen: React.FC<Props> = ({ route, navigation }) => {
   }, [navigation]);
 
   useEffect(() => {
-    if (!accessToken || !chatId) {
-      setLoading(false);
-      setError('This conversation is unavailable.');
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    setChatUnavailable(false);
-    getThreadMessages(accessToken, chatId, { limit: 30 })
-      .then((res) => {
-        if (!Array.isArray(res.data)) {
-          setMessages([]);
-          setError('Could not load messages.');
-          return;
-        }
-        setMessages(res.data);
-      })
-      .catch((requestError) => {
-        setMessages([]);
-        if ((requestError as { code?: string })?.code === 'BOOKING_CHAT_UNAVAILABLE') {
-          setChatUnavailable(true);
-        }
-        setError(requestError instanceof Error ? requestError.message : 'Could not load messages.');
-      })
-      .finally(() => setLoading(false));
-    markThreadRead(accessToken, chatId).catch(() => {});
+    initiallyScrolled.current = false;
+    setChatUnavailable(false); setError(null);
+    if (accessToken && chatId) markThreadRead(accessToken, chatId).catch(() => {});
   }, [accessToken, chatId]);
+  useEffect(() => { if (page.errorCode === 'BOOKING_CHAT_UNAVAILABLE') setChatUnavailable(true); }, [page.errorCode]);
 
   useEffect(() => {
     if (!chatId) return;
     const socket = getSocket();
     if (!socket) return;
 
-    socket.emit('join_thread', { chatId }, (ack: { ok: boolean; error?: string }) => {
-      if (!ack?.ok && ack?.error === 'BOOKING_CHAT_UNAVAILABLE') {
-        setChatUnavailable(true);
-        setError('Chat is no longer available for this booking.');
-      }
-    });
+    let disposed = false; let joined = false; let recovery: AbortController | undefined;
+    const onConnect = () => {
+      recovery?.abort(); const controller = new AbortController(); recovery = controller;
+      const reconnect = joined;
+      // Capture the overlap boundary before joining; fresh broadcasts must not shorten recovery.
+      const known = new Set(knownMessages.current.map(message => message._id));
+      socket.emit('join_thread', { chatId }, (ack: { ok: boolean; error?: string }) => {
+        if (disposed || controller.signal.aborted) return;
+        if (!ack?.ok) {
+          if (ack?.error === 'BOOKING_CHAT_UNAVAILABLE') setChatUnavailable(true);
+          setError('Could not join this conversation. Please reopen it.'); return;
+        }
+        joined = true;
+        if (!reconnect || !accessToken) return;
+        void recoverChatMessages<BackendMessage>(known,
+          cursor => historyPage<BackendMessage>('/chats/' + chatId + '/messages', accessToken, cursor, controller.signal), controller.signal)
+          .then(rows => { if (!disposed && !controller.signal.aborted) {
+            setMessages(previous => { const merged = new Map(previous.map(row => [row._id, row])); for (const row of rows) merged.set(row._id, row); return [...merged.values()]; });
+            setError(null);
+          } })
+          .catch(err => { if (!disposed && !controller.signal.aborted) setError(err instanceof Error ? err.message : 'Chat recovery failed. Please reopen it.'); });
+      });
+    };
+    socket.on('connect', onConnect);
+    if (socket.connected) onConnect();
 
     const onNewMessage = (message: BackendMessage) => {
       if (message.chat !== chatId) return;
@@ -100,6 +106,7 @@ export const ChatThreadScreen: React.FC<Props> = ({ route, navigation }) => {
 
     socket.on('message:new', onNewMessage);
     return () => {
+      disposed = true; recovery?.abort(); socket.off('connect', onConnect);
       socket.off('message:new', onNewMessage);
       socket.emit('leave_thread', { chatId });
     };
@@ -150,16 +157,18 @@ export const ChatThreadScreen: React.FC<Props> = ({ route, navigation }) => {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
       >
         <FlatList
+          ListHeaderComponent={<PaginationFooter {...page} />}
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           ref={listRef}
           style={styles.messageList}
           data={messages}
           keyExtractor={(item) => item._id}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
-          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+          onContentSizeChange={() => { if (!initiallyScrolled.current && messages.length) { initiallyScrolled.current = true; listRef.current?.scrollToEnd({ animated: false }); } }}
           ListEmptyComponent={
             loading ? (
-              <View style={styles.threadState}><ActivityIndicator color={theme.colors.primary} /></View>
+              <ChatThreadSkeleton />
             ) : error ? (
               <View style={styles.threadState}>
                 <MaterialCommunityIcons name="alert-circle-outline" size={42} color={theme.colors.danger} />
@@ -169,6 +178,8 @@ export const ChatThreadScreen: React.FC<Props> = ({ route, navigation }) => {
           }
         />
 
+        {!!error && messages.length > 0 && <Text accessibilityRole="alert" style={styles.threadStateText}>{error}</Text>}
+        {!!error && messages.length > 0 && <Text accessibilityRole="alert" style={styles.threadStateText}>{error}</Text>}
         <View style={styles.inputRow}>
           <TextInput
             value={draft}

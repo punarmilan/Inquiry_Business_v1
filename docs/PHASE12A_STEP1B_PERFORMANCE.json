@@ -1,0 +1,2277 @@
+{
+  "method": "Five sequential real HTTP calls per case; one explain per case. Same synthetic documents, query, limits and API code before and after additive indexes; no capacity claim.",
+  "results": [
+    {
+      "size": 1000,
+      "database": "inquiryexperts_phase12_b_1000_1797229028522",
+      "before": {
+        "businesses": {
+          "docsExamined": 1001,
+          "keysExamined": 0,
+          "executionTimeMillis": 2,
+          "httpSamplesMs": [
+            78.24379999999996,
+            25.41859999999997,
+            16.243600000000015,
+            11.620699999999943,
+            13.888899999999921
+          ],
+          "httpMedianMs": 16.243600000000015,
+          "payloadBytes": 27118,
+          "memoryBefore": {
+            "rss": 124211200,
+            "heapTotal": 100118528,
+            "heapUsed": 34533848,
+            "external": 20895339,
+            "arrayBuffers": 18317221
+          },
+          "memoryAfter": {
+            "rss": 130162688,
+            "heapTotal": 105885696,
+            "heapUsed": 47108344,
+            "external": 23061332,
+            "arrayBuffers": 19238196
+          }
+        },
+        "subscriptions": {
+          "docsExamined": 1000,
+          "keysExamined": 0,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            14.130199999999945,
+            10.449600000000032,
+            9.721000000000004,
+            12.483799999999974,
+            9.961999999999989
+          ],
+          "httpMedianMs": 10.449600000000032,
+          "payloadBytes": 20678,
+          "memoryBefore": {
+            "rss": 129417216,
+            "heapTotal": 105885696,
+            "heapUsed": 47211816,
+            "external": 23063864,
+            "arrayBuffers": 19240728
+          },
+          "memoryAfter": {
+            "rss": 135536640,
+            "heapTotal": 106672128,
+            "heapUsed": 57526592,
+            "external": 23810382,
+            "arrayBuffers": 19987246
+          }
+        },
+        "chats": {
+          "docsExamined": 1001,
+          "keysExamined": 0,
+          "executionTimeMillis": 2,
+          "httpSamplesMs": [
+            12.485400000000027,
+            8.847800000000007,
+            10.833200000000033,
+            9.682900000000018,
+            8.286899999999832
+          ],
+          "httpMedianMs": 9.682900000000018,
+          "payloadBytes": 24623,
+          "memoryBefore": {
+            "rss": 135626752,
+            "heapTotal": 106672128,
+            "heapUsed": 57631616,
+            "external": 23821416,
+            "arrayBuffers": 19998280
+          },
+          "memoryAfter": {
+            "rss": 141815808,
+            "heapTotal": 106934272,
+            "heapUsed": 43976752,
+            "external": 23161283,
+            "arrayBuffers": 19338147
+          }
+        },
+        "offers": {
+          "docsExamined": 1000,
+          "keysExamined": 0,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            10.428499999999985,
+            9.137899999999945,
+            13.140499999999975,
+            9.795300000000225,
+            8.894700000000057
+          ],
+          "httpMedianMs": 9.795300000000225,
+          "payloadBytes": 30638,
+          "memoryBefore": {
+            "rss": 141815808,
+            "heapTotal": 106934272,
+            "heapUsed": 44068000,
+            "external": 23172134,
+            "arrayBuffers": 19348998
+          },
+          "memoryAfter": {
+            "rss": 149024768,
+            "heapTotal": 107196416,
+            "heapUsed": 56411680,
+            "external": 24070147,
+            "arrayBuffers": 20247011
+          }
+        },
+        "payments": {
+          "docsExamined": 1000,
+          "keysExamined": 0,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            11.806899999999814,
+            9.903099999999995,
+            8.296399999999949,
+            10.411200000000008,
+            7.815099999999802
+          ],
+          "httpMedianMs": 9.903099999999995,
+          "payloadBytes": 23918,
+          "memoryBefore": {
+            "rss": 147390464,
+            "heapTotal": 107196416,
+            "heapUsed": 56519208,
+            "external": 24072655,
+            "arrayBuffers": 20249519
+          },
+          "memoryAfter": {
+            "rss": 157343744,
+            "heapTotal": 109555712,
+            "heapUsed": 42428144,
+            "external": 23421705,
+            "arrayBuffers": 19598569
+          }
+        },
+        "servicebookings": {
+          "docsExamined": 1000,
+          "keysExamined": 0,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            10.245100000000093,
+            9.75890000000004,
+            11.06399999999985,
+            10.1400000000001,
+            9.18769999999995
+          ],
+          "httpMedianMs": 10.1400000000001,
+          "payloadBytes": 26838,
+          "memoryBefore": {
+            "rss": 157343744,
+            "heapTotal": 109555712,
+            "heapUsed": 42516200,
+            "external": 23432449,
+            "arrayBuffers": 19609313
+          },
+          "memoryAfter": {
+            "rss": 158261248,
+            "heapTotal": 110342144,
+            "heapUsed": 54088344,
+            "external": 24273022,
+            "arrayBuffers": 20449886
+          }
+        },
+        "messages": {
+          "docsExamined": 1000,
+          "keysExamined": 0,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.9221,
+            6.207299999999805,
+            7.708399999999983,
+            5.642700000000104,
+            6.706300000000056
+          ],
+          "httpMedianMs": 6.706300000000056,
+          "payloadBytes": 18698,
+          "memoryBefore": {
+            "rss": 158330880,
+            "heapTotal": 110342144,
+            "heapUsed": 53553896,
+            "external": 24275530,
+            "arrayBuffers": 20452394
+          },
+          "memoryAfter": {
+            "rss": 159088640,
+            "heapTotal": 110342144,
+            "heapUsed": 60773984,
+            "external": 24991783,
+            "arrayBuffers": 21168647
+          }
+        },
+        "notifications": {
+          "docsExamined": 1000,
+          "keysExamined": 0,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            7.893199999999979,
+            8.299299999999903,
+            6.964999999999918,
+            12.94439999999986,
+            8.976499999999987
+          ],
+          "httpMedianMs": 8.299299999999903,
+          "payloadBytes": 18916,
+          "memoryBefore": {
+            "rss": 159166464,
+            "heapTotal": 110342144,
+            "heapUsed": 60867936,
+            "external": 25002503,
+            "arrayBuffers": 21179367
+          },
+          "memoryAfter": {
+            "rss": 159580160,
+            "heapTotal": 111128576,
+            "heapUsed": 43204672,
+            "external": 23978998,
+            "arrayBuffers": 20155862
+          }
+        },
+        "wallettransactions": {
+          "docsExamined": 1000,
+          "keysExamined": 0,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.591600000000199,
+            5.201300000000174,
+            7.683999999999969,
+            6.735000000000127,
+            6.3596
+          ],
+          "httpMedianMs": 6.591600000000199,
+          "payloadBytes": 18898,
+          "memoryBefore": {
+            "rss": 159588352,
+            "heapTotal": 111128576,
+            "heapUsed": 43297144,
+            "external": 23981546,
+            "arrayBuffers": 20158410
+          },
+          "memoryAfter": {
+            "rss": 159924224,
+            "heapTotal": 111128576,
+            "heapUsed": 50342768,
+            "external": 24691572,
+            "arrayBuffers": 20868436
+          }
+        },
+        "workers": {
+          "docsExamined": 1000,
+          "keysExamined": 0,
+          "executionTimeMillis": 4,
+          "httpSamplesMs": [
+            11.754599999999982,
+            12.123800000000074,
+            9.61369999999988,
+            10.99090000000001,
+            15.0467000000001
+          ],
+          "httpMedianMs": 11.754599999999982,
+          "payloadBytes": 8555,
+          "memoryBefore": {
+            "rss": 159924224,
+            "heapTotal": 111128576,
+            "heapUsed": 50448576,
+            "external": 24702924,
+            "arrayBuffers": 20879788
+          },
+          "memoryAfter": {
+            "rss": 161026048,
+            "heapTotal": 111128576,
+            "heapUsed": 56627704,
+            "external": 25082035,
+            "arrayBuffers": 21258899
+          }
+        }
+      },
+      "after": {
+        "businesses": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 2,
+          "httpSamplesMs": [
+            10.041799999999967,
+            7.66190000000006,
+            9.969499999999925,
+            9.876500000000078,
+            8.298199999999952
+          ],
+          "httpMedianMs": 9.876500000000078,
+          "payloadBytes": 27118,
+          "memoryBefore": {
+            "rss": 161038336,
+            "heapTotal": 111128576,
+            "heapUsed": 57290040,
+            "external": 25103068,
+            "arrayBuffers": 21279932
+          },
+          "memoryAfter": {
+            "rss": 161558528,
+            "heapTotal": 111128576,
+            "heapUsed": 66908016,
+            "external": 25955711,
+            "arrayBuffers": 22132575
+          }
+        },
+        "subscriptions": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            8.542900000000145,
+            8.675899999999956,
+            7.484300000000076,
+            14.827299999999923,
+            14.741800000000012
+          ],
+          "httpMedianMs": 8.675899999999956,
+          "payloadBytes": 20678,
+          "memoryBefore": {
+            "rss": 161558528,
+            "heapTotal": 111128576,
+            "heapUsed": 67002536,
+            "external": 25959130,
+            "arrayBuffers": 22135994
+          },
+          "memoryAfter": {
+            "rss": 162254848,
+            "heapTotal": 112177152,
+            "heapUsed": 51104416,
+            "external": 25123555,
+            "arrayBuffers": 21300419
+          }
+        },
+        "chats": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 5,
+          "httpSamplesMs": [
+            8.8583000000001,
+            7.423000000000002,
+            10.926600000000008,
+            7.180000000000064,
+            6.704200000000128
+          ],
+          "httpMedianMs": 7.423000000000002,
+          "payloadBytes": 24623,
+          "memoryBefore": {
+            "rss": 162312192,
+            "heapTotal": 112177152,
+            "heapUsed": 51257856,
+            "external": 25133729,
+            "arrayBuffers": 21310593
+          },
+          "memoryAfter": {
+            "rss": 162381824,
+            "heapTotal": 112177152,
+            "heapUsed": 61819616,
+            "external": 25948399,
+            "arrayBuffers": 22125263
+          }
+        },
+        "offers": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            7.279600000000073,
+            8.56470000000013,
+            7.48660000000018,
+            9.785399999999981,
+            7.914800000000014
+          ],
+          "httpMedianMs": 7.914800000000014,
+          "payloadBytes": 30638,
+          "memoryBefore": {
+            "rss": 162381824,
+            "heapTotal": 112177152,
+            "heapUsed": 61917712,
+            "external": 25951963,
+            "arrayBuffers": 22128827
+          },
+          "memoryAfter": {
+            "rss": 163696640,
+            "heapTotal": 112963584,
+            "heapUsed": 48511776,
+            "external": 25255890,
+            "arrayBuffers": 21432754
+          }
+        },
+        "payments": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.525699999999915,
+            7.244600000000219,
+            7.5077000000001135,
+            7.1947999999999865,
+            11.547199999999975
+          ],
+          "httpMedianMs": 7.244600000000219,
+          "payloadBytes": 23918,
+          "memoryBefore": {
+            "rss": 163696640,
+            "heapTotal": 112963584,
+            "heapUsed": 48611160,
+            "external": 25267451,
+            "arrayBuffers": 21444315
+          },
+          "memoryAfter": {
+            "rss": 164769792,
+            "heapTotal": 113225728,
+            "heapUsed": 58322968,
+            "external": 26062429,
+            "arrayBuffers": 22239293
+          }
+        },
+        "servicebookings": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            7.400000000000091,
+            6.944700000000012,
+            7.1633999999999105,
+            7.700800000000072,
+            7.123000000000047
+          ],
+          "httpMedianMs": 7.1633999999999105,
+          "payloadBytes": 26838,
+          "memoryBefore": {
+            "rss": 164769792,
+            "heapTotal": 113225728,
+            "heapUsed": 58417712,
+            "external": 26065880,
+            "arrayBuffers": 22242744
+          },
+          "memoryAfter": {
+            "rss": 164986880,
+            "heapTotal": 113225728,
+            "heapUsed": 68435432,
+            "external": 26906453,
+            "arrayBuffers": 23083317
+          }
+        },
+        "messages": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            7.01969999999983,
+            6.687400000000025,
+            7.231700000000046,
+            5.872200000000021,
+            6.249199999999973
+          ],
+          "httpMedianMs": 6.687400000000025,
+          "payloadBytes": 18698,
+          "memoryBefore": {
+            "rss": 164986880,
+            "heapTotal": 113225728,
+            "heapUsed": 68531008,
+            "external": 26918012,
+            "arrayBuffers": 23094876
+          },
+          "memoryAfter": {
+            "rss": 166084608,
+            "heapTotal": 114798592,
+            "heapUsed": 50659712,
+            "external": 25982834,
+            "arrayBuffers": 22159698
+          }
+        },
+        "notifications": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.9594999999999345,
+            8.145299999999907,
+            9.785799999999881,
+            6.732999999999947,
+            6.587099999999964
+          ],
+          "httpMedianMs": 6.9594999999999345,
+          "payloadBytes": 18916,
+          "memoryBefore": {
+            "rss": 166084608,
+            "heapTotal": 114798592,
+            "heapUsed": 50753536,
+            "external": 25986243,
+            "arrayBuffers": 22163107
+          },
+          "memoryAfter": {
+            "rss": 166666240,
+            "heapTotal": 114798592,
+            "heapUsed": 58086288,
+            "external": 26705581,
+            "arrayBuffers": 22882445
+          }
+        },
+        "wallettransactions": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            4.582699999999932,
+            6.512200000000121,
+            4.532199999999875,
+            4.337999999999965,
+            4.814000000000078
+          ],
+          "httpMedianMs": 4.582699999999932,
+          "payloadBytes": 18898,
+          "memoryBefore": {
+            "rss": 166670336,
+            "heapTotal": 114798592,
+            "heapUsed": 58180432,
+            "external": 26709006,
+            "arrayBuffers": 22885870
+          },
+          "memoryAfter": {
+            "rss": 166846464,
+            "heapTotal": 114798592,
+            "heapUsed": 65097656,
+            "external": 27427224,
+            "arrayBuffers": 23604088
+          }
+        },
+        "workers": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.060699999999997,
+            5.788499999999885,
+            7.600099999999884,
+            5.7345000000000255,
+            6.7263000000000375
+          ],
+          "httpMedianMs": 6.060699999999997,
+          "payloadBytes": 8555,
+          "memoryBefore": {
+            "rss": 166846464,
+            "heapTotal": 114798592,
+            "heapUsed": 65218640,
+            "external": 27436816,
+            "arrayBuffers": 23613680
+          },
+          "memoryAfter": {
+            "rss": 167440384,
+            "heapTotal": 114798592,
+            "heapUsed": 70966472,
+            "external": 27815927,
+            "arrayBuffers": 23992791
+          }
+        }
+      }
+    },
+    {
+      "size": 10000,
+      "database": "inquiryexperts_phase12_b_10000_1797229030207",
+      "before": {
+        "businesses": {
+          "docsExamined": 10001,
+          "keysExamined": 0,
+          "executionTimeMillis": 14,
+          "httpSamplesMs": [
+            27.13079999999991,
+            18.803200000000288,
+            22.578100000000177,
+            18.490699999999833,
+            17.502500000000055
+          ],
+          "httpMedianMs": 18.803200000000288,
+          "payloadBytes": 27158,
+          "memoryBefore": {
+            "rss": 213962752,
+            "heapTotal": 184827904,
+            "heapUsed": 65703560,
+            "external": 34611607,
+            "arrayBuffers": 30788471
+          },
+          "memoryAfter": {
+            "rss": 214642688,
+            "heapTotal": 185090048,
+            "heapUsed": 74751136,
+            "external": 35465304,
+            "arrayBuffers": 31642168
+          }
+        },
+        "subscriptions": {
+          "docsExamined": 10000,
+          "keysExamined": 0,
+          "executionTimeMillis": 6,
+          "httpSamplesMs": [
+            20.024599999999737,
+            20.05540000000019,
+            19.318500000000313,
+            18.313100000000304,
+            17.658699999999953
+          ],
+          "httpMedianMs": 19.318500000000313,
+          "payloadBytes": 20718,
+          "memoryBefore": {
+            "rss": 214642688,
+            "heapTotal": 185090048,
+            "heapUsed": 74838416,
+            "external": 35467840,
+            "arrayBuffers": 31644704
+          },
+          "memoryAfter": {
+            "rss": 217780224,
+            "heapTotal": 185352192,
+            "heapUsed": 83530688,
+            "external": 36215403,
+            "arrayBuffers": 32392267
+          }
+        },
+        "chats": {
+          "docsExamined": 10001,
+          "keysExamined": 0,
+          "executionTimeMillis": 7,
+          "httpSamplesMs": [
+            15.339599999999791,
+            14.489799999999832,
+            16.51389999999992,
+            13.747299999999996,
+            12.787899999999809
+          ],
+          "httpMedianMs": 14.489799999999832,
+          "payloadBytes": 24663,
+          "memoryBefore": {
+            "rss": 217894912,
+            "heapTotal": 185352192,
+            "heapUsed": 83623536,
+            "external": 36226439,
+            "arrayBuffers": 32403303
+          },
+          "memoryAfter": {
+            "rss": 229314560,
+            "heapTotal": 185352192,
+            "heapUsed": 93958888,
+            "external": 37033987,
+            "arrayBuffers": 33210851
+          }
+        },
+        "offers": {
+          "docsExamined": 10000,
+          "keysExamined": 0,
+          "executionTimeMillis": 6,
+          "httpSamplesMs": [
+            16.259799999999814,
+            14.961999999999989,
+            15.711199999999735,
+            16.31880000000001,
+            15.654100000000199
+          ],
+          "httpMedianMs": 15.711199999999735,
+          "payloadBytes": 30678,
+          "memoryBefore": {
+            "rss": 229421056,
+            "heapTotal": 185352192,
+            "heapUsed": 94046672,
+            "external": 37044842,
+            "arrayBuffers": 33221706
+          },
+          "memoryAfter": {
+            "rss": 231227392,
+            "heapTotal": 185614336,
+            "heapUsed": 54895616,
+            "external": 27189736,
+            "arrayBuffers": 23366600
+          }
+        },
+        "payments": {
+          "docsExamined": 10000,
+          "keysExamined": 0,
+          "executionTimeMillis": 7,
+          "httpSamplesMs": [
+            12.143000000000029,
+            12.35799999999972,
+            13.012099999999919,
+            12.311599999999999,
+            12.258200000000215
+          ],
+          "httpMedianMs": 12.311599999999999,
+          "payloadBytes": 23958,
+          "memoryBefore": {
+            "rss": 231514112,
+            "heapTotal": 185614336,
+            "heapUsed": 55018128,
+            "external": 27192248,
+            "arrayBuffers": 23369112
+          },
+          "memoryAfter": {
+            "rss": 231284736,
+            "heapTotal": 185614336,
+            "heapUsed": 64619864,
+            "external": 27988251,
+            "arrayBuffers": 24165115
+          }
+        },
+        "servicebookings": {
+          "docsExamined": 10000,
+          "keysExamined": 0,
+          "executionTimeMillis": 8,
+          "httpSamplesMs": [
+            14.457499999999982,
+            11.923099999999977,
+            12.039499999999862,
+            12.607899999999972,
+            13.274400000000242
+          ],
+          "httpMedianMs": 12.607899999999972,
+          "payloadBytes": 26878,
+          "memoryBefore": {
+            "rss": 231284736,
+            "heapTotal": 185614336,
+            "heapUsed": 64703288,
+            "external": 27998999,
+            "arrayBuffers": 24175863
+          },
+          "memoryAfter": {
+            "rss": 231874560,
+            "heapTotal": 185614336,
+            "heapUsed": 74660616,
+            "external": 28840627,
+            "arrayBuffers": 25017491
+          }
+        },
+        "messages": {
+          "docsExamined": 10000,
+          "keysExamined": 0,
+          "executionTimeMillis": 6,
+          "httpSamplesMs": [
+            11.651499999999942,
+            10.799800000000232,
+            14.51359999999977,
+            11.251200000000154,
+            12.55809999999974
+          ],
+          "httpMedianMs": 11.651499999999942,
+          "payloadBytes": 18738,
+          "memoryBefore": {
+            "rss": 231874560,
+            "heapTotal": 185614336,
+            "heapUsed": 74744024,
+            "external": 28843139,
+            "arrayBuffers": 25020003
+          },
+          "memoryAfter": {
+            "rss": 232390656,
+            "heapTotal": 185614336,
+            "heapUsed": 81758976,
+            "external": 29560437,
+            "arrayBuffers": 25737301
+          }
+        },
+        "notifications": {
+          "docsExamined": 10000,
+          "keysExamined": 0,
+          "executionTimeMillis": 6,
+          "httpSamplesMs": [
+            19.429399999999987,
+            18.028499999999894,
+            14.901000000000295,
+            17.6587999999997,
+            17.071600000000217
+          ],
+          "httpMedianMs": 17.6587999999997,
+          "payloadBytes": 18957,
+          "memoryBefore": {
+            "rss": 232390656,
+            "heapTotal": 185614336,
+            "heapUsed": 81841736,
+            "external": 29571161,
+            "arrayBuffers": 25748025
+          },
+          "memoryAfter": {
+            "rss": 233123840,
+            "heapTotal": 185614336,
+            "heapUsed": 89005592,
+            "external": 30291584,
+            "arrayBuffers": 26468448
+          }
+        },
+        "wallettransactions": {
+          "docsExamined": 10000,
+          "keysExamined": 0,
+          "executionTimeMillis": 6,
+          "httpSamplesMs": [
+            10.56939999999986,
+            9.731499999999869,
+            10.194099999999708,
+            9.946500000000015,
+            10.584699999999884
+          ],
+          "httpMedianMs": 10.194099999999708,
+          "payloadBytes": 18938,
+          "memoryBefore": {
+            "rss": 233123840,
+            "heapTotal": 185614336,
+            "heapUsed": 89088144,
+            "external": 30294136,
+            "arrayBuffers": 26471000
+          },
+          "memoryAfter": {
+            "rss": 233541632,
+            "heapTotal": 185876480,
+            "heapUsed": 95867160,
+            "external": 31005192,
+            "arrayBuffers": 27182056
+          }
+        },
+        "workers": {
+          "docsExamined": 10000,
+          "keysExamined": 0,
+          "executionTimeMillis": 16,
+          "httpSamplesMs": [
+            27.481100000000424,
+            25.92739999999958,
+            26.494800000000396,
+            26.577399999999216,
+            25.74420000000009
+          ],
+          "httpMedianMs": 26.494800000000396,
+          "payloadBytes": 8555,
+          "memoryBefore": {
+            "rss": 233541632,
+            "heapTotal": 185876480,
+            "heapUsed": 95964440,
+            "external": 31016548,
+            "arrayBuffers": 27193412
+          },
+          "memoryAfter": {
+            "rss": 234303488,
+            "heapTotal": 185876480,
+            "heapUsed": 101560448,
+            "external": 31395699,
+            "arrayBuffers": 27572563
+          }
+        }
+      },
+      "after": {
+        "businesses": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            11.718299999999545,
+            14.581100000000333,
+            11.908300000000054,
+            14.493999999999687,
+            18.670900000000074
+          ],
+          "httpMedianMs": 14.493999999999687,
+          "payloadBytes": 27158,
+          "memoryBefore": {
+            "rss": 234307584,
+            "heapTotal": 185876480,
+            "heapUsed": 102154832,
+            "external": 31416738,
+            "arrayBuffers": 27593602
+          },
+          "memoryAfter": {
+            "rss": 238075904,
+            "heapTotal": 190595072,
+            "heapUsed": 62256152,
+            "external": 28945180,
+            "arrayBuffers": 25122044
+          }
+        },
+        "subscriptions": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            13.064400000000205,
+            19.511000000000422,
+            14.10189999999966,
+            15.156800000000658,
+            11.671200000000681
+          ],
+          "httpMedianMs": 14.10189999999966,
+          "payloadBytes": 20718,
+          "memoryBefore": {
+            "rss": 238075904,
+            "heapTotal": 190595072,
+            "heapUsed": 62348088,
+            "external": 28948605,
+            "arrayBuffers": 25125469
+          },
+          "memoryAfter": {
+            "rss": 238616576,
+            "heapTotal": 190595072,
+            "heapUsed": 70809384,
+            "external": 29696168,
+            "arrayBuffers": 25873032
+          }
+        },
+        "chats": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 3,
+          "httpSamplesMs": [
+            6.652799999999843,
+            7.382999999999811,
+            6.860999999999876,
+            9.225199999999859,
+            6.331500000000233
+          ],
+          "httpMedianMs": 6.860999999999876,
+          "payloadBytes": 24663,
+          "memoryBefore": {
+            "rss": 238616576,
+            "heapTotal": 190595072,
+            "heapUsed": 70932744,
+            "external": 29706346,
+            "arrayBuffers": 25883210
+          },
+          "memoryAfter": {
+            "rss": 238850048,
+            "heapTotal": 190595072,
+            "heapUsed": 80907552,
+            "external": 30522086,
+            "arrayBuffers": 26698950
+          }
+        },
+        "offers": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            7.644400000000132,
+            7.427999999999884,
+            6.658599999999751,
+            8.361399999999776,
+            7.018799999999828
+          ],
+          "httpMedianMs": 7.427999999999884,
+          "payloadBytes": 30678,
+          "memoryBefore": {
+            "rss": 238850048,
+            "heapTotal": 190595072,
+            "heapUsed": 81003056,
+            "external": 30525656,
+            "arrayBuffers": 26702520
+          },
+          "memoryAfter": {
+            "rss": 239435776,
+            "heapTotal": 190595072,
+            "heapUsed": 91896920,
+            "external": 31424699,
+            "arrayBuffers": 27601563
+          }
+        },
+        "payments": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            7.981399999999667,
+            6.528199999999742,
+            10.688700000000608,
+            6.218499999999949,
+            7.292199999999866
+          ],
+          "httpMedianMs": 7.292199999999866,
+          "payloadBytes": 23958,
+          "memoryBefore": {
+            "rss": 239435776,
+            "heapTotal": 190595072,
+            "heapUsed": 91990368,
+            "external": 31436266,
+            "arrayBuffers": 27613130
+          },
+          "memoryAfter": {
+            "rss": 240648192,
+            "heapTotal": 190595072,
+            "heapUsed": 101509464,
+            "external": 32232269,
+            "arrayBuffers": 28409133
+          }
+        },
+        "servicebookings": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.720700000000761,
+            8.789099999999962,
+            7.442399999999907,
+            10.438799999999901,
+            6.865200000000186
+          ],
+          "httpMedianMs": 7.442399999999907,
+          "payloadBytes": 26878,
+          "memoryBefore": {
+            "rss": 240648192,
+            "heapTotal": 190595072,
+            "heapUsed": 101601384,
+            "external": 32235726,
+            "arrayBuffers": 28412590
+          },
+          "memoryAfter": {
+            "rss": 240766976,
+            "heapTotal": 192430080,
+            "heapUsed": 61087416,
+            "external": 29669039,
+            "arrayBuffers": 25845903
+          }
+        },
+        "messages": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            7.0219999999999345,
+            5.066599999999198,
+            5.079500000000735,
+            6.72440000000006,
+            4.742199999999684
+          ],
+          "httpMedianMs": 5.079500000000735,
+          "payloadBytes": 18738,
+          "memoryBefore": {
+            "rss": 240766976,
+            "heapTotal": 192430080,
+            "heapUsed": 61180176,
+            "external": 29680604,
+            "arrayBuffers": 25857468
+          },
+          "memoryAfter": {
+            "rss": 241483776,
+            "heapTotal": 192430080,
+            "heapUsed": 68163600,
+            "external": 30397902,
+            "arrayBuffers": 26574766
+          }
+        },
+        "notifications": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            12.55410000000029,
+            9.02180000000044,
+            9.202300000000832,
+            11.435999999999694,
+            10.905099999999948
+          ],
+          "httpMedianMs": 10.905099999999948,
+          "payloadBytes": 18957,
+          "memoryBefore": {
+            "rss": 241483776,
+            "heapTotal": 192430080,
+            "heapUsed": 68254824,
+            "external": 30401317,
+            "arrayBuffers": 26578181
+          },
+          "memoryAfter": {
+            "rss": 241827840,
+            "heapTotal": 192692224,
+            "heapUsed": 75375328,
+            "external": 31121740,
+            "arrayBuffers": 27298604
+          }
+        },
+        "wallettransactions": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.014100000000326,
+            5.863299999999981,
+            9.03570000000036,
+            6.867900000000191,
+            5.580899999999929
+          ],
+          "httpMedianMs": 6.014100000000326,
+          "payloadBytes": 18938,
+          "memoryBefore": {
+            "rss": 241831936,
+            "heapTotal": 192692224,
+            "heapUsed": 75476936,
+            "external": 31125171,
+            "arrayBuffers": 27302035
+          },
+          "memoryAfter": {
+            "rss": 241995776,
+            "heapTotal": 192692224,
+            "heapUsed": 82231184,
+            "external": 31844419,
+            "arrayBuffers": 28021283
+          }
+        },
+        "workers": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.115499999999884,
+            8.771300000000338,
+            9.642499999999927,
+            7.671099999999569,
+            7.9309000000002925
+          ],
+          "httpMedianMs": 7.9309000000002925,
+          "payloadBytes": 8555,
+          "memoryBefore": {
+            "rss": 241995776,
+            "heapTotal": 192692224,
+            "heapUsed": 82347712,
+            "external": 31854023,
+            "arrayBuffers": 28030887
+          },
+          "memoryAfter": {
+            "rss": 242376704,
+            "heapTotal": 192692224,
+            "heapUsed": 87835320,
+            "external": 32233174,
+            "arrayBuffers": 28410038
+          }
+        }
+      }
+    },
+    {
+      "size": 30000,
+      "database": "inquiryexperts_phase12_b_30000_1797229033246",
+      "before": {
+        "businesses": {
+          "docsExamined": 30001,
+          "keysExamined": 0,
+          "executionTimeMillis": 21,
+          "httpSamplesMs": [
+            36.09679999999935,
+            35.6849000000002,
+            38.80569999999898,
+            34.935599999998885,
+            35.17829999999958
+          ],
+          "httpMedianMs": 35.6849000000002,
+          "payloadBytes": 27198,
+          "memoryBefore": {
+            "rss": 260198400,
+            "heapTotal": 179847168,
+            "heapUsed": 65980112,
+            "external": 36440764,
+            "arrayBuffers": 32617628
+          },
+          "memoryAfter": {
+            "rss": 260812800,
+            "heapTotal": 179847168,
+            "heapUsed": 75460112,
+            "external": 37295496,
+            "arrayBuffers": 33472360
+          }
+        },
+        "subscriptions": {
+          "docsExamined": 30000,
+          "keysExamined": 0,
+          "executionTimeMillis": 19,
+          "httpSamplesMs": [
+            36.78410000000076,
+            38.644899999999325,
+            35.963700000000244,
+            36.95380000000114,
+            35.86280000000079
+          ],
+          "httpMedianMs": 36.78410000000076,
+          "payloadBytes": 20758,
+          "memoryBefore": {
+            "rss": 260812800,
+            "heapTotal": 179847168,
+            "heapUsed": 75541736,
+            "external": 37298032,
+            "arrayBuffers": 33474896
+          },
+          "memoryAfter": {
+            "rss": 261541888,
+            "heapTotal": 179847168,
+            "heapUsed": 84005272,
+            "external": 38046605,
+            "arrayBuffers": 34223469
+          }
+        },
+        "chats": {
+          "docsExamined": 30001,
+          "keysExamined": 0,
+          "executionTimeMillis": 23,
+          "httpSamplesMs": [
+            42.40980000000127,
+            25.76839999999902,
+            28.331900000001042,
+            29.164999999999054,
+            26.337999999999738
+          ],
+          "httpMedianMs": 28.331900000001042,
+          "payloadBytes": 24703,
+          "memoryBefore": {
+            "rss": 261541888,
+            "heapTotal": 179847168,
+            "heapUsed": 84100752,
+            "external": 38057641,
+            "arrayBuffers": 34234505
+          },
+          "memoryAfter": {
+            "rss": 262049792,
+            "heapTotal": 179847168,
+            "heapUsed": 94211056,
+            "external": 38866209,
+            "arrayBuffers": 35043073
+          }
+        },
+        "offers": {
+          "docsExamined": 30000,
+          "keysExamined": 0,
+          "executionTimeMillis": 21,
+          "httpSamplesMs": [
+            30.107099999999264,
+            24.56290000000081,
+            27.237999999999374,
+            31.900299999999334,
+            28.516700000000128
+          ],
+          "httpMedianMs": 28.516700000000128,
+          "payloadBytes": 30718,
+          "memoryBefore": {
+            "rss": 262049792,
+            "heapTotal": 179847168,
+            "heapUsed": 94296864,
+            "external": 38877064,
+            "arrayBuffers": 35053928
+          },
+          "memoryAfter": {
+            "rss": 248102912,
+            "heapTotal": 179847168,
+            "heapUsed": 54910528,
+            "external": 23979043,
+            "arrayBuffers": 20155907
+          }
+        },
+        "payments": {
+          "docsExamined": 30000,
+          "keysExamined": 0,
+          "executionTimeMillis": 18,
+          "httpSamplesMs": [
+            28.423299999998562,
+            25.098399999998946,
+            21.909100000000763,
+            24.019400000001042,
+            21.257700000000114
+          ],
+          "httpMedianMs": 24.019400000001042,
+          "payloadBytes": 23998,
+          "memoryBefore": {
+            "rss": 248102912,
+            "heapTotal": 179847168,
+            "heapUsed": 54994888,
+            "external": 23981555,
+            "arrayBuffers": 20158419
+          },
+          "memoryAfter": {
+            "rss": 248238080,
+            "heapTotal": 179847168,
+            "heapUsed": 64460944,
+            "external": 24778583,
+            "arrayBuffers": 20955447
+          }
+        },
+        "servicebookings": {
+          "docsExamined": 30000,
+          "keysExamined": 0,
+          "executionTimeMillis": 17,
+          "httpSamplesMs": [
+            24.677899999998772,
+            23.055900000001202,
+            21.66649999999936,
+            28.073200000000725,
+            31.45800000000054
+          ],
+          "httpMedianMs": 24.677899999998772,
+          "payloadBytes": 26918,
+          "memoryBefore": {
+            "rss": 248238080,
+            "heapTotal": 179847168,
+            "heapUsed": 64543440,
+            "external": 24789331,
+            "arrayBuffers": 20966195
+          },
+          "memoryAfter": {
+            "rss": 248700928,
+            "heapTotal": 179847168,
+            "heapUsed": 74401848,
+            "external": 25631959,
+            "arrayBuffers": 21808823
+          }
+        },
+        "messages": {
+          "docsExamined": 30000,
+          "keysExamined": 0,
+          "executionTimeMillis": 30,
+          "httpSamplesMs": [
+            35.810199999999895,
+            28.29439999999886,
+            31.83560000000034,
+            30.079099999999016,
+            33.242599999999584
+          ],
+          "httpMedianMs": 31.83560000000034,
+          "payloadBytes": 18778,
+          "memoryBefore": {
+            "rss": 248700928,
+            "heapTotal": 179847168,
+            "heapUsed": 74484120,
+            "external": 25634471,
+            "arrayBuffers": 21811335
+          },
+          "memoryAfter": {
+            "rss": 249393152,
+            "heapTotal": 179847168,
+            "heapUsed": 81459480,
+            "external": 26352804,
+            "arrayBuffers": 22529668
+          }
+        },
+        "notifications": {
+          "docsExamined": 30000,
+          "keysExamined": 0,
+          "executionTimeMillis": 35,
+          "httpSamplesMs": [
+            36.49129999999968,
+            40.74880000000121,
+            47.427700000000186,
+            38.29960000000028,
+            35.61309999999867
+          ],
+          "httpMedianMs": 38.29960000000028,
+          "payloadBytes": 18998,
+          "memoryBefore": {
+            "rss": 249393152,
+            "heapTotal": 179847168,
+            "heapUsed": 81541400,
+            "external": 26363528,
+            "arrayBuffers": 22540392
+          },
+          "memoryAfter": {
+            "rss": 250159104,
+            "heapTotal": 179847168,
+            "heapUsed": 88687856,
+            "external": 27084946,
+            "arrayBuffers": 23261810
+          }
+        },
+        "wallettransactions": {
+          "docsExamined": 30000,
+          "keysExamined": 0,
+          "executionTimeMillis": 17,
+          "httpSamplesMs": [
+            22.16989999999896,
+            21.928200000000288,
+            19.98359999999957,
+            22.228900000000067,
+            21.78900000000067
+          ],
+          "httpMedianMs": 21.928200000000288,
+          "payloadBytes": 18978,
+          "memoryBefore": {
+            "rss": 250159104,
+            "heapTotal": 179847168,
+            "heapUsed": 88770144,
+            "external": 27087498,
+            "arrayBuffers": 23264362
+          },
+          "memoryAfter": {
+            "rss": 250605568,
+            "heapTotal": 179847168,
+            "heapUsed": 95600112,
+            "external": 27799604,
+            "arrayBuffers": 23976468
+          }
+        },
+        "workers": {
+          "docsExamined": 30000,
+          "keysExamined": 0,
+          "executionTimeMillis": 48,
+          "httpSamplesMs": [
+            98.40359999999964,
+            94.00290000000132,
+            86.84779999999955,
+            85.21140000000014,
+            70.1807000000008
+          ],
+          "httpMedianMs": 86.84779999999955,
+          "payloadBytes": 8555,
+          "memoryBefore": {
+            "rss": 250609664,
+            "heapTotal": 179847168,
+            "heapUsed": 95698624,
+            "external": 27810960,
+            "arrayBuffers": 23987824
+          },
+          "memoryAfter": {
+            "rss": 248991744,
+            "heapTotal": 183779328,
+            "heapUsed": 52768632,
+            "external": 24669350,
+            "arrayBuffers": 20846214
+          }
+        }
+      },
+      "after": {
+        "businesses": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            17.78359999999884,
+            19.787399999999252,
+            21.627200000000812,
+            20.36460000000079,
+            17.726699999999255
+          ],
+          "httpMedianMs": 19.787399999999252,
+          "payloadBytes": 27198,
+          "memoryBefore": {
+            "rss": 249135104,
+            "heapTotal": 183779328,
+            "heapUsed": 53377248,
+            "external": 24690389,
+            "arrayBuffers": 20867253
+          },
+          "memoryAfter": {
+            "rss": 249888768,
+            "heapTotal": 183779328,
+            "heapUsed": 62635320,
+            "external": 25545133,
+            "arrayBuffers": 21721997
+          }
+        },
+        "subscriptions": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            22.244400000001406,
+            23.917999999999665,
+            28.551300000000992,
+            25.89090000000033,
+            21.96600000000035
+          ],
+          "httpMedianMs": 23.917999999999665,
+          "payloadBytes": 20758,
+          "memoryBefore": {
+            "rss": 249888768,
+            "heapTotal": 183779328,
+            "heapUsed": 62728360,
+            "external": 25548558,
+            "arrayBuffers": 21725422
+          },
+          "memoryAfter": {
+            "rss": 250679296,
+            "heapTotal": 183779328,
+            "heapUsed": 71202048,
+            "external": 26297131,
+            "arrayBuffers": 22473995
+          }
+        },
+        "chats": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 3,
+          "httpSamplesMs": [
+            6.967900000001464,
+            7.62539999999899,
+            7.201599999998507,
+            6.88550000000032,
+            10.260199999998804
+          ],
+          "httpMedianMs": 7.201599999998507,
+          "payloadBytes": 24703,
+          "memoryBefore": {
+            "rss": 250687488,
+            "heapTotal": 183779328,
+            "heapUsed": 71334192,
+            "external": 26307309,
+            "arrayBuffers": 22484173
+          },
+          "memoryAfter": {
+            "rss": 250888192,
+            "heapTotal": 183779328,
+            "heapUsed": 81383576,
+            "external": 27124069,
+            "arrayBuffers": 23300933
+          }
+        },
+        "offers": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            8.18080000000009,
+            6.252600000001621,
+            6.594199999999546,
+            9.384200000000419,
+            6.360300000000279
+          ],
+          "httpMedianMs": 6.594199999999546,
+          "payloadBytes": 30718,
+          "memoryBefore": {
+            "rss": 250888192,
+            "heapTotal": 183779328,
+            "heapUsed": 81480136,
+            "external": 27127639,
+            "arrayBuffers": 23304503
+          },
+          "memoryAfter": {
+            "rss": 251527168,
+            "heapTotal": 183779328,
+            "heapUsed": 92204504,
+            "external": 28027742,
+            "arrayBuffers": 24204606
+          }
+        },
+        "payments": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.393199999998615,
+            5.315700000001016,
+            9.478900000000067,
+            6.47899999999936,
+            9.209999999999127
+          ],
+          "httpMedianMs": 6.47899999999936,
+          "payloadBytes": 23998,
+          "memoryBefore": {
+            "rss": 251527168,
+            "heapTotal": 183779328,
+            "heapUsed": 92298704,
+            "external": 28039309,
+            "arrayBuffers": 24216173
+          },
+          "memoryAfter": {
+            "rss": 249974784,
+            "heapTotal": 185876480,
+            "heapUsed": 51038352,
+            "external": 25575646,
+            "arrayBuffers": 21752510
+          }
+        },
+        "servicebookings": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            7.505100000000311,
+            11.201300000000629,
+            7.656699999999546,
+            6.906499999999141,
+            7.968899999999849
+          ],
+          "httpMedianMs": 7.656699999999546,
+          "payloadBytes": 26918,
+          "memoryBefore": {
+            "rss": 249974784,
+            "heapTotal": 185876480,
+            "heapUsed": 51131288,
+            "external": 25579103,
+            "arrayBuffers": 21755967
+          },
+          "memoryAfter": {
+            "rss": 251002880,
+            "heapTotal": 185876480,
+            "heapUsed": 61112056,
+            "external": 26421731,
+            "arrayBuffers": 22598595
+          }
+        },
+        "messages": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 2,
+          "httpSamplesMs": [
+            6.725800000000163,
+            4.616700000000492,
+            8.38760000000002,
+            6.444799999999304,
+            8.826199999999517
+          ],
+          "httpMedianMs": 6.725800000000163,
+          "payloadBytes": 18778,
+          "memoryBefore": {
+            "rss": 251002880,
+            "heapTotal": 185876480,
+            "heapUsed": 61205512,
+            "external": 26433296,
+            "arrayBuffers": 22610160
+          },
+          "memoryAfter": {
+            "rss": 251404288,
+            "heapTotal": 185876480,
+            "heapUsed": 68159664,
+            "external": 27151629,
+            "arrayBuffers": 23328493
+          }
+        },
+        "notifications": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            14.773400000000038,
+            18.280899999999747,
+            14.231400000000576,
+            13.580500000000029,
+            14.582400000001144
+          ],
+          "httpMedianMs": 14.582400000001144,
+          "payloadBytes": 18998,
+          "memoryBefore": {
+            "rss": 251404288,
+            "heapTotal": 185876480,
+            "heapUsed": 68252016,
+            "external": 27155044,
+            "arrayBuffers": 23331908
+          },
+          "memoryAfter": {
+            "rss": 251490304,
+            "heapTotal": 185876480,
+            "heapUsed": 75366080,
+            "external": 27876462,
+            "arrayBuffers": 24053326
+          }
+        },
+        "wallettransactions": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            5.119300000000294,
+            4.091099999999642,
+            5.715400000000955,
+            6.710499999999229,
+            5.052099999998973
+          ],
+          "httpMedianMs": 5.119300000000294,
+          "payloadBytes": 18978,
+          "memoryBefore": {
+            "rss": 251490304,
+            "heapTotal": 185876480,
+            "heapUsed": 75458984,
+            "external": 27879893,
+            "arrayBuffers": 24056757
+          },
+          "memoryAfter": {
+            "rss": 251801600,
+            "heapTotal": 185876480,
+            "heapUsed": 82236712,
+            "external": 28600191,
+            "arrayBuffers": 24777055
+          }
+        },
+        "workers": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 2,
+          "httpSamplesMs": [
+            7.338999999999942,
+            6.64429999999993,
+            9.536099999999351,
+            7.3047999999998865,
+            6.84729999999945
+          ],
+          "httpMedianMs": 7.3047999999998865,
+          "payloadBytes": 8555,
+          "memoryBefore": {
+            "rss": 251801600,
+            "heapTotal": 185876480,
+            "heapUsed": 82354488,
+            "external": 28609795,
+            "arrayBuffers": 24786659
+          },
+          "memoryAfter": {
+            "rss": 252522496,
+            "heapTotal": 185876480,
+            "heapUsed": 87920400,
+            "external": 28988966,
+            "arrayBuffers": 25165830
+          }
+        }
+      }
+    },
+    {
+      "size": 100000,
+      "database": "inquiryexperts_phase12_b_100000_1797229040739",
+      "before": {
+        "businesses": {
+          "docsExamined": 100001,
+          "keysExamined": 0,
+          "executionTimeMillis": 58,
+          "httpSamplesMs": [
+            98.65369999999893,
+            101.30420000000231,
+            95.15610000000015,
+            92.696899999999,
+            95.71730000000025
+          ],
+          "httpMedianMs": 95.71730000000025,
+          "payloadBytes": 27198,
+          "memoryBefore": {
+            "rss": 266694656,
+            "heapTotal": 189546496,
+            "heapUsed": 77830008,
+            "external": 40489786,
+            "arrayBuffers": 36666650
+          },
+          "memoryAfter": {
+            "rss": 266911744,
+            "heapTotal": 189546496,
+            "heapUsed": 87227304,
+            "external": 41344535,
+            "arrayBuffers": 37521399
+          }
+        },
+        "subscriptions": {
+          "docsExamined": 100000,
+          "keysExamined": 0,
+          "executionTimeMillis": 61,
+          "httpSamplesMs": [
+            111.3205999999991,
+            109.97080000000278,
+            131.65160000000105,
+            173.32430000000022,
+            208.27430000000095
+          ],
+          "httpMedianMs": 131.65160000000105,
+          "payloadBytes": 20758,
+          "memoryBefore": {
+            "rss": 266911744,
+            "heapTotal": 189546496,
+            "heapUsed": 87310048,
+            "external": 41347075,
+            "arrayBuffers": 37523939
+          },
+          "memoryAfter": {
+            "rss": 267063296,
+            "heapTotal": 189546496,
+            "heapUsed": 95854600,
+            "external": 42095698,
+            "arrayBuffers": 38272562
+          }
+        },
+        "chats": {
+          "docsExamined": 100001,
+          "keysExamined": 0,
+          "executionTimeMillis": 91,
+          "httpSamplesMs": [
+            68.86939999999959,
+            68.04030000000057,
+            70.12830000000031,
+            66.35459999999875,
+            67.80099999999948
+          ],
+          "httpMedianMs": 68.04030000000057,
+          "payloadBytes": 24703,
+          "memoryBefore": {
+            "rss": 267063296,
+            "heapTotal": 189546496,
+            "heapUsed": 95948280,
+            "external": 42106736,
+            "arrayBuffers": 38283600
+          },
+          "memoryAfter": {
+            "rss": 267157504,
+            "heapTotal": 189546496,
+            "heapUsed": 106454952,
+            "external": 42915324,
+            "arrayBuffers": 39092188
+          }
+        },
+        "offers": {
+          "docsExamined": 100000,
+          "keysExamined": 0,
+          "executionTimeMillis": 73,
+          "httpSamplesMs": [
+            113.42250000000058,
+            82.64819999999963,
+            86.78279999999722,
+            105.056700000001,
+            82.82779999999912
+          ],
+          "httpMedianMs": 86.78279999999722,
+          "payloadBytes": 30718,
+          "memoryBefore": {
+            "rss": 267157504,
+            "heapTotal": 189546496,
+            "heapUsed": 106544656,
+            "external": 42926183,
+            "arrayBuffers": 39103047
+          },
+          "memoryAfter": {
+            "rss": 253677568,
+            "heapTotal": 189546496,
+            "heapUsed": 67959984,
+            "external": 28059212,
+            "arrayBuffers": 24236076
+          }
+        },
+        "payments": {
+          "docsExamined": 100000,
+          "keysExamined": 0,
+          "executionTimeMillis": 93,
+          "httpSamplesMs": [
+            62.6349999999984,
+            62.420099999999366,
+            75.36349999999948,
+            108.91619999999966,
+            79.28169999999955
+          ],
+          "httpMedianMs": 75.36349999999948,
+          "payloadBytes": 23998,
+          "memoryBefore": {
+            "rss": 253677568,
+            "heapTotal": 189546496,
+            "heapUsed": 68045464,
+            "external": 28061728,
+            "arrayBuffers": 24238592
+          },
+          "memoryAfter": {
+            "rss": 254144512,
+            "heapTotal": 189546496,
+            "heapUsed": 77708216,
+            "external": 28858821,
+            "arrayBuffers": 25035685
+          }
+        },
+        "servicebookings": {
+          "docsExamined": 100000,
+          "keysExamined": 0,
+          "executionTimeMillis": 62,
+          "httpSamplesMs": [
+            62.12250000000131,
+            63.34319999999934,
+            60.53889999999956,
+            63.1069000000025,
+            60.406699999999546
+          ],
+          "httpMedianMs": 62.12250000000131,
+          "payloadBytes": 26918,
+          "memoryBefore": {
+            "rss": 254144512,
+            "heapTotal": 189546496,
+            "heapUsed": 77791000,
+            "external": 28869573,
+            "arrayBuffers": 25046437
+          },
+          "memoryAfter": {
+            "rss": 254451712,
+            "heapTotal": 189808640,
+            "heapUsed": 87718968,
+            "external": 29712256,
+            "arrayBuffers": 25889120
+          }
+        },
+        "messages": {
+          "docsExamined": 100000,
+          "keysExamined": 0,
+          "executionTimeMillis": 98,
+          "httpSamplesMs": [
+            65.8135000000002,
+            63.36369999999806,
+            59.685999999997875,
+            67.89860000000044,
+            62.72580000000016
+          ],
+          "httpMedianMs": 63.36369999999806,
+          "payloadBytes": 18778,
+          "memoryBefore": {
+            "rss": 254451712,
+            "heapTotal": 189808640,
+            "heapUsed": 87803592,
+            "external": 29714772,
+            "arrayBuffers": 25891636
+          },
+          "memoryAfter": {
+            "rss": 254709760,
+            "heapTotal": 189808640,
+            "heapUsed": 94726344,
+            "external": 30433145,
+            "arrayBuffers": 26610009
+          }
+        },
+        "notifications": {
+          "docsExamined": 100000,
+          "keysExamined": 0,
+          "executionTimeMillis": 59,
+          "httpSamplesMs": [
+            103.36650000000009,
+            121.85389999999825,
+            145.72350000000006,
+            134.21610000000146,
+            142.23089999999866
+          ],
+          "httpMedianMs": 134.21610000000146,
+          "payloadBytes": 18998,
+          "memoryBefore": {
+            "rss": 254709760,
+            "heapTotal": 189808640,
+            "heapUsed": 94810648,
+            "external": 30443873,
+            "arrayBuffers": 26620737
+          },
+          "memoryAfter": {
+            "rss": 255774720,
+            "heapTotal": 189808640,
+            "heapUsed": 101940464,
+            "external": 31165381,
+            "arrayBuffers": 27342245
+          }
+        },
+        "wallettransactions": {
+          "docsExamined": 100000,
+          "keysExamined": 0,
+          "executionTimeMillis": 114,
+          "httpSamplesMs": [
+            87.92050000000017,
+            98.76260000000184,
+            84.29919999999765,
+            63.248999999999796,
+            61.714599999999336
+          ],
+          "httpMedianMs": 84.29919999999765,
+          "payloadBytes": 18978,
+          "memoryBefore": {
+            "rss": 255774720,
+            "heapTotal": 189808640,
+            "heapUsed": 102025096,
+            "external": 31167937,
+            "arrayBuffers": 27344801
+          },
+          "memoryAfter": {
+            "rss": 254259200,
+            "heapTotal": 194265088,
+            "heapUsed": 60247216,
+            "external": 28507631,
+            "arrayBuffers": 24684495
+          }
+        },
+        "workers": {
+          "docsExamined": 100000,
+          "keysExamined": 0,
+          "executionTimeMillis": 164,
+          "httpSamplesMs": [
+            233.88980000000083,
+            209.6275999999998,
+            210.92519999999786,
+            211.28539999999703,
+            236.138799999997
+          ],
+          "httpMedianMs": 211.28539999999703,
+          "payloadBytes": 8555,
+          "memoryBefore": {
+            "rss": 254259200,
+            "heapTotal": 194265088,
+            "heapUsed": 60346072,
+            "external": 28518991,
+            "arrayBuffers": 24695855
+          },
+          "memoryAfter": {
+            "rss": 254562304,
+            "heapTotal": 194265088,
+            "heapUsed": 65734104,
+            "external": 28898182,
+            "arrayBuffers": 25075046
+          }
+        }
+      },
+      "after": {
+        "businesses": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            69.23300000000017,
+            90.0318000000043,
+            53.66059999999561,
+            49.40849999999773,
+            44.77070000000094
+          ],
+          "httpMedianMs": 53.66059999999561,
+          "payloadBytes": 27198,
+          "memoryBefore": {
+            "rss": 105312256,
+            "heapTotal": 42221568,
+            "heapUsed": 38105040,
+            "external": 22622382,
+            "arrayBuffers": 18799246
+          },
+          "memoryAfter": {
+            "rss": 110043136,
+            "heapTotal": 45629440,
+            "heapUsed": 40076928,
+            "external": 22969359,
+            "arrayBuffers": 19146223
+          }
+        },
+        "subscriptions": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 0,
+          "httpSamplesMs": [
+            51.080699999998615,
+            49.059699999997974,
+            48.53480000000127,
+            48.230799999997544,
+            49.90709999999672
+          ],
+          "httpMedianMs": 49.059699999997974,
+          "payloadBytes": 20758,
+          "memoryBefore": {
+            "rss": 110047232,
+            "heapTotal": 45629440,
+            "heapUsed": 40170336,
+            "external": 22972790,
+            "arrayBuffers": 19149654
+          },
+          "memoryAfter": {
+            "rss": 110596096,
+            "heapTotal": 45891584,
+            "heapUsed": 39349880,
+            "external": 23117238,
+            "arrayBuffers": 19294102
+          }
+        },
+        "chats": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 3,
+          "httpSamplesMs": [
+            9.045600000004924,
+            7.714899999999034,
+            9.092400000001362,
+            9.604700000003504,
+            9.287799999998242
+          ],
+          "httpMedianMs": 9.092400000001362,
+          "payloadBytes": 24703,
+          "memoryBefore": {
+            "rss": 110665728,
+            "heapTotal": 45891584,
+            "heapUsed": 39482904,
+            "external": 23127420,
+            "arrayBuffers": 19304284
+          },
+          "memoryAfter": {
+            "rss": 116633600,
+            "heapTotal": 50872320,
+            "heapUsed": 42518272,
+            "external": 23456334,
+            "arrayBuffers": 19633198
+          }
+        },
+        "offers": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            8.847200000003795,
+            9.321199999998498,
+            9.024199999999837,
+            10.516499999997905,
+            7.441299999998591
+          ],
+          "httpMedianMs": 9.024199999999837,
+          "payloadBytes": 30718,
+          "memoryBefore": {
+            "rss": 116387840,
+            "heapTotal": 50872320,
+            "heapUsed": 42614624,
+            "external": 23459910,
+            "arrayBuffers": 19636774
+          },
+          "memoryAfter": {
+            "rss": 115605504,
+            "heapTotal": 51658752,
+            "heapUsed": 44085480,
+            "external": 23712742,
+            "arrayBuffers": 19889606
+          }
+        },
+        "payments": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.648400000005495,
+            8.06300000000192,
+            6.636399999995774,
+            8.193999999995867,
+            10.36090000000695
+          ],
+          "httpMedianMs": 8.06300000000192,
+          "payloadBytes": 23998,
+          "memoryBefore": {
+            "rss": 115605504,
+            "heapTotal": 51658752,
+            "heapUsed": 44179512,
+            "external": 23716123,
+            "arrayBuffers": 19892987
+          },
+          "memoryAfter": {
+            "rss": 116178944,
+            "heapTotal": 60833792,
+            "heapUsed": 39468056,
+            "external": 22901519,
+            "arrayBuffers": 19079872
+          }
+        },
+        "servicebookings": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            8.844199999999546,
+            7.254899999999907,
+            8.253499999998894,
+            6.983699999997043,
+            10.919999999998254
+          ],
+          "httpMedianMs": 8.253499999998894,
+          "payloadBytes": 26918,
+          "memoryBefore": {
+            "rss": 116187136,
+            "heapTotal": 60833792,
+            "heapUsed": 39573008,
+            "external": 22904982,
+            "arrayBuffers": 19083335
+          },
+          "memoryAfter": {
+            "rss": 121311232,
+            "heapTotal": 60833792,
+            "heapUsed": 43278880,
+            "external": 23368015,
+            "arrayBuffers": 19546368
+          }
+        },
+        "messages": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 2,
+          "httpSamplesMs": [
+            6.5120999999999185,
+            6.548999999999069,
+            6.323599999996077,
+            5.6895000000004075,
+            5.903100000003178
+          ],
+          "httpMedianMs": 6.323599999996077,
+          "payloadBytes": 18778,
+          "memoryBefore": {
+            "rss": 121405440,
+            "heapTotal": 60833792,
+            "heapUsed": 43372920,
+            "external": 23379586,
+            "arrayBuffers": 19557939
+          },
+          "memoryAfter": {
+            "rss": 122925056,
+            "heapTotal": 60833792,
+            "heapUsed": 44416296,
+            "external": 23672505,
+            "arrayBuffers": 19850858
+          }
+        },
+        "notifications": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 2,
+          "httpSamplesMs": [
+            32.438600000001315,
+            38.457900000001246,
+            49.37189999999828,
+            31.990700000002107,
+            34.52240000000165
+          ],
+          "httpMedianMs": 34.52240000000165,
+          "payloadBytes": 18998,
+          "memoryBefore": {
+            "rss": 122925056,
+            "heapTotal": 60833792,
+            "heapUsed": 44508848,
+            "external": 23675926,
+            "arrayBuffers": 19854279
+          },
+          "memoryAfter": {
+            "rss": 123219968,
+            "heapTotal": 60833792,
+            "heapUsed": 45240120,
+            "external": 23892329,
+            "arrayBuffers": 20070682
+          }
+        },
+        "wallettransactions": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 1,
+          "httpSamplesMs": [
+            6.878199999999197,
+            4.997299999995448,
+            4.92439999999624,
+            6.66189999999915,
+            4.915899999999965
+          ],
+          "httpMedianMs": 4.997299999995448,
+          "payloadBytes": 18978,
+          "memoryBefore": {
+            "rss": 123219968,
+            "heapTotal": 60833792,
+            "heapUsed": 45333072,
+            "external": 23895766,
+            "arrayBuffers": 20074119
+          },
+          "memoryAfter": {
+            "rss": 123322368,
+            "heapTotal": 60833792,
+            "heapUsed": 39737728,
+            "external": 23668912,
+            "arrayBuffers": 19847265
+          }
+        },
+        "workers": {
+          "docsExamined": 20,
+          "keysExamined": 20,
+          "executionTimeMillis": 2,
+          "httpSamplesMs": [
+            9.127099999997881,
+            7.126499999998487,
+            9.574099999997998,
+            7.772499999999127,
+            11.890400000003865
+          ],
+          "httpMedianMs": 9.127099999997881,
+          "payloadBytes": 8555,
+          "memoryBefore": {
+            "rss": 123326464,
+            "heapTotal": 60833792,
+            "heapUsed": 39857064,
+            "external": 23678528,
+            "arrayBuffers": 19856881
+          },
+          "memoryAfter": {
+            "rss": 123920384,
+            "heapTotal": 61095936,
+            "heapUsed": 45319136,
+            "external": 24057719,
+            "arrayBuffers": 20236072
+          }
+        }
+      }
+    }
+  ]
+}

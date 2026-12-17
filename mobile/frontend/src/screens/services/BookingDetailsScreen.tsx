@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { BookingDetailSkeleton } from '../../components/SkeletonPresets';
 import { Button } from '../../components/Button';
 import { cancelServiceBooking, getServiceBooking, openBookingChat, rateServiceBooking } from '../../services/api';
 import type { ServiceBooking } from '../../types/hyperlocal';
@@ -35,7 +36,7 @@ export const BookingDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  if (loading || !booking) return <ScreenContainer style={styles.center}><ActivityIndicator color={theme.colors.primary} /></ScreenContainer>;
+  if (loading || !booking) return <ScreenContainer><ScrollView contentContainerStyle={{ paddingBottom: 40 }}><BookingDetailSkeleton /></ScrollView></ScreenContainer>;
 
   const currentStep = steps.indexOf(booking.status);
   const ratingRequired = booking.status === 'completed' && !booking.rating?.ratedAt;

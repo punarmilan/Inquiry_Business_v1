@@ -69,4 +69,6 @@ const categorySchema = new mongoose.Schema(
   }
 );
 
+categorySchema.plugin(require('../services/cacheService').catalogs.plugin, 'categories');
+
 module.exports = mongoose.model('Category', categorySchema);

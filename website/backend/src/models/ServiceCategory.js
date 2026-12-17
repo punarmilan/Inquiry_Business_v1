@@ -7,4 +7,6 @@ const schema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+schema.plugin(require('../services/cacheService').catalogs.plugin, 'service-categories');
+
 module.exports = mongoose.model('ServiceCategory', schema);

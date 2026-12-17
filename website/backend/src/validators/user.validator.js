@@ -18,7 +18,7 @@ const listUsersSchema = Joi.object({
 
 const userIdSchema = Joi.object({
   body: Joi.object({}),
-  query: Joi.object({}),
+  query: Joi.object({ postedCursor: Joi.string().max(2048), workedCursor: Joi.string().max(2048), ratingsCursor: Joi.string().max(2048), limit: Joi.number().integer().min(1).max(100).default(20) }),
   params: Joi.object({
     id: objectId.required(),
   }).required(),

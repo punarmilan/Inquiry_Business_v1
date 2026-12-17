@@ -1,9 +1,12 @@
+import { useCursorList } from '../../hooks/useCursorList';
+import { PaginationFooter } from '../../components/PaginationFooter';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { BookingListSkeleton } from '../../components/SkeletonPresets';
 import { listMyBookings } from '../../services/api';
 import type { ServiceBooking } from '../../types/hyperlocal';
 import type { ServicesStackParamList } from '../../navigation/types';
@@ -15,19 +18,10 @@ const statusColor: Record<string, string> = { requested: theme.colors.warning, c
 
 export const MyBookingsScreen: React.FC<Props> = ({ navigation }) => {
   const { accessToken } = useApp();
-  const [bookings, setBookings] = useState<ServiceBooking[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(() => {
-    if (!accessToken) return;
-    setLoading(true);
-    listMyBookings(accessToken).then((response) => setBookings(response.data)).finally(() => setLoading(false));
-  }, [accessToken]);
-
-  useFocusEffect(useCallback(() => { load(); }, [load]));
-
-  return <ScreenContainer><View style={styles.top}><Pressable onPress={navigation.goBack} style={styles.back}><MaterialCommunityIcons name="arrow-left" size={24} color={theme.colors.text} /></Pressable><Text style={styles.title}>My Bookings</Text></View><ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />} contentContainerStyle={styles.content}>
-    {loading && !bookings.length ? <ActivityIndicator color={theme.colors.primary} /> : null}
+  const page = useCursorList<ServiceBooking>('/services/bookings', accessToken, {}, !!accessToken);
+  const { items: bookings, loading, refresh: load } = page;
+  return <ScreenContainer><View style={styles.top}><Pressable onPress={navigation.goBack} style={styles.back}><MaterialCommunityIcons name="arrow-left" size={24} color={theme.colors.text} /></Pressable><Text style={styles.title}>My Bookings</Text></View><ScrollView onScroll={page.onScroll} scrollEventThrottle={200} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />} contentContainerStyle={styles.content}>
+    {loading && !bookings.length ? <BookingListSkeleton count={4} /> : null}
     {!loading && !bookings.length ? <View style={styles.empty}><MaterialCommunityIcons name="clipboard-text-outline" size={48} color={theme.colors.textMuted} /><Text style={styles.emptyTitle}>No bookings yet</Text><Text style={styles.emptyText}>Choose a trusted service to get started.</Text></View> : null}
     {bookings.map((booking) => { const color = statusColor[booking.status] || theme.colors.primary; const needsRating = booking.status === 'completed' && !booking.rating?.ratedAt; return <Pressable key={booking._id} onPress={() => navigation.navigate('BookingDetails', { bookingId: booking._id })} style={styles.card}>
       <View style={styles.row}><View style={styles.icon}><MaterialCommunityIcons name="tools" size={25} color={theme.colors.primary} /></View><View style={styles.flex}><Text style={styles.name}>{booking.category.name}</Text><Text style={styles.number}>#{booking.bookingNumber}</Text></View><View style={[styles.badge, { backgroundColor: `${color}18` }]}><Text style={[styles.badgeText, { color }]}>{booking.status.replace('_', ' ')}</Text></View></View>
@@ -35,7 +29,7 @@ export const MyBookingsScreen: React.FC<Props> = ({ navigation }) => {
       {booking.worker ? <Text style={styles.worker}>Assigned: {booking.worker.name}  ★ {booking.worker.ratingAverage || 'New'}</Text> : <Text style={styles.waiting}>Worker assignment pending</Text>}
       {needsRating ? <View style={styles.ratingRequired}><MaterialCommunityIcons name="star-outline" size={18} color={theme.colors.accentDark} /><Text style={styles.ratingRequiredText}>Rating required — tap to review service</Text><MaterialCommunityIcons name="chevron-right" size={18} color={theme.colors.accentDark} /></View> : null}
     </Pressable>; })}
-  </ScrollView></ScreenContainer>;
+  <PaginationFooter {...page} /></ScrollView></ScreenContainer>;
 };
 
 const styles = createThemedStyles((c) => ({

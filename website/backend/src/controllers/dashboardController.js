@@ -76,25 +76,37 @@ const createdByDay = async (Model, match, start) => {
 
 const COMPARE_WINDOWS = [7, 30, 90];
 
-const getStats = asyncHandler(async (req, res) => {
+const readStats = async (compareDays) => {
   const now = new Date();
-  const compareDays = COMPARE_WINDOWS.includes(Number(req.query.compareDays)) ? Number(req.query.compareDays) : 7;
   const since = new Date(now.getTime() - compareDays * DAY_MS);
+  // $match date comparisons exclude null/missing/non-date values. Keep that rule
+  // when computing the previous figure in the same covered financial read.
+  const wasBefore = field => ({ $and: [
+    { $eq: [{ $type: field }, 'date'] }, { $lt: [field, since] },
+  ] });
   const [
     totalUsers, activeCities, businesses, activeOffers, pendingOffers,
     activeSubscriptions, serviceBookings, activeWorkers, revenueAgg,
   ] = await Promise.all([
-    User.countDocuments(),
+    // Exact empty-filter counts can scan the always-present _id index without fetching documents.
+    User.countDocuments().hint('_id_'),
     City.countDocuments({ isActive: true }),
     Business.countDocuments({ isActive: true }),
     Offer.countDocuments({ status: 'approved', isActive: true, startsAt: { $lte: now }, expiresAt: { $gte: now } }),
     Offer.countDocuments({ status: 'pending_review' }),
     Subscription.countDocuments({ status: 'active', startsAt: { $lte: now }, endsAt: { $gte: now } }),
-    ServiceBooking.countDocuments(),
+    ServiceBooking.countDocuments().hint('_id_'),
     Worker.countDocuments({ isActive: true }),
     Promise.all([
-      Payment.aggregate([{ $match: { status: 'verified', type: { $in: ['subscription', 'service'] } } }, { $group: { _id: null, total: { $sum: { $cond: [{ $eq: ['$type', 'subscription'] }, '$amount', { $multiply: ['$amount', env.platformCommissionRate] }] } } } }]),
-      Transaction.aggregate([{ $match: { status: 'completed' } }, { $group: { _id: null, total: { $sum: '$platformCommission' } } }]),
+      Payment.aggregate([
+        { $match: REVENUE_PAYMENTS },
+        { $addFields: { metricDate: { $ifNull: ['$verifiedAt', '$createdAt'] } } },
+        { $group: { _id: null, total: { $sum: PAYMENT_REVENUE }, previous: { $sum: { $cond: [wasBefore('$metricDate'), PAYMENT_REVENUE, 0] } } } },
+      ]),
+      Transaction.aggregate([
+        { $match: { status: 'completed' } },
+        { $group: { _id: null, total: { $sum: '$platformCommission' }, previous: { $sum: { $cond: [wasBefore('$date'), '$platformCommission', 0] } } } },
+      ]),
     ]),
   ]);
 
@@ -115,13 +127,13 @@ const getStats = asyncHandler(async (req, res) => {
     Subscription.countDocuments({ startsAt: { $lte: since }, endsAt: { $gte: since }, $or: [{ status: { $in: ['active', 'expired'] } }, { status: 'cancelled', updatedAt: { $gt: since } }] }),
     ServiceBooking.countDocuments({ createdAt: { $lt: since } }),
     Worker.countDocuments({ isActive: true, createdAt: { $lt: since } }),
-    revenueUntil(since),
+    Promise.resolve((revenueAgg[0][0]?.previous ?? 0) + (revenueAgg[1][0]?.previous ?? 0)),
     ProviderApplication.countDocuments({ status: 'pending' }),
     Report.countDocuments({ status: 'pending' }),
     Business.countDocuments({ isActive: true, verificationStatus: 'pending' }),
   ]);
 
-  res.json({
+  return {
     success: true,
     stats: {
       totalUsers,
@@ -147,7 +159,13 @@ const getStats = asyncHandler(async (req, res) => {
       totalRevenue: prevRevenue,
     },
     attention: { pendingOffers, pendingProviderApplications, pendingReports, pendingBusinessVerifications },
-  });
+  };
+};
+
+const getStats = asyncHandler(async (req, res) => {
+  const compareDays = COMPARE_WINDOWS.includes(Number(req.query.compareDays)) ? Number(req.query.compareDays) : 7;
+  // Each authorized request starts its own financial read, including overlapping requests.
+  res.json(await readStats(compareDays));
 });
 
 const PERFORMANCE_RANGES = [7, 30, 90];

@@ -1,3 +1,4 @@
+const catalog = require('../utils/catalog');
 const Category = require('../models/Category');
 
 const DEFAULT_CATEGORIES = [
@@ -78,7 +79,7 @@ const ensureDefaultCategories = async () => {
 
 const listCategories = ({ includeInactive = false } = {}) => {
   const filter = includeInactive ? {} : { isActive: true };
-  return Category.find(filter).sort({ sortOrder: 1, name: 1 });
+  return require('./cacheService').catalogs.remember('categories', { includeInactive }, () => catalog(Category.find(filter).sort({ sortOrder: 1, name: 1 })) );
 };
 
 module.exports = {

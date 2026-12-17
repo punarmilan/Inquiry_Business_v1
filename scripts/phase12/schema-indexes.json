@@ -1,0 +1,1514 @@
+[
+  {
+    "collection": "ads",
+    "key": {
+      "targetAccountType": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "ads",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "aichatmessages",
+    "key": {
+      "user": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "aichatmessages",
+    "key": {
+      "user": 1,
+      "createdAt": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "businesses",
+    "key": {
+      "owner": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "businesses",
+    "key": {
+      "city": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "businesses",
+    "key": {
+      "slug": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "businesses",
+    "key": {
+      "category": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "businesses",
+    "key": {
+      "verificationStatus": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "businesses",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "businesses",
+    "key": {
+      "location": "2dsphere"
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "businesses",
+    "key": {
+      "city": 1,
+      "isActive": 1,
+      "verificationStatus": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "categories",
+    "key": {
+      "key": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "categories",
+    "key": {
+      "groupKey": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "categories",
+    "key": {
+      "sortOrder": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "categories",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "categories",
+    "key": {
+      "groupKey": 1,
+      "sortOrder": 1,
+      "name": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "job": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "booking": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "contextType": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "poster": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "applicant": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "lastMessageAt": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "job": 1,
+      "applicant": 1
+    },
+    "options": {
+      "unique": true,
+      "partialFilterExpression": {
+        "job": {
+          "$type": "objectId"
+        }
+      },
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "booking": 1,
+      "applicant": 1
+    },
+    "options": {
+      "unique": true,
+      "partialFilterExpression": {
+        "booking": {
+          "$type": "objectId"
+        }
+      },
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "poster": 1,
+      "lastMessageAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "chats",
+    "key": {
+      "applicant": 1,
+      "lastMessageAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "cities",
+    "key": {
+      "slug": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "cities",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "cities",
+    "key": {
+      "offersEnabled": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "cities",
+    "key": {
+      "servicesEnabled": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "cities",
+    "key": {
+      "center": "2dsphere"
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "cities",
+    "key": {
+      "isActive": 1,
+      "offersEnabled": 1,
+      "name": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "cities",
+    "key": {
+      "isActive": 1,
+      "servicesEnabled": 1,
+      "name": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "postedBy": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "category": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "categoryGroup": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "payAmount": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "acceptedApplicant": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "scheduledFor": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "location": "2dsphere"
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "jobs",
+    "key": {
+      "category": 1,
+      "status": 1,
+      "scheduledFor": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "joblocationshares",
+    "key": {
+      "job": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "joblocationshares",
+    "key": {
+      "job": 1,
+      "user": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "messages",
+    "key": {
+      "chat": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "messages",
+    "key": {
+      "chat": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "minimumpricerules",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "minimumpricerules",
+    "key": {
+      "city": 1,
+      "area": 1,
+      "category": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "notifications",
+    "key": {
+      "user": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "notifications",
+    "key": {
+      "read": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "notifications",
+    "key": {
+      "user": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "business": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "owner": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "city": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "subscription": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "category": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "startsAt": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "expiresAt": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "isFeatured": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "location": "2dsphere"
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "status": 1,
+      "isActive": 1,
+      "startsAt": 1,
+      "expiresAt": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "city": 1,
+      "category": 1,
+      "status": 1,
+      "expiresAt": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offers",
+    "key": {
+      "business": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offertemplates",
+    "key": {
+      "slug": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "offertemplates",
+    "key": {
+      "category": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offertemplates",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "offertemplates",
+    "key": {
+      "isActive": 1,
+      "category": 1,
+      "sortOrder": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "otpverifications",
+    "key": {
+      "identifier": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "otpverifications",
+    "key": {
+      "expiresAt": 1
+    },
+    "options": {
+      "expireAfterSeconds": 0,
+      "background": true
+    }
+  },
+  {
+    "collection": "payments",
+    "key": {
+      "orderId": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "payments",
+    "key": {
+      "user": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "payments",
+    "key": {
+      "business": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "payments",
+    "key": {
+      "type": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "payments",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "payments",
+    "key": {
+      "type": 1,
+      "status": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "payments",
+    "key": {
+      "providerPaymentId": 1
+    },
+    "options": {
+      "unique": true,
+      "partialFilterExpression": {
+        "providerPaymentId": {
+          "$type": "string",
+          "$gt": ""
+        }
+      },
+      "background": true
+    }
+  },
+  {
+    "collection": "plans",
+    "key": {
+      "code": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "plans",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "providerapplications",
+    "key": {
+      "phone": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "providerapplications",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "providerapplications",
+    "key": {
+      "phone": 1,
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "ratings",
+    "key": {
+      "job": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "ratings",
+    "key": {
+      "ratedBy": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "ratings",
+    "key": {
+      "ratedUser": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "ratings",
+    "key": {
+      "job": 1,
+      "ratedBy": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "refreshtokens",
+    "key": {
+      "user": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "refreshtokens",
+    "key": {
+      "tokenHash": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "refreshtokens",
+    "key": {
+      "expiresAt": 1
+    },
+    "options": {
+      "expireAfterSeconds": 0,
+      "background": true
+    }
+  },
+  {
+    "collection": "reports",
+    "key": {
+      "targetId": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "reports",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "reports",
+    "key": {
+      "reporterId": 1,
+      "targetType": 1,
+      "targetId": 1,
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "bookingNumber": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "customer": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "city": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "category": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "worker": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "scheduledFor": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "paymentStatus": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "location": "2dsphere"
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "customer": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookings",
+    "key": {
+      "worker": 1,
+      "status": 1,
+      "scheduledFor": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookinglocationshares",
+    "key": {
+      "booking": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicebookinglocationshares",
+    "key": {
+      "booking": 1,
+      "user": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "servicecategories",
+    "key": {
+      "slug": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "servicecategories",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "servicecategories",
+    "key": {
+      "isActive": 1,
+      "sortOrder": 1,
+      "name": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "settings",
+    "key": {
+      "key": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "subscriptions",
+    "key": {
+      "business": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "subscriptions",
+    "key": {
+      "owner": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "subscriptions",
+    "key": {
+      "payment": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "subscriptions",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "subscriptions",
+    "key": {
+      "endsAt": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "subscriptions",
+    "key": {
+      "business": 1,
+      "status": 1,
+      "startsAt": -1,
+      "endsAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "templatestickers",
+    "key": {
+      "slug": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "templatestickers",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "templatestickers",
+    "key": {
+      "isActive": 1,
+      "sortOrder": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "transactions",
+    "key": {
+      "job": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "transactions",
+    "key": {
+      "payer": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "transactions",
+    "key": {
+      "payee": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "transactions",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "transactions",
+    "key": {
+      "date": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "transactions",
+    "key": {
+      "status": 1,
+      "date": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "uicampaigns",
+    "key": {
+      "identifier": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "uicampaigns",
+    "key": {
+      "state": 1,
+      "enabled": 1,
+      "endsAt": 1,
+      "startsAt": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "uirevisions",
+    "key": {
+      "kind": 1,
+      "key": 1,
+      "status": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "users",
+    "key": {
+      "phone": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "users",
+    "key": {
+      "accountType": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "users",
+    "key": {
+      "kyc.status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "users",
+    "key": {
+      "wallet.status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "users",
+    "key": {
+      "accountTypeChange.status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "users",
+    "key": {
+      "role": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "users",
+    "key": {
+      "isBlocked": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "users",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "wallettransactions",
+    "key": {
+      "user": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "wallettransactions",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "wallettransactions",
+    "key": {
+      "user": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "wallettransactions",
+    "key": {
+      "payment": 1
+    },
+    "options": {
+      "unique": true,
+      "partialFilterExpression": {
+        "payment": {
+          "$type": "objectId"
+        }
+      },
+      "background": true
+    }
+  },
+  {
+    "collection": "workers",
+    "key": {
+      "user": 1
+    },
+    "options": {
+      "unique": true,
+      "sparse": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "workers",
+    "key": {
+      "phone": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "workers",
+    "key": {
+      "city": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "workers",
+    "key": {
+      "availability": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "workers",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "workers",
+    "key": {
+      "verificationStatus": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "workers",
+    "key": {
+      "city": 1,
+      "categories": 1,
+      "isActive": 1,
+      "availability": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "adminrefreshtokens",
+    "key": {
+      "admin": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "adminrefreshtokens",
+    "key": {
+      "tokenHash": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "adminrefreshtokens",
+    "key": {
+      "expiresAt": 1
+    },
+    "options": {
+      "expireAfterSeconds": 0,
+      "background": true
+    }
+  },
+  {
+    "collection": "adminusers",
+    "key": {
+      "email": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "adminusers",
+    "key": {
+      "role": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "adminusers",
+    "key": {
+      "isActive": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "payouts",
+    "key": {
+      "payee": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "payouts",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  }
+]

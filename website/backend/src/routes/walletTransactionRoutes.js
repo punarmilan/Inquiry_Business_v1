@@ -1,7 +1,7 @@
 const express = require('express');
 const walletTransactionController = require('../controllers/walletTransactionController');
 const validate = require('../middleware/validate');
-const { requireAdminAuth } = require('../middleware/auth');
+const { requireAdminAuth, requireAdminRole } = require('../middleware/auth');
 const {
   listWithdrawalsSchema,
   withdrawalIdSchema,
@@ -11,6 +11,7 @@ const {
 const router = express.Router();
 
 router.use(requireAdminAuth);
+router.use(requireAdminRole('admin', 'super-admin'));
 
 router.get('/withdrawals', validate(listWithdrawalsSchema), walletTransactionController.listWithdrawals);
 router.put('/withdrawals/:id/approve', validate(withdrawalIdSchema), walletTransactionController.approveWithdrawal);

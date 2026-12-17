@@ -75,4 +75,6 @@ const categorySchema = new mongoose.Schema(
 
 categorySchema.index({ groupKey: 1, sortOrder: 1, name: 1 });
 
+categorySchema.plugin(require('../services/cacheService').catalogs.plugin, 'categories');
+
 module.exports = mongoose.model('Category', categorySchema);

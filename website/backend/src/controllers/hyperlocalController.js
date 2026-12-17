@@ -1,3 +1,4 @@
+const catalog = require('../utils/catalog');
 const bcrypt = require('bcryptjs');
 const City = require('../models/City');
 const Business = require('../models/Business');
@@ -72,9 +73,14 @@ const normalizeTemplatePayload = (payload) => {
   };
 };
 
-const paginated = async ({ model, filter = {}, query, populate = [], sort = { createdAt: -1 } }) => {
+const readFields = require('../utils/readFields');
+const paginated = async ({ model, filter = {}, query, populate = [], sort = { createdAt: -1, _id: -1 } }) => {
+  populate = populate.map(item => typeof item === 'string' && readFields.populate[item] ? { path: item, select: readFields.populate[item] } : item);
+  const select = readFields.byModel[model.modelName];
+  if (query.paginationMode === 'cursor' || query.cursor) return require('../utils/historyPagination').findPage(model, filter, query, populate, { ...sort, _id: sort._id || -1 }, { select, lean: true });
   const { page, limit, skip } = getPagination(query);
-  let cursor = model.find(filter).sort(sort).skip(skip).limit(limit);
+  let cursor = model.find(filter).sort(sort).skip(skip).limit(limit).lean();
+  if (select) cursor = cursor.select(select);
   populate.forEach((item) => (cursor = cursor.populate(item)));
   const [data, total] = await Promise.all([cursor, model.countDocuments(filter)]);
   return paginatedResponse({ data, total, page, limit });
@@ -107,17 +113,24 @@ const normalizeProviderPhone = (phone) => {
 const normalizeArea = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-IN');
 
 const listCities = asyncHandler(async (_req, res) => {
-  const cities = await City.find().sort({ name: 1 });
-  const data = await Promise.all(cities.map(async (city) => {
-    const dependentCount = await Promise.all([
-      Business.countDocuments({ city: city._id }), Offer.countDocuments({ city: city._id }),
-      Worker.countDocuments({ city: city._id }), ServiceBooking.countDocuments({ city: city._id }),
-      ServiceCategory.countDocuments({ cityAvailability: city._id }),
-    ]).then((counts) => counts.reduce((sum, count) => sum + count, 0));
-    return { ...city.toObject(), dependentCount };
-  }));
-  res.json({ success: true, data });
+  const cities = await catalog(City.find().sort({ name: 1 }).lean());
+  const ids = cities.map(city => city._id);
+  const grouped = async (Model) => Model.aggregate([
+    { $match: { city: { $in: ids } } }, { $group: { _id: '$city', count: { $sum: 1 } } },
+  ]);
+  const groups = ids.length ? await Promise.all([
+    grouped(Business), grouped(Offer), grouped(Worker), grouped(ServiceBooking),
+    ServiceCategory.aggregate([
+      { $match: { cityAvailability: { $in: ids } } },
+      { $project: { cities: { $setIntersection: [{ $ifNull: ['$cityAvailability', []] }, ids] } } },
+      { $unwind: '$cities' }, { $group: { _id: '$cities', count: { $sum: 1 } } },
+    ]),
+  ]) : [];
+  const totals = new Map();
+  for (const rows of groups) for (const row of rows) totals.set(String(row._id), (totals.get(String(row._id)) || 0) + row.count);
+  res.json({ success: true, data: cities.map(city => ({ ...city, dependentCount: totals.get(String(city._id)) || 0 })) });
 });
+
 const createCity = asyncHandler(async (req, res) => {
   const localities = normalizeLocalities(req.body.localities);
   const city = await City.create({
@@ -202,8 +215,9 @@ const listProviderApplications = asyncHandler(async (req, res) => {
   if (req.query.status) filter.status = req.query.status;
   if (req.query.cityId) filter.city = req.query.cityId;
   if (req.query.search) {
-    const search = String(req.query.search).trim();
-    filter.$or = [{ name: new RegExp(search, 'i') }, { phone: new RegExp(search, 'i') }, { email: new RegExp(search, 'i') }];
+    const search = String(req.query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(search, 'i');
+    filter.$or = [{ name: pattern }, { phone: pattern }, { email: pattern }];
   }
   res.json({
     success: true,
@@ -335,7 +349,7 @@ const hardDeleteWorker = asyncHandler(async (req, res) => {
 });
 
 const listServiceCategories = asyncHandler(async (_req, res) =>
-  res.json({ success: true, data: await ServiceCategory.find().populate('cityAvailability', 'name state').sort({ sortOrder: 1, name: 1 }) })
+  res.json({ success: true, data: await catalog(ServiceCategory.find().populate('cityAvailability', 'name state').sort({ sortOrder: 1, name: 1 })) })
 );
 const createServiceCategory = asyncHandler(async (req, res) => {
   const category = await ServiceCategory.create(req.body);
@@ -450,7 +464,7 @@ const hardDeleteOffer = asyncHandler(async (req, res) => {
 });
 
 const listOfferTemplates = asyncHandler(async (_req, res) => {
-  const templates = await OfferTemplate.find().sort({ sortOrder: 1, createdAt: -1 });
+  const templates = await catalog(OfferTemplate.find().sort({ sortOrder: 1, createdAt: -1 }));
   res.json({ success: true, data: templates });
 });
 const createOfferTemplate = asyncHandler(async (req, res) => {
@@ -482,7 +496,7 @@ const deleteOfferTemplate = asyncHandler(async (req, res) => {
 });
 
 const listTemplateStickers = asyncHandler(async (_req, res) => {
-  const stickers = await TemplateSticker.find().sort({ sortOrder: 1, createdAt: -1 });
+  const stickers = await catalog(TemplateSticker.find().sort({ sortOrder: 1, createdAt: -1 }));
   res.json({ success: true, data: stickers });
 });
 const createTemplateSticker = asyncHandler(async (req, res) => {
@@ -558,7 +572,7 @@ const deleteTemplateAsset = asyncHandler(async (req, res) => {
   res.json({ success: true, asset: { _id: asset._id } });
 });
 
-const listPlans = asyncHandler(async (_req, res) => res.json({ success: true, data: await Plan.find().sort({ sortOrder: 1, price: 1 }) }));
+const listPlans = asyncHandler(async (_req, res) => res.json({ success: true, data: await catalog(Plan.find().sort({ sortOrder: 1, price: 1 })) }));
 const createPlan = asyncHandler(async (req, res) => { const plan = await Plan.create(req.body); res.status(201).json({ success: true, plan }); });
 const updatePlan = asyncHandler(async (req, res) => {
   const plan = await Plan.findByIdAndUpdate(req.params.id, { $set: req.body }, { new: true, runValidators: true });
@@ -685,32 +699,61 @@ const listPayments = asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await paginated({ model: Payment, filter, query: req.query, populate: ['user', 'business', 'plan', 'booking'] })) });
 });
 const verifyPayment = asyncHandler(async (req, res) => {
-  const payment = await Payment.findOne({ _id: req.params.id, status: 'pending_verification' });
-  if (!payment) throw new ApiError(404, 'Pending payment not found', 'PAYMENT_NOT_PENDING');
-  if (!['subscription', 'service'].includes(payment.type)) throw new ApiError(422, 'Unsupported payment activation type', 'PAYMENT_TYPE_UNSUPPORTED');
-  const duplicate = await Payment.exists({ providerPaymentId: req.body.providerPaymentId, _id: { $ne: payment._id } });
+  const existing = await Payment.findOne({ _id: req.params.id, status: 'pending_verification' });
+  if (!existing) throw new ApiError(404, 'Pending payment not found', 'PAYMENT_NOT_PENDING');
+  if (!['subscription', 'service'].includes(existing.type)) throw new ApiError(422, 'Unsupported payment activation type', 'PAYMENT_TYPE_UNSUPPORTED');
+  const duplicate = await Payment.exists({ providerPaymentId: req.body.providerPaymentId, _id: { $ne: existing._id } });
   if (duplicate) throw new ApiError(409, 'Provider payment reference already used', 'PAYMENT_REFERENCE_DUPLICATE');
-  let subscription = null;
-  if (payment.type === 'subscription') {
-    if (!payment.planSnapshot || !payment.business) throw new ApiError(422, 'Subscription payment snapshot is missing', 'PAYMENT_SNAPSHOT_MISSING');
-    const startsAt = new Date(); const endsAt = new Date(startsAt);
-    endsAt.setUTCDate(endsAt.getUTCDate() + payment.planSnapshot.durationDays);
-    await Subscription.updateMany({ business: payment.business, status: 'active' }, { $set: { status: 'cancelled' } });
-    subscription = await Subscription.create({
-      business: payment.business, owner: payment.user, plan: payment.plan, payment: payment._id, status: 'active', startsAt, endsAt,
-      quota: { offerPostingLimit: payment.planSnapshot.offerPostingLimit, maximumActiveOffers: payment.planSnapshot.maximumActiveOffers, featuredOfferAllowance: payment.planSnapshot.featuredOfferAllowance, imagesPerOffer: payment.planSnapshot.imagesPerOffer },
-      usage: { offersPosted: 0, featuredOffersUsed: 0 },
-    });
-  } else {
-    const booking = await ServiceBooking.findOne({ _id: payment.booking, customer: payment.user, status: 'completed' });
-    if (!booking || Number(payment.amount) !== Number(booking.finalPrice ?? booking.priceEstimate)) throw new ApiError(422, 'Service payment does not match completed booking', 'SERVICE_PAYMENT_MISMATCH');
-    booking.paymentStatus = 'paid';
-    await booking.save();
+  if (existing.type === 'subscription' && (!existing.planSnapshot || !existing.business)) {
+    throw new ApiError(422, 'Subscription payment snapshot is missing', 'PAYMENT_SNAPSHOT_MISSING');
   }
-  payment.status = 'verified'; payment.providerPaymentId = req.body.providerPaymentId;
-  payment.providerOrderId = req.body.providerOrderId || payment.providerOrderId; payment.verifiedAt = new Date(); payment.verifiedBy = req.admin._id;
-  payment.metadata = { ...(payment.metadata || {}), verificationNote: req.body.note || '' };
-  await payment.save();
+  let booking = null;
+  if (existing.type === 'service') {
+    booking = await ServiceBooking.findOne({ _id: existing.booking, customer: existing.user, status: 'completed' });
+    if (!booking || Number(existing.amount) !== Number(booking.finalPrice ?? booking.priceEstimate)) {
+      throw new ApiError(422, 'Service payment does not match completed booking', 'SERVICE_PAYMENT_MISMATCH');
+    }
+  }
+  const payment = await Payment.findOneAndUpdate(
+    { _id: existing._id, status: 'pending_verification' },
+    {
+      $set: {
+        status: 'verified',
+        providerPaymentId: req.body.providerPaymentId,
+        providerOrderId: req.body.providerOrderId || existing.providerOrderId,
+        verifiedAt: new Date(),
+        verifiedBy: req.admin._id,
+        metadata: { ...(existing.metadata || {}), verificationNote: req.body.note || '' },
+      },
+    },
+    { new: true }
+  );
+  if (!payment) throw new ApiError(404, 'Pending payment not found', 'PAYMENT_NOT_PENDING');
+
+  let subscription = null;
+  try {
+    if (payment.type === 'subscription') {
+      const startsAt = new Date();
+      const endsAt = new Date(startsAt);
+      endsAt.setUTCDate(endsAt.getUTCDate() + payment.planSnapshot.durationDays);
+      await Subscription.updateMany({ business: payment.business, status: 'active' }, { $set: { status: 'cancelled' } });
+      subscription = await Subscription.create({
+        business: payment.business, owner: payment.user, plan: payment.plan, payment: payment._id, status: 'active', startsAt, endsAt,
+        quota: { offerPostingLimit: payment.planSnapshot.offerPostingLimit, maximumActiveOffers: payment.planSnapshot.maximumActiveOffers, featuredOfferAllowance: payment.planSnapshot.featuredOfferAllowance, imagesPerOffer: payment.planSnapshot.imagesPerOffer },
+        usage: { offersPosted: 0, featuredOffersUsed: 0 },
+      });
+    } else if (booking) {
+      booking.paymentStatus = 'paid';
+      await booking.save();
+    }
+  } catch (error) {
+    await Payment.updateOne(
+      { _id: payment._id, status: 'verified' },
+      { $set: { status: 'pending_verification', verifiedAt: null, verifiedBy: null } }
+    ).catch(() => {});
+    throw error;
+  }
+
   notifyUser({
     userId: payment.user,
     type: 'payment_update',
@@ -756,9 +799,12 @@ const deletePayment = asyncHandler(async (req, res) => {
   res.json({ success: true, payment: { _id: payment._id } });
 });
 const refundPayment = asyncHandler(async (req, res) => {
-  const payment = await Payment.findOne({ _id: req.params.id, status: 'verified' });
+  const payment = await Payment.findOneAndUpdate(
+    { _id: req.params.id, status: 'verified' },
+    { $set: { status: 'refunded', failureReason: req.body.reason } },
+    { new: true }
+  );
   if (!payment) throw new ApiError(404, 'Verified payment not found', 'PAYMENT_NOT_VERIFIED');
-  payment.status = 'refunded'; payment.failureReason = req.body.reason; await payment.save();
   if (payment.type === 'subscription') await Subscription.updateOne({ payment: payment._id, status: 'active' }, { $set: { status: 'cancelled' } });
   res.json({ success: true, payment });
 });

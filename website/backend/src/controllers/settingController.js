@@ -1,9 +1,10 @@
+const catalog = require('../utils/catalog');
 const Setting = require('../models/Setting');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 
 const getSettings = asyncHandler(async (req, res) => {
-  const settings = await Setting.find().sort({ key: 1 });
+  const settings = await catalog(Setting.find().sort({ key: 1 }));
   res.json({ success: true, settings });
 });
 

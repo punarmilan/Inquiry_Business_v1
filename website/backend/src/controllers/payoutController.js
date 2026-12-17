@@ -9,7 +9,7 @@ const listPayouts = asyncHandler(async (req, res) => {
   if (req.query.status) filter.status = req.query.status;
 
   const [payouts, total] = await Promise.all([
-    Payout.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('payee', 'name phone'),
+    Payout.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).populate('payee', 'name phone'),
     Payout.countDocuments(filter),
   ]);
 

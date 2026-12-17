@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, ShieldCheck, CheckCircle, ArrowSquareOut, XCircle } from '@phosphor-icons/react';
@@ -49,7 +50,9 @@ const DocumentRow = ({ label, url }: { label: string; url?: string }) => (
 export const UserDetailPage = () => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const { data, isLoading } = useUserDetail(id);
+  const [cursors, setCursors] = useState<Record<string, string>>({});
+  useEffect(() => { setCursors({}); }, [id]);
+  const { data, isLoading, isError, refetch } = useUserDetail(id, cursors);
   const blockUser = useBlockUser();
   const unblockUser = useUnblockUser();
   const verifyUser = useVerifyUser();
@@ -58,6 +61,7 @@ export const UserDetailPage = () => {
   const approveWallet = useApproveWallet();
   const rejectWallet = useRejectWallet();
 
+  if (isError) return <Button onClick={() => void refetch()}>Retry loading user</Button>;
   if (isLoading || !data) {
     return <p className="text-sm text-muted-foreground">Loading…</p>;
   }
@@ -311,6 +315,8 @@ export const UserDetailPage = () => {
           ) : (
             <p className="text-sm text-muted-foreground">No jobs posted.</p>
           )}
+        {data.historyPagination?.posted?.hasMore ? <Button variant="outline" onClick={() => setCursors(current => ({ ...current, postedCursor: data.historyPagination.posted.nextCursor! }))}>Next page</Button> : null}
+          {cursors.postedCursor ? <Button variant="outline" onClick={() => setCursors(current => { const next = { ...current }; delete next.postedCursor; return next; })}>First page</Button> : null}
         </TabsContent>
 
         <TabsContent value="worked" className="mt-4 space-y-2">
@@ -329,6 +335,8 @@ export const UserDetailPage = () => {
           ) : (
             <p className="text-sm text-muted-foreground">No jobs worked.</p>
           )}
+        {data.historyPagination?.worked?.hasMore ? <Button variant="outline" onClick={() => setCursors(current => ({ ...current, workedCursor: data.historyPagination.worked.nextCursor! }))}>Next page</Button> : null}
+          {cursors.workedCursor ? <Button variant="outline" onClick={() => setCursors(current => { const next = { ...current }; delete next.workedCursor; return next; })}>First page</Button> : null}
         </TabsContent>
 
         <TabsContent value="ratings" className="mt-4 space-y-2">
@@ -347,6 +355,8 @@ export const UserDetailPage = () => {
           ) : (
             <p className="text-sm text-muted-foreground">No ratings yet.</p>
           )}
+        {data.historyPagination?.ratings?.hasMore ? <Button variant="outline" onClick={() => setCursors(current => ({ ...current, ratingsCursor: data.historyPagination.ratings.nextCursor! }))}>Next page</Button> : null}
+          {cursors.ratingsCursor ? <Button variant="outline" onClick={() => setCursors(current => { const next = { ...current }; delete next.ratingsCursor; return next; })}>First page</Button> : null}
         </TabsContent>
       </Tabs>
     </div>

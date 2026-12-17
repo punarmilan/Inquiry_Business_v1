@@ -1,7 +1,13 @@
 const express = require('express');
 const authController = require('../controllers/authController');
 const validate = require('../middleware/validate');
-const { loginLimiter, otpLimiter } = require('../middleware/rateLimiters');
+const {
+  loginLimiter,
+  otpLimiter,
+  otpIpLimiter,
+  oauthLimiter,
+  refreshLimiter,
+} = require('../middleware/rateLimiters');
 const {
   loginWithPasswordSchema,
   oauthLoginSchema,
@@ -14,12 +20,12 @@ const {
 const router = express.Router();
 
 // validate runs first so otpLimiter keys off a parsed, trimmed phone number.
-router.post('/login', validate(loginWithPasswordSchema), loginLimiter, authController.loginWithPassword);
-router.post('/oauth', validate(oauthLoginSchema), authController.oauthLogin);
-router.post('/oauth-register', validate(oauthRegisterSchema), authController.oauthRegister);
-router.post('/send-otp', validate(sendOtpSchema), otpLimiter, authController.sendOtp);
-router.post('/verify-otp', validate(verifyOtpSchema), otpLimiter, authController.verifyOtp);
-router.post('/refresh', validate(refreshSchema), authController.refresh);
-router.post('/logout', validate(refreshSchema), authController.logout);
+router.post('/login', loginLimiter, validate(loginWithPasswordSchema), authController.loginWithPassword);
+router.post('/oauth', oauthLimiter, validate(oauthLoginSchema), authController.oauthLogin);
+router.post('/oauth-register', oauthLimiter, validate(oauthRegisterSchema), authController.oauthRegister);
+router.post('/send-otp', otpIpLimiter, validate(sendOtpSchema), otpLimiter, authController.sendOtp);
+router.post('/verify-otp', otpIpLimiter, validate(verifyOtpSchema), otpLimiter, authController.verifyOtp);
+router.post('/refresh', refreshLimiter, validate(refreshSchema), authController.refresh);
+router.post('/logout', refreshLimiter, validate(refreshSchema), authController.logout);
 
 module.exports = router;

@@ -1,3 +1,4 @@
+const catalog = require('../utils/catalog');
 const Ad = require('../models/Ad');
 const asyncHandler = require('../utils/asyncHandler');
 
@@ -8,10 +9,10 @@ const listActiveAds = asyncHandler(async (req, res) => {
     ? req.query.accountType
     : undefined;
 
-  const ads = await Ad.find({
+  const ads = await require('../services/cacheService').catalogs.remember('banners', { accountType: accountType || 'all' }, () => catalog(Ad.find({
     isActive: true,
     $or: [{ targetAccountType: 'all' }, ...(accountType ? [{ targetAccountType: accountType }] : [])],
-  }).sort({ sortOrder: 1, createdAt: -1 });
+  }).sort({ sortOrder: 1, createdAt: -1 })));
 
   res.json({ success: true, ads });
 });

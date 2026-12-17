@@ -85,6 +85,7 @@ export const API_BASE_URL = deriveApiBaseUrl();
 export const isLanDevHost = __DEV__ && /^http:\/\/\d{1,3}(\.\d{1,3}){3}:\d+$/.test(API_BASE_URL);
 export const LOCALHOST_API_BASE_URL = `http://localhost:${API_PORT}`;
 let useLocalhostFallback = false;
+export const preferLocalhostApi = () => { useLocalhostFallback = true; };
 
 export class ApiRequestError extends Error {
   status: number;
@@ -107,6 +108,8 @@ interface RequestOptions {
   accessToken?: string;
   query?: object;
   silent?: boolean;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 const toQueryString = (query?: RequestOptions['query']) => {
@@ -181,6 +184,7 @@ export async function fetchUIRuntime({ locale, cityId, etag, signal, timeoutMs =
       catch (error) {
         if (!isLanDevHost || useLocalhostFallback || controller.signal.aborted) throw error;
         response = await fetch(buildUrl(LOCALHOST_API_BASE_URL, '/ui/runtime', { rendererVersion: UI_RENDERER_VERSION, locale, campaignVersion: 1, cityId }), init);
+        useLocalhostFallback = true;
       }
       const age = Number(response.headers.get('Age'));
       const metadata = { etag: response.headers.get('ETag'), serverDate: response.headers.get('Date'), serverAgeMs: Number.isFinite(age) && age >= 0 ? age * 1000 : 0 };
@@ -203,29 +207,33 @@ export async function fetchUIRuntime({ locale, cityId, etag, signal, timeoutMs =
 const buildUrl = (base: string, path: string, query?: RequestOptions['query']) => `${base}${path}${toQueryString(query)}`;
 
 const rawFetch = async (path: string, options: RequestOptions) => {
-  const init = {
-    method: options.method ?? 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
-    },
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  };
-  const primaryBase = useLocalhostFallback ? LOCALHOST_API_BASE_URL : API_BASE_URL;
+  const controller = new AbortController();
+  let timedOut = false;
+  const abort = () => controller.abort();
+  options.signal?.addEventListener('abort', abort, { once: true });
+  if (options.signal?.aborted) abort();
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs || ((options.method || 'GET') === 'GET' ? 15000 : 90000));
+  const init = { signal: controller.signal, method: options.method ?? 'GET',
+    headers: { 'Content-Type': 'application/json', ...(options.accessToken ? { Authorization: 'Bearer ' + options.accessToken } : {}) },
+    body: options.body ? JSON.stringify(options.body) : undefined };
   try {
-    const res = await fetch(buildUrl(primaryBase, path, options.query), init);
-    const data = await res.json().catch(() => ({}));
-    return { res, data };
+    const primaryBase = useLocalhostFallback ? LOCALHOST_API_BASE_URL : API_BASE_URL;
+    try {
+      const res = await fetch(buildUrl(primaryBase, path, options.query), init);
+      const data = await res.json().catch((error) => { if (controller.signal.aborted) throw error; return {}; });
+      return { res, data };
+    } catch (error) {
+      if (controller.signal.aborted || !isLanDevHost || useLocalhostFallback) throw error;
+      const res = await fetch(buildUrl(LOCALHOST_API_BASE_URL, path, options.query), init);
+      const data = await res.json().catch((error) => { if (controller.signal.aborted) throw error; return {}; });
+      useLocalhostFallback = true;
+      return { res, data };
+    }
   } catch (error) {
-    if (!isLanDevHost || useLocalhostFallback) throw error;
-    // The LAN host is unreachable at the network level (fetch throws rather than
-    // resolving to a response) — retry once via localhost in case a USB
-    // `adb reverse` tunnel covers it, and remember it so later calls skip
-    // straight there instead of eating a failed connection every time.
-    const res = await fetch(buildUrl(LOCALHOST_API_BASE_URL, path, options.query), init);
-    const data = await res.json().catch(() => ({}));
-    useLocalhostFallback = true;
-    return { res, data };
+    if (timedOut) throw new ApiRequestError(408, 'Request timed out. Please try again.', 'REQUEST_TIMEOUT');
+    throw error;
+  } finally {
+    clearTimeout(timer); options.signal?.removeEventListener('abort', abort);
   }
 };
 
@@ -1066,6 +1074,8 @@ export const getCityAvailability = (query: { cityId?: string; latitude?: number;
   }>('/cities/availability', { query });
 
 export const listNearbyOffers = (query: Coordinates & {
+  cursor?: string;
+  paginationMode?: 'cursor';
   cityId?: string;
   radiusKm?: number;
   category?: string;
@@ -1096,8 +1106,37 @@ export const listTemplateStickers = () =>
 export const getOfferDetails = (offerId: string, coordinates?: Coordinates) =>
   request<{ success: true; offer: Offer }>(`/offers/${offerId}`, { query: coordinates });
 
+export interface CursorResponse<T> { success: true; data: T[]; pagination: { hasMore: boolean; nextCursor: string | null; limit: number } }
+export const historyPage = <T>(path: string, accessToken?: string, cursor?: string, signal?: AbortSignal, filters: object = {}) =>
+  request<CursorResponse<T>>(path, { accessToken, signal, query: { ...filters, paginationMode: 'cursor', cursor, limit: 20 }, silent: true });
+
+// Compatibility for small selectors/entitlement consumers that need the full set.
+// Each request is bounded; repeated cursors fail instead of silently truncating.
+async function allCursorPages<T>(path: string, accessToken?: string, signal?: AbortSignal) {
+  const data: T[] = []; const seen = new Set<string>(); let cursor: string | undefined;
+  do {
+    const page = await historyPage<T>(path, accessToken, cursor, signal);
+    data.push(...page.data);
+    cursor = page.pagination.nextCursor || undefined;
+    if (cursor && seen.has(cursor)) throw new Error('Repeated pagination cursor');
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return { success: true as const, data };
+}
+async function allBusinessOffers(businessId: string) {
+  let cursor: string | undefined; const offers: Offer[] = []; const seen = new Set<string>();
+  let response: { success: true; business: Business; offers: Offer[]; pagination: { nextCursor: string | null } };
+  do {
+    response = await request(`/businesses/${businessId}`, { query: { cursor, limit: 20 } });
+    offers.push(...response.offers); cursor = response.pagination.nextCursor || undefined;
+    if (cursor && seen.has(cursor)) throw new Error('Repeated pagination cursor');
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return { ...response!, offers };
+}
+
 export const listSavedOffers = (accessToken: string) =>
-  request<{ success: true; data: Offer[] }>('/offers/saved', { accessToken });
+  allCursorPages<Offer>('/offers/saved', accessToken);
 
 export const toggleSavedOffer = (accessToken: string, offerId: string) =>
   request<{ success: true; saved: boolean }>(`/offers/${offerId}/save`, { method: 'POST', accessToken });
@@ -1105,8 +1144,8 @@ export const toggleSavedOffer = (accessToken: string, offerId: string) =>
 export const recordOfferEvent = (offerId: string, event: 'impression' | 'view' | 'business_profile_visit' | 'share' | 'call' | 'whatsapp' | 'directions') =>
   request<void>(`/offers/${offerId}/analytics`, { method: 'POST', body: { event } });
 
-export const listMyOffers = (accessToken: string) =>
-  request<{ success: true; data: Offer[] }>('/offers/mine', { accessToken });
+export const listMyOffers = (accessToken: string, cursor?: string) =>
+  request<{ success: true; data: Offer[]; pagination: { nextCursor: string | null } }>('/offers/mine', { accessToken, query: { cursor, limit: 20 } });
 
 export type OfferPayload = {
   businessId: string; title: string; description: string; category: string; originalPrice: number; offerPrice: number;
@@ -1124,11 +1163,11 @@ export const updateOffer = (accessToken: string, offerId: string, payload: Omit<
 export const deleteOffer = (accessToken: string, offerId: string) =>
   request<{ success: true; message: string }>(`/offers/${offerId}`, { method: 'DELETE', accessToken });
 
-export const listMyBusinesses = (accessToken: string) =>
-  request<{ success: true; data: Business[] }>('/businesses/mine', { accessToken });
+export const listMyBusinesses = (accessToken: string, signal?: AbortSignal) =>
+  allCursorPages<Business>('/businesses/mine', accessToken, signal);
 
 export const getBusinessDetails = (businessId: string) =>
-  request<{ success: true; business: Business; offers: Offer[] }>(`/businesses/${businessId}`);
+  allBusinessOffers(businessId);
 
 export const createBusiness = (accessToken: string, payload: {
   name: string; cityId: string; category: string; description?: string; logoUrl?: string; coverImageUrl?: string;
@@ -1145,7 +1184,7 @@ export const updateBusiness = (accessToken: string, businessId: string, payload:
 export const listPlans = () => request<{ success: true; data: Plan[] }>('/plans');
 
 export const listMySubscriptions = (accessToken: string) =>
-  request<{ success: true; data: Subscription[] }>('/subscriptions/mine', { accessToken });
+  allCursorPages<Subscription>('/subscriptions/mine', accessToken);
 
 // Absolute URL for a backend path, on whichever host the app is currently using
 // (needed to open a backend-served page, e.g. Razorpay checkout, in the browser).

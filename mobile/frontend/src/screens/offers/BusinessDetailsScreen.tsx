@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -7,6 +7,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { BusinessDetailSkeleton } from '../../components/SkeletonPresets';
 import { OfferCard } from '../../components/OfferCard';
 import { getBusinessDetails, listSavedOffers, toggleSavedOffer } from '../../services/api';
 import { useApp } from '../../context/AppContext';
@@ -49,7 +50,7 @@ export const BusinessDetailsScreen: React.FC<Props> = ({ route, navigation }) =>
     try { const result = await toggleSavedOffer(accessToken, id); setSavedIds(ids => result.saved ? [...ids.filter(i => i !== id), id] : ids.filter(i => i !== id)); }
     catch (e: any) { Alert.alert('Could not save offer', e.message); } finally { setSaving(false); }
   };
-  if (!data) return <ScreenContainer backgroundColor={colors.bg}><Pressable style={s.backInline} onPress={navigation.goBack}><MaterialCommunityIcons name="arrow-left" size={24} /></Pressable><View style={s.center}>{error ? <><Text style={s.body}>{error}</Text><Pressable onPress={load}><Text style={s.link}>Retry</Text></Pressable></> : <ActivityIndicator color={colors.teal} />}</View></ScreenContainer>;
+  if (!data) return <ScreenContainer backgroundColor={colors.bg}>{error ? <><Pressable style={s.backInline} onPress={navigation.goBack}><MaterialCommunityIcons name="arrow-left" size={24} /></Pressable><View style={s.center}><Text style={s.body}>{error}</Text><Pressable onPress={load}><Text style={s.link}>Retry</Text></Pressable></View></> : <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}><BusinessDetailSkeleton /></ScrollView>}</ScreenContainer>;
   const business = data.business;
   const directions = () => openContact('https://www.google.com/maps/dir/?api=1&destination=' + business.location.coordinates[1] + ',' + business.location.coordinates[0]);
   const share = () => Share.share({ message: [business.name, business.description, business.address, business.phone].filter(Boolean).join('\n') }).catch(() => Alert.alert('Unable to share', 'Please try again.'));

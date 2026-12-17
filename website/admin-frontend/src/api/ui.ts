@@ -22,7 +22,13 @@ export const saveUIConfig = async (config: UIConfig, draft: UIRevision | null, s
 export const validateUIConfig = async (config: UIConfig) => (await client.post('/ui/configs/validate', { config })).data;
 export const validateUIDraft = async (draft: UIRevision) => (await client.post<{ generation: number }>(`/ui/configs/${draft._id}/validate`, { expectedDraftVersion: draft.draftVersion })).data;
 export const publishUIDraft = async (draft: UIRevision, expectedGeneration: number, reason: string) => (await client.post(`/ui/configs/${draft._id}/publish`, { expectedDraftVersion: draft.draftVersion, expectedGeneration, reason })).data;
-export const listUIReleases = async (page = 1) => (await client.get<List<UIRelease>>('/ui/releases', { params: { page, limit: 10 } })).data;
+const releaseCursors = new Map<number, string>();
+export const listUIReleases = async (page = 1, signal?: AbortSignal) => {
+  if (page === 1) releaseCursors.clear();
+  const result = (await client.get<List<UIRelease> & { pagination: { nextCursor?: string | null } }>('/ui/releases', { signal, params: { page, limit: 20, cursor: releaseCursors.get(page) } })).data;
+  if (result.pagination.nextCursor) releaseCursors.set(page + 1, result.pagination.nextCursor);
+  return result;
+};
 export const rollbackUIRelease = async (id: string, expectedGeneration: number, reason: string) => (await client.post(`/ui/releases/${id}/rollback`, { expectedGeneration, reason })).data;
 export type UICampaignInput = { identifier: string; name: string; festival: 'diwali' | 'holi' | 'christmas' | 'new-year' | 'custom'; releaseId: string; animationAssetId: string | null;
   startsAt: string; endsAt: string; timezone: 'Asia/Kolkata'; cityIds: string[]; priority: number; state: 'draft' | 'scheduled' | 'disabled'; enabled: boolean; reason: string; expectedVersion?: number };

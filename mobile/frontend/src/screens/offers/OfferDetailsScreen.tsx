@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { DynamicRenderer } from '../../components/DynamicRenderer';
 import { useUIPage } from '../../hooks/useUIPage';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { OfferDetailSkeleton } from '../../components/SkeletonPresets';
 import { getOfferDetails, listSavedOffers, recordOfferEvent, submitReport, toggleSavedOffer } from '../../services/api';
 import { isPosterUploadOffer } from '../../config/offerCardDesigner';
 import type { Offer, Business } from '../../types/hyperlocal';
@@ -67,7 +68,7 @@ export const OfferDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   };
   return <ScreenContainer backgroundColor={colors.bg} dynamicBackgroundColor={appearance.backgroundColor}>
     <View style={[s.top, appearance.header]}><Pressable accessibilityLabel="Go back" onPress={navigation.goBack} style={s.icon}><MaterialCommunityIcons name="arrow-left" size={24} color={appearance.option('iconTone') !== 'default' ? appearance.iconColor : colors.ink} /></Pressable><Text style={[s.topTitle, appearance.title]}>Offer Details</Text><Pressable accessibilityLabel="Share offer" onPress={share} style={s.icon}><MaterialCommunityIcons name="share-variant-outline" size={23} color={appearance.option('iconTone') !== 'default' ? appearance.iconColor : colors.ink} /></Pressable></View>
-    {loading ? <View style={s.center}><ActivityIndicator color={colors.teal} /></View> : error || !offer || !business ? <View style={s.center}><Text style={s.body}>{error || 'Offer unavailable.'}</Text><Pressable onPress={() => setRetry(n => n + 1)}><Text style={s.retry}>Retry</Text></Pressable></View> : <>
+    {loading ? <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}><OfferDetailSkeleton /></ScrollView> : error || !offer || !business ? <View style={s.center}><Text style={s.body}>{error || 'Offer unavailable.'}</Text><Pressable onPress={() => setRetry(n => n + 1)}><Text style={s.retry}>Retry</Text></Pressable></View> : <>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[s.content, appearance.content, { paddingBottom: 160 + insets.bottom }]}>
         <DynamicRenderer pageKey="offerDetails" slot="beforeContent" />
         <View style={appearance.option('posterVariant') === 'contained' ? { padding: 12, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border } : undefined}><OfferArtwork offer={offer} /></View>

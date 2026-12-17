@@ -18,6 +18,7 @@ const router = express.Router();
 
 router.use('/auth', authRoutes);
 router.use('/dashboard', dashboardRoutes);
+router.use('/monitoring', require('./monitoringRoutes'));
 router.use('/users', userRoutes);
 router.use('/jobs', jobRoutes);
 router.use('/categories', categoryRoutes);

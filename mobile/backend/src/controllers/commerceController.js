@@ -1,3 +1,4 @@
+const catalog = require('../utils/catalog');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Plan = require('../models/Plan');
@@ -15,7 +16,7 @@ const { TTL_MS: CHECKOUT_TTL_MS, createCheckoutToken, verifyCheckoutToken } = re
 const { renderCheckoutPage, renderResultPage } = require('../views/paymentPages');
 
 const listPlans = asyncHandler(async (_req, res) => {
-  const plans = await Plan.find({ isActive: true }).sort({ sortOrder: 1, price: 1 }).select('-__v');
+  const plans = await require('../services/cacheService').catalogs.remember('plans', {}, () => catalog(Plan.find({ isActive: true }).sort({ sortOrder: 1, price: 1 }).select('-__v')));
   res.json({ success: true, data: plans });
 });
 
@@ -128,7 +129,11 @@ const razorpayCheckoutPage = asyncHandler(async (req, res) => {
     User.findById(payment.user).select('name phone email'),
     payment.type === 'service' ? ServiceBooking.findById(payment.booking).select('bookingNumber').populate('category', 'name') : null,
   ]);
-  const label = payment.type === 'service' ? booking?.category?.name || 'Service payment' : payment.planSnapshot?.name || 'Subscription plan';
+  const label = payment.type === 'service'
+    ? booking?.category?.name || 'Service payment'
+    : payment.type === 'wallet_topup'
+      ? 'Wallet top-up'
+      : payment.planSnapshot?.name || 'Subscription plan';
   const orderLabel = payment.type === 'service' ? booking?.bookingNumber || payment.orderId : payment.orderId;
 
   // Razorpay Checkout is third-party script plus popups/iframes that talk back to
@@ -211,7 +216,14 @@ const syncPayment = asyncHandler(async (req, res) => {
   if (!payment) throw new ApiError(404, 'Payment not found', 'PAYMENT_NOT_FOUND');
   if (payment.provider !== 'razorpay') return res.json({ success: true, payment, activated: false });
   const result = await settlement.settleRazorpayPayment(payment, { io: req.app.get('io') });
-  res.json({ success: true, payment: result.payment, subscription: result.subscription ?? null, booking: result.booking ?? null, activated: result.settled });
+  res.json({
+    success: true,
+    payment: result.payment,
+    subscription: result.subscription ?? null,
+    booking: result.booking ?? null,
+    walletTransaction: result.walletTransaction ?? null,
+    activated: result.settled,
+  });
 });
 
 /**
@@ -235,7 +247,39 @@ const verifyNativePayment = asyncHandler(async (req, res) => {
   }
 
   const result = await settlement.settleRazorpayPayment(payment, { razorpayPaymentId, io: req.app.get('io') });
-  res.json({ success: true, payment: result.payment, subscription: result.subscription ?? null, booking: result.booking ?? null, activated: result.settled });
+  res.json({
+    success: true,
+    payment: result.payment,
+    subscription: result.subscription ?? null,
+    booking: result.booking ?? null,
+    walletTransaction: result.walletTransaction ?? null,
+    activated: result.settled,
+  });
+});
+
+const createWalletTopupOrder = asyncHandler(async (req, res) => {
+  if (req.user.wallet?.status !== 'verified') {
+    throw new ApiError(422, 'Wallet setup must be approved before topping up', 'WALLET_NOT_VERIFIED');
+  }
+  if (!razorpay.isConfigured()) {
+    throw new ApiError(503, 'Online payment gateway is required for wallet top-up', 'RAZORPAY_NOT_CONFIGURED');
+  }
+  const amount = Math.round(Number(req.body.amount) * 100) / 100;
+  const result = await createOrReuseRazorpayOrder({
+    type: 'wallet_topup',
+    user: req.user._id,
+    identity: {},
+    amount,
+    orderPrefix: 'WLT',
+    method: req.body.method,
+    notes: { type: 'wallet_topup', userId: String(req.user._id) },
+  });
+  res.status(result.created ? 201 : 200).json({
+    success: true,
+    payment: result.payment,
+    checkout: result.checkout,
+    razorpay: result.razorpay,
+  });
 });
 
 const createServiceOrder = asyncHandler(async (req, res) => {
@@ -331,23 +375,28 @@ const getPaymentStatus = asyncHandler(async (req, res) => {
   res.json({ success: true, payment });
 });
 
+const history = require('../utils/historyPagination');
+const fields = require('../utils/readFields');
+
 const listMyPayments = asyncHandler(async (req, res) => {
-  const payments = await Payment.find({ user: req.user._id })
+  const paging = history.read(req.query, { user: req.user._id });
+  const payments = await Payment.find(paging.filter).select(fields.PAYMENT)
     .populate('plan', 'name code')
     .populate('business', 'name')
     .populate({ path: 'booking', select: 'bookingNumber category worker', populate: [{ path: 'category', select: 'name' }, { path: 'worker', select: 'name' }] })
-    .sort({ createdAt: -1 });
-  res.json({ success: true, data: payments });
+    .sort(paging.sort).limit(paging.limit + 1).lean();
+  res.json({ success: true, ...history.result(payments, paging) });
 });
 
 const listMySubscriptions = asyncHandler(async (req, res) => {
   const now = new Date();
   await Subscription.updateMany({ owner: req.user._id, status: 'active', endsAt: { $lt: now } }, { $set: { status: 'expired' } });
-  const subscriptions = await Subscription.find({ owner: req.user._id })
+  const paging = history.read(req.query, { owner: req.user._id });
+  const subscriptions = await Subscription.find(paging.filter)
     .populate('plan', 'name code price analyticsAccess priorityRanking')
     .populate('business', 'name logoUrl')
-    .sort({ createdAt: -1 });
-  res.json({ success: true, data: subscriptions });
+    .sort(paging.sort).limit(paging.limit + 1);
+  res.json({ success: true, ...history.result(subscriptions, paging) });
 });
 
 const rejectClientVerification = asyncHandler(async (_req, _res) => {
@@ -358,6 +407,7 @@ module.exports = {
   listPlans,
   createSubscriptionOrder,
   createServiceOrder,
+  createWalletTopupOrder,
   retryPayment,
   getPaymentStatus,
   verifyNativePayment,

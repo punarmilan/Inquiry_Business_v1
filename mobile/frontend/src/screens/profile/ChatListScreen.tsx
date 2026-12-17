@@ -1,10 +1,13 @@
+import { useCursorList } from '../../hooks/useCursorList';
+import { PaginationFooter } from '../../components/PaginationFooter';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { ActivityIndicator, View, Text, FlatList, Pressable, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, FlatList, Pressable, StyleSheet, RefreshControl } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { theme, createThemedStyles } from '../../theme';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { ChatListSkeleton } from '../../components/SkeletonPresets';
 import { Avatar } from '../../components/Avatar';
 import { listThreads, BackendChat } from '../../services/api';
 import { getSocket } from '../../services/socket';
@@ -33,47 +36,11 @@ const chatTimestamp = (iso: string) => {
 
 export const ChatListScreen: React.FC<Props> = ({ navigation }) => {
   const { t, accessToken } = useApp();
-  const [threads, setThreads] = useState<BackendChat[]>([]);
   const [tab, setTab] = useState<ChatTab>('chats');
-  const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchThreads = useCallback(() => {
-    if (!accessToken) {
-      setThreads([]);
-      setLoading(false);
-      setError(null);
-      return Promise.resolve();
-    }
-    setLoading(true);
-    setError(null);
-    return listThreads(accessToken)
-      .then((res) => {
-        if (!Array.isArray(res.data)) {
-          setThreads([]);
-          setError('Could not load messages.');
-          return;
-        }
-        setThreads(res.data);
-      })
-      .catch((requestError) => {
-        setThreads([]);
-        setError(requestError instanceof Error ? requestError.message : 'Could not load messages.');
-      })
-      .finally(() => setLoading(false));
-  }, [accessToken]);
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchThreads();
-    }, [fetchThreads])
-  );
-
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    fetchThreads().finally(() => setRefreshing(false));
-  }, [fetchThreads]);
+  const page = useCursorList<BackendChat>('/chats', accessToken, {}, !!accessToken);
+  const { items: threads, loading, error, refresh: fetchThreads } = page;
+  const refreshing = loading;
+  const handleRefresh = fetchThreads;
 
   useEffect(() => {
     const socket = getSocket();
@@ -160,6 +127,9 @@ export const ChatListScreen: React.FC<Props> = ({ navigation }) => {
       </View>
 
       <FlatList
+          onEndReached={page.loadMore}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={<PaginationFooter {...page} />}
         data={visible}
         keyExtractor={(item) => item._id}
         renderItem={renderItem}
@@ -168,7 +138,7 @@ export const ChatListScreen: React.FC<Props> = ({ navigation }) => {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
           loading ? (
-            <View style={styles.empty}><ActivityIndicator color={theme.colors.primary} /></View>
+            <ChatListSkeleton count={6} />
           ) : error ? (
             <View style={styles.empty}>
               <MaterialCommunityIcons name="alert-circle-outline" size={48} color={theme.colors.danger} />

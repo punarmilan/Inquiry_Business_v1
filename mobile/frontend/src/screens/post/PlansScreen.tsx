@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { DynamicRenderer } from '../../components/DynamicRenderer';
 import { useUIPage } from '../../hooks/useUIPage';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { PlansSkeleton } from '../../components/SkeletonPresets';
 import { Button } from '../../components/Button';
 import { PlanPaymentSheet } from '../../components/PlanPaymentSheet';
 import { listMyBusinesses, listPlans } from '../../services/api';
@@ -104,7 +105,7 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
           </ScrollView>
         )}
 
-        {loading ? <ActivityIndicator color={theme.colors.primary} /> : null}
+        {loading ? <PlansSkeleton count={2} /> : null}
 
         {!loading && error ? (
           <View style={styles.messageCard}>

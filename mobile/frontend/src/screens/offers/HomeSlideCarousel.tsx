@@ -10,7 +10,7 @@ import type { UIHomeCard } from '../../types/dynamicUI';
 import { defaultHomeCards, homeCardShowsCopy, homeCopy } from '../../utils/uiHome';
 import { DEFAULT_HOME_HEADER } from '../../utils/uiHomeHeader';
 import { homeHeaderGeometry } from '../../utils/homeHeaderGeometry';
-import { createThemedStyles } from '../../theme';
+import { createThemedStyles, theme } from '../../theme';
 import { openHomeLink } from '../../services/homeLinks';
 
 const fallbackCards = defaultHomeCards().filter(card => card.props.placement === 'promo');
@@ -111,7 +111,7 @@ export function HomeSlideCarousel({ cards, settings = DEFAULT_HOME_HEADER, onCar
               <UIHomeMedia key={`${card.id}:${active ? playKey : offset}`} card={card} expandedCard active={active && settled && focused && appState === 'active'}
                 onPlaybackEnd={active ? result => setEnded({ key: playKey, result }) : undefined}
                 style={[StyleSheet.absoluteFill, split && showCopy ? { right: '52%' } : {}]} />
-              {showCopy && <View pointerEvents="none" style={[styles.copy, split ? { left: '48%', width: '52%', backgroundColor: fill } : overlay ? { width: '100%' } : { width: '60%', backgroundColor: fill }]}>
+              {showCopy && <View pointerEvents="none" style={[styles.copy, split ? { left: '48%', width: '52%', backgroundColor: fill, paddingLeft: 14 } : overlay ? { width: '100%' } : { width: '60%', backgroundColor: fill }]}>
                 <MaterialCommunityIcons name={icons[card.props.bundled]} size={18} color={ink} />
                 {card.props.badge ? <Text numberOfLines={1} style={[styles.badge, { color: ink }]}>{homeCopy(card.props.badge, language)}</Text> : null}
                 <Text numberOfLines={2} style={[styles.title, { color: ink }]}>{homeCopy(card.props.title, language)}</Text>
@@ -123,22 +123,23 @@ export function HomeSlideCarousel({ cards, settings = DEFAULT_HOME_HEADER, onCar
         })}
       </Animated.View>
     </View>
-    {settings.showArrows && promos.length > 1 && <View pointerEvents="box-none" style={[styles.arrows, { top: geometry.height / 2 - 18 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('homePreviousCard')} onPress={() => advance(-1)} style={styles.arrow}><MaterialCommunityIcons name="chevron-left" size={25} color="#075662" /></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('homeNextCard')} onPress={() => advance(1)} style={styles.arrow}><MaterialCommunityIcons name="chevron-right" size={25} color="#075662" /></Pressable>
+    {settings.showArrows && promos.length > 1 && <View pointerEvents="box-none" style={[styles.arrows, { top: split ? geometry.height + 8 : geometry.height / 2 - 18, ...(split && { left: "22%", right: "22%" }) }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('homePreviousCard')} onPress={() => advance(-1)} style={[styles.arrow, split && { backgroundColor: theme.colors.surfaceAlt }]}><MaterialCommunityIcons name="chevron-left" size={25} color={split ? theme.colors.primary : "#075662"} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('homeNextCard')} onPress={() => advance(1)} style={[styles.arrow, split && { backgroundColor: theme.colors.surfaceAlt }]}><MaterialCommunityIcons name="chevron-right" size={25} color={split ? theme.colors.primary : "#075662"} /></Pressable>
     </View>}
-    {settings.showDots && <View style={styles.dots}>{promos.map((card, position) => <View key={card.id} style={[styles.dot, position === index && styles.activeDot]} />)}</View>}
+    {split && !settings.showDots && settings.showArrows && promos.length > 1 && <View style={{ height: 36 }} />}
+    {settings.showDots && <View style={[styles.dots, split && settings.showArrows && promos.length > 1 && { height: 36 }]}>{promos.map((card, position) => <View key={card.id} style={[styles.dot, position === index && styles.activeDot]} />)}</View>}
   </View>;
 }
 
 const styles = createThemedStyles(c => ({
   root: { paddingTop: 8 }, viewport: { marginHorizontal: 14, overflow: 'hidden', justifyContent: 'center' },
-  card: { flex: 1, borderWidth: 3, borderColor: '#FFFFFF', overflow: 'hidden' },
+  card: { flex: 1, borderWidth: 2, borderColor: "transparent", overflow: 'hidden' },
   copy: { height: '100%', padding: 10, justifyContent: 'center', gap: 3 }, title: { fontSize: 21, fontWeight: '800', lineHeight: 23, flexShrink: 1 },
-  caption: { fontSize: 10, lineHeight: 13, flexShrink: 1 }, badge: { fontSize: 8, fontWeight: '800' },
+  caption: { fontSize: 12, lineHeight: 15, flexShrink: 1 }, badge: { fontSize: 8, fontWeight: '800' },
   cta: { alignSelf: 'flex-start', flexDirection: 'row', gap: 5, alignItems: 'center', borderRadius: 20, backgroundColor: '#075662', paddingVertical: 5, paddingHorizontal: 9, marginTop: 3 },
-  ctaText: { fontSize: 9, fontWeight: '800', color: '#FFFFFF', flexShrink: 1 },
+  ctaText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF', flexShrink: 1 },
   arrows: { position: 'absolute', left: 4, right: 4, flexDirection: 'row', justifyContent: 'space-between' },
   arrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center' },
-  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', height: 18, gap: 6 }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.border }, activeDot: { backgroundColor: c.primary },
+  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', height: 18, gap: 6 }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#987ACD" }, activeDot: { width: 18, backgroundColor: "#FFFFFF" },
 }));

@@ -1,10 +1,11 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { TemplateGridSkeleton } from '../../components/SkeletonPresets';
 import { listMyOffers, listOfferTemplates } from '../../services/api';
 import { readOfferDesignLibrary, recordOfferTemplateUsage, type OfferDesignCreation, type OfferDesignHistoryItem } from '../../services/offerDesignStorage';
 import { OFFER_CARD_TEMPLATES, resolveOfferFontFamily, resolveOfferLineHeight, resolveTemplatePreviewText, resolveTemplateImageValue, findOfferAvatar, toOfferCardTemplate, type OfferCardDesign, type OfferCardTemplate, type OfferTemplateCanvas, type OfferTemplateElement } from '../../config/offerCardDesigner';
@@ -258,7 +259,7 @@ export const TemplateLibraryScreen: React.FC<Props> = ({ navigation, route }) =>
       <Pressable onPress={navigation.goBack} style={styles.backButton}><MaterialCommunityIcons name="arrow-left" size={23} color={theme.colors.text} /></Pressable>
       <View style={styles.flex}><Text style={styles.title}>Choose a template</Text><Text style={styles.subtitle}>Start with a layout, then make it yours.</Text></View>
     </View>
-    {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.emptyText}>Loading templates…</Text></View> : <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+    {loading ? <ScrollView showsVerticalScrollIndicator={false}><TemplateGridSkeleton count={6} /></ScrollView> : <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
       {error ? <View style={styles.error}><MaterialCommunityIcons name="alert-circle-outline" size={20} color={theme.colors.danger} /><Text style={styles.errorText}>{error}</Text><Pressable onPress={load}><Text style={styles.retry}>Retry</Text></Pressable></View> : null}
       <View style={styles.blankSection}><View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Blank</Text></View><TemplateCard item={{ id: 'blank', name: 'Blank template', source: 'custom' }} onPress={() => select({ id: 'blank', name: 'Blank template', source: 'custom' })} /></View>
       <TemplateSection title="New" items={newItems} expanded={Boolean(expanded.New)} onToggle={() => setExpanded((value) => ({ ...value, New: !value.New }))} onSelect={select} />

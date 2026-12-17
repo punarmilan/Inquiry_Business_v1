@@ -1,3 +1,4 @@
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -36,13 +37,14 @@ export const UsersPage = () => {
   const navigate = useNavigate();
   const deleteUser = useDeleteUser();
   const [search, setSearch] = useState('');
+  const settledSearch = useDebouncedValue(search.trim());
   const [isVerified, setIsVerified] = useState('all');
   const [kycStatus, setKycStatus] = useState('all');
   const [walletStatus, setWalletStatus] = useState('all');
   const [page, setPage] = useState(1);
 
   const { data, isLoading } = useUsersList({
-    search: search || undefined,
+    search: settledSearch || undefined,
     isVerified: isVerified === 'all' ? undefined : isVerified === 'true',
     kycStatus: kycStatus === 'all' ? undefined : kycStatus,
     walletStatus: walletStatus === 'all' ? undefined : walletStatus,

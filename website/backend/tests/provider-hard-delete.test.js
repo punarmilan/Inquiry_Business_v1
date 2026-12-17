@@ -88,6 +88,8 @@ test('search and active filters apply before pagination, including city/category
     skip(value) { calls.skip = value; return this; },
     limit(value) { calls.limit = value; return this; },
     populate() { return this; },
+    select(value) { calls.select = value; return this; },
+    lean() { calls.lean = true; return this; },
     then(resolve, reject) { return Promise.resolve([{ _id: ID, name: 'A+B Repairs' }]).then(resolve, reject); },
   };
   t.mock.method(City, 'find', () => ({ select: () => ({ lean: async () => [{ _id: 'city1' }] }) }));
@@ -98,6 +100,8 @@ test('search and active filters apply before pagination, including city/category
   assert.deepEqual(result.pagination, { total: 25, page: 2, limit: 20, pages: 2 });
   assert.equal(calls.skip, 20);
   assert.equal(calls.limit, 20);
+  assert.equal(calls.lean, true);
+  assert.ok(calls.select.includes('name'));
   assert.deepEqual(calls.sort, { createdAt: -1, _id: -1 });
   assert.deepEqual(calls.filters[0], calls.filters[1]);
   assert.equal(calls.filters[0].isActive, false);

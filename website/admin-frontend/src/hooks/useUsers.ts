@@ -3,10 +3,10 @@ import * as usersApi from '@/api/users';
 import type { UserFilters } from '@/api/users';
 
 export const useUsersList = (filters: UserFilters) =>
-  useQuery({ queryKey: ['users', filters], queryFn: () => usersApi.fetchUsers(filters) });
+  useQuery({ queryKey: ['users', filters], queryFn: ({ signal }) => usersApi.fetchUsers(filters, signal) });
 
-export const useUserDetail = (id: string) =>
-  useQuery({ queryKey: ['users', id], queryFn: () => usersApi.fetchUserDetail(id), enabled: !!id });
+export const useUserDetail = (id: string, cursors: object = {}) =>
+  useQuery({ queryKey: ['users', id, cursors], queryFn: ({ signal }) => usersApi.fetchUserDetail(id, cursors, signal), enabled: !!id });
 
 export const useBlockUser = () => {
   const qc = useQueryClient();

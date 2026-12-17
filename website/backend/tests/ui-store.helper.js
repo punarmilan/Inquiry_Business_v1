@@ -16,7 +16,8 @@ const chain = (rows) => {
     sort(order) { data.sort((a, b) => { for (const [key, direction] of Object.entries(order)) { if (a[key] !== b[key]) return a[key] > b[key] ? direction : -direction; } return 0; }); return this; },
     skip(count) { data = data.slice(count); return this; },
     limit(count) { data = data.slice(0, count); return this; },
-    lean: async () => clone(data),
+    lean() { return this; },
+    then(resolve, reject) { return Promise.resolve(clone(data)).then(resolve, reject); },
   };
 };
 const installStore = (t, backends) => {
@@ -65,6 +66,11 @@ const installStore = (t, backends) => {
         }
         const match = pipeline.slice(1).find((stage) => stage.$match);
         if (match) return rows.filter((row) => matches(row, match.$match));
+        const window = pipeline.find(stage => stage.$graphLookup)?.$graphLookup;
+        if (!pipeline.some(stage => stage.$facet)) {
+          if (!rows.length) return [];
+          return [{ ...rows[0], ancestors: rows.slice(1, window ? window.maxDepth + 2 : 1) }];
+        }
         const facet = pipeline.find((stage) => stage.$facet).$facet;
         const skip = facet.data.find((stage) => '$skip' in stage).$skip;
         const limit = facet.data.find((stage) => '$limit' in stage).$limit;

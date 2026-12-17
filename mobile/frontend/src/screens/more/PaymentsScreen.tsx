@@ -1,9 +1,12 @@
+import { useCursorList } from '../../hooks/useCursorList';
+import { PaginationFooter } from '../../components/PaginationFooter';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { ListRowSkeleton } from '../../components/SkeletonPresets';
 import { IconButton } from '../../components/IconButton';
 import { useApp } from '../../context/AppContext';
 import { listMyPayments, type BackendPayment, type PaymentMethod } from '../../services/api';
@@ -61,35 +64,20 @@ const PaymentRow = ({ item }: { item: BackendPayment }) => {
 
 export const PaymentsScreen: React.FC<Props> = ({ navigation }) => {
   const { accessToken } = useApp();
-  const [payments, setPayments] = useState<BackendPayment[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!accessToken) return;
-    setError(null);
-    try {
-      const response = await listMyPayments(accessToken);
-      setPayments(Array.isArray(response.data) ? response.data : []);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Could not load payments.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [accessToken]);
-
-  useFocusEffect(useCallback(() => { load(); }, [load]));
-
+  const page = useCursorList<BackendPayment>('/payments/mine', accessToken, {}, !!accessToken);
+  const { items: payments, loading, error, refresh: load } = page;
+  const refreshing = loading;
   return <ScreenContainer>
     <View style={styles.header}><IconButton name="arrow-left" accessibilityLabel="Back" onPress={() => navigation.goBack()} /><Text style={styles.title}>Payments</Text></View>
-    {loading ? <View style={styles.center}><ActivityIndicator color={theme.colors.primary} /></View> : (
+    {loading && !payments.length ? <ListRowSkeleton count={6} /> : (
       <FlatList
+        onEndReached={page.loadMore}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={<PaginationFooter {...page} />}
         data={payments}
         keyExtractor={(item) => item._id}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} colors={[theme.colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} colors={[theme.colors.primary]} />}
         ListEmptyComponent={error ? <View style={styles.center}><MaterialCommunityIcons name="alert-circle-outline" size={46} color={theme.colors.danger} /><Text style={styles.emptyTitle}>Could not load payments.</Text><Text style={styles.errorText}>{error}</Text><Pressable onPress={load} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable></View> : <View style={styles.center}><MaterialCommunityIcons name="credit-card-outline" size={46} color={theme.colors.textMuted} /><Text style={styles.emptyTitle}>No payments yet.</Text></View>}
         renderItem={({ item }) => <PaymentRow item={item} />}
       />

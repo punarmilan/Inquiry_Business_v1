@@ -11,6 +11,11 @@ const walletTransactionSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    payment: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Payment',
+      default: null,
+    },
     type: {
       type: String,
       enum: ['credit', 'debit'],
@@ -56,5 +61,12 @@ const walletTransactionSchema = new mongoose.Schema(
 );
 
 walletTransactionSchema.index({ user: 1, createdAt: -1 });
+walletTransactionSchema.index(
+  { payment: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { payment: { $type: 'objectId' } },
+  }
+);
 
 module.exports = mongoose.model('WalletTransaction', walletTransactionSchema);

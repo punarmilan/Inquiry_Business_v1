@@ -5,7 +5,7 @@ const paymentSchema = new mongoose.Schema(
     orderId: { type: String, required: true, unique: true, index: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', default: null, index: true },
-    type: { type: String, enum: ['subscription', 'service', 'promotion', 'refund'], required: true, index: true },
+    type: { type: String, enum: ['subscription', 'service', 'wallet_topup', 'promotion', 'refund'], required: true, index: true },
     plan: { type: mongoose.Schema.Types.ObjectId, ref: 'Plan', default: null },
     booking: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceBooking', default: null },
     amount: { type: Number, required: true, min: 0 },
@@ -34,5 +34,12 @@ const paymentSchema = new mongoose.Schema(
 );
 
 paymentSchema.index({ type: 1, status: 1, createdAt: -1 });
+paymentSchema.index(
+  { providerPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { providerPaymentId: { $type: 'string', $gt: '' } },
+  }
+);
 
 module.exports = mongoose.model('Payment', paymentSchema);

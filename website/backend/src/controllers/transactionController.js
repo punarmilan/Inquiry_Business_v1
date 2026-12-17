@@ -18,9 +18,10 @@ const listTransactions = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = buildFilter(req.query);
 
+  if (req.query.paginationMode === 'cursor' || req.query.cursor) return res.json({ success: true, ...await require('../utils/historyPagination').findPage(Transaction, filter, req.query, [{ path: 'payer', select: 'name phone' }, { path: 'payee', select: 'name phone' }, { path: 'job', select: 'title' }], { date: -1, _id: -1 }) });
   const [transactions, total] = await Promise.all([
     Transaction.find(filter)
-      .sort({ date: -1 })
+      .sort({ date: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .populate('payer', 'name phone')
@@ -34,37 +35,26 @@ const listTransactions = asyncHandler(async (req, res) => {
 
 const exportTransactionsCsv = asyncHandler(async (req, res) => {
   const filter = buildFilter(req.query);
-  const transactions = await Transaction.find(filter)
-    .sort({ date: -1 })
-    .populate('payer', 'name phone')
-    .populate('payee', 'name phone')
-    .populate('job', 'title');
-
-  const rows = transactions.map((t) => ({
-    transactionId: t._id.toString(),
-    jobId: t.job?._id?.toString() ?? '',
-    jobTitle: t.job?.title ?? '',
-    payerName: t.payer?.name ?? '',
-    payerPhone: t.payer?.phone ?? '',
-    payeeName: t.payee?.name ?? '',
-    payeePhone: t.payee?.phone ?? '',
-    amount: t.amount,
-    platformCommission: t.platformCommission,
-    status: t.status,
-    date: t.date.toISOString(),
-  }));
-
-  const parser = new Parser({
-    fields: [
-      'transactionId', 'jobId', 'jobTitle', 'payerName', 'payerPhone',
-      'payeeName', 'payeePhone', 'amount', 'platformCommission', 'status', 'date',
-    ],
-  });
-  const csv = parser.parse(rows);
-
+  const fields = ['transactionId', 'jobId', 'jobTitle', 'payerName', 'payerPhone', 'payeeName', 'payeePhone', 'amount', 'platformCommission', 'status', 'date'];
+  const cursor = Transaction.find(filter).sort({ date: -1, _id: -1 })
+    .populate('payer', 'name phone').populate('payee', 'name phone').populate('job', 'title').cursor({ batchSize: 100 });
+  const parser = new Parser({ fields, header: false });
   res.header('Content-Type', 'text/csv');
-  res.attachment(`transactions-${Date.now()}.csv`);
-  res.send(csv);
+  res.attachment('transactions-' + Date.now() + '.csv');
+  res.write(new Parser({ fields }).parse([]));
+  try {
+    for await (const t of cursor) {
+      if (res.destroyed) break;
+      const row = { transactionId: String(t._id), jobId: t.job?._id?.toString() || '', jobTitle: t.job?.title || '',
+        payerName: t.payer?.name || '', payerPhone: t.payer?.phone || '', payeeName: t.payee?.name || '', payeePhone: t.payee?.phone || '',
+        amount: t.amount, platformCommission: t.platformCommission, status: t.status, date: t.date.toISOString() };
+      if (!res.write('\n' + parser.parse(row))) {
+        await new Promise(resolve => { const done = () => { res.off('drain', done); res.off('close', done); resolve(); }; res.once('drain', done); res.once('close', done); });
+      }
+    }
+    res.end();
+  } catch (error) { res.destroy(error); }
+  finally { await cursor.close(); }
 });
 
 module.exports = { listTransactions, exportTransactionsCsv };

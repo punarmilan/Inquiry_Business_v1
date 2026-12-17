@@ -3,11 +3,13 @@ const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { getPagination, paginatedResponse } = require('../utils/pagination');
 
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const listRules = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = {};
-  if (req.query.city) filter.city = new RegExp(req.query.city, 'i');
-  if (req.query.area) filter.area = new RegExp(req.query.area, 'i');
+  if (req.query.city) filter.city = new RegExp(escapeRegex(req.query.city), 'i');
+  if (req.query.area) filter.area = new RegExp(escapeRegex(req.query.area), 'i');
   if (req.query.category) filter.category = req.query.category;
   if (req.query.isActive !== undefined) filter.isActive = req.query.isActive;
 

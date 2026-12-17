@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AnimationObject } from 'lottie-react-native';
-import { API_BASE_URL, LOCALHOST_API_BASE_URL, isLanDevHost } from './api';
+import { API_BASE_URL, LOCALHOST_API_BASE_URL, isLanDevHost, preferLocalhostApi } from './api';
 import { parseUIAnimation } from '../utils/uiAnimation';
 import { jsonBytes } from '../utils/dynamicUI';
 import { UI_RENDERER_VERSION, type UIAssetMetadata } from '../types/dynamicUI';
@@ -35,6 +35,7 @@ export function loadUIAnimation(asset: UIAssetMetadata): Promise<AnimationObject
         catch (error) {
           if (!isLanDevHost || controller.signal.aborted) throw error;
           response = await fetch(`${LOCALHOST_API_BASE_URL}/ui/assets/${asset.id}${query}`, { signal: controller.signal });
+          preferLocalhostApi();
         }
         if (response.status !== 200 || Number(response.headers.get('Content-Length')) > UI_ANIMATION_RESPONSE_MAX_BYTES) throw new Error('Animation unavailable');
         const raw = await response.text();

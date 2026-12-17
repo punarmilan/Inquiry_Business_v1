@@ -9,4 +9,6 @@ const schema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+schema.plugin(require('../services/cacheService').catalogs.plugin, 'plans');
+
 module.exports = mongoose.model('Plan', schema);

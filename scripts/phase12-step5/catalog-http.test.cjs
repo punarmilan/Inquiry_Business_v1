@@ -1,0 +1,40 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
+process.env.NODE_ENV='test';require('../../mobile/backend/src/config/env');require('../../website/backend/src/config/env');
+process.env.NODE_ENV='test';process.env.REDIS_ENABLED='true';process.env.REDIS_HOST='127.0.0.1';process.env.REDIS_PORT='6395';
+process.env.REDIS_PASSWORD=fs.readFileSync('tmp/phase12-step5/private/redis-password','utf8');process.env.CACHE_NAMESPACE='catalog-http-'+Date.now();
+process.env.CACHE_METRICS_TOKEN=crypto.randomBytes(32).toString('hex');
+test('real mobile HTTP catalogs retain contracts and see website model writes immediately; metrics and admin remain protected',async t=>{
+ const uri='mongodb://127.0.0.1:27039/inquiryexperts_phase12_step5_http_'+Date.now();
+ const mobile=require('../../mobile/backend/node_modules/mongoose'),web=require('../../website/backend/node_modules/mongoose');
+ await Promise.all([mobile.connect(uri,{autoIndex:false}),web.connect(uri,{autoIndex:false})]);
+ const caches=[require('../../mobile/backend/src/config/redis'),require('../../website/backend/src/config/redis')];
+ t.after(async()=>{await Promise.all(caches.map(c=>c.close()));await Promise.all([mobile.disconnect(),web.disconnect()]);});
+ for(const cache of caches)assert(await cache.start());
+ const {serve}=require('../../website/backend/tests/ui-store.helper');
+ const request=await serve(t,require('../../mobile/backend/src/app')),admin=await serve(t,require('../../website/backend/src/app'));
+ const models=Object.fromEntries(['City','Category','ServiceCategory','Plan','Ad'].map(name=>[name,require('../../website/backend/src/models/'+name)]));
+ const city=await models.City.create({name:'Cache Synthetic',state:'Synthetic',slug:'cache-synthetic',center:{type:'Point',coordinates:[73,18]},serviceRadiusKm:10,isActive:true,offersEnabled:true,servicesEnabled:true});
+ const category=await models.Category.create({key:'synthetic',name:'Synthetic',groupKey:'labor',groupName:'Labor',icon:'hard-hat',color:'#F45B18',isActive:true});
+ const service=await models.ServiceCategory.create({name:'Synthetic service',slug:'synthetic-service',key:'synthetic-service',isActive:true,cityAvailability:[]});
+ const plan=await models.Plan.create({name:'Synthetic plan',code:'SYNTHETIC',price:100,isActive:true});
+ const ad=await models.Ad.create({title:'Synthetic banner',isActive:true});
+ const fillsBefore=caches[0].metrics().fills;
+ const herd=await Promise.all(Array.from({length:30},()=>request('GET','/categories')));
+ assert(herd.every(response=>response.status===200&&response.body.categories.length===1));
+ assert.equal(caches[0].metrics().fills-fillsBefore,1,'Popular HTTP category requests must share a single cache fill');
+ const cases=[['/cities',models.City,city._id,'data','name'],['/categories',models.Category,category._id,'categories','name'],['/plans',models.Plan,plan._id,'data','name'],['/ads',models.Ad,ad._id,'ads','title'],['/services/categories?cityId='+city._id,models.ServiceCategory,service._id,'data','name']];
+ for(const [url,Model,id,field,label]of cases){
+  const first=await request('GET',url),second=await request('GET',url);assert.equal(first.status,200,JSON.stringify(first.body));assert.deepEqual(second.body,first.body);
+  await Model.findByIdAndUpdate(id,{$set:{[label]:'Changed '+label}},{new:true});
+  const next=await request('GET',url);assert.equal(next.status,200);assert.equal(next.body[field][0][label],'Changed '+label);
+ }
+ await models.Category.findByIdAndUpdate(category._id,{$set:{isActive:false}});
+ assert.equal((await request('GET','/categories')).body.categories.length,0);
+ await models.City.findByIdAndUpdate(city._id,{$set:{servicesEnabled:false}});
+ assert.equal((await request('GET','/services/categories?cityId='+city._id)).body.comingSoon,true);
+ assert.equal((await admin('GET','/categories')).status,401);
+ assert.equal((await request('GET','/internal/cache-metrics')).status,404);
+ const metrics=await request('GET','/internal/cache-metrics',undefined,{Authorization:'Bearer '+process.env.CACHE_METRICS_TOKEN});
+ assert.equal(metrics.status,200);assert(metrics.body.hits>=5);assert(!JSON.stringify(metrics.body).includes(process.env.REDIS_PASSWORD));
+ fs.writeFileSync(process.env.STEP10_CATALOG_EVIDENCE||'tmp/phase12-step5/catalog-http.json',JSON.stringify({database:mobile.connection.name,metrics:metrics.body,contractsVerified:cases.map(c=>c[0])},null,2));
+});

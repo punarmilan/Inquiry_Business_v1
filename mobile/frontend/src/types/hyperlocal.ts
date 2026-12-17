@@ -262,5 +262,5 @@ export interface ServiceBooking {
 
 export interface PaginatedResponse<T> {
   data: T[];
-  pagination: { total: number; page: number; limit: number; pages: number };
+  pagination: { total: number; page: number; limit: number; pages: number; hasMore?: boolean; nextCursor?: string | null };
 }

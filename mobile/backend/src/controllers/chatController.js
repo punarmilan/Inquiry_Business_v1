@@ -18,8 +18,16 @@ const listThreads = asyncHandler(async (req, res) => {
   const userId = req.user._id;
   const filter = { $or: [{ poster: userId }, { applicant: userId }] };
 
+  if (req.query.paginationMode === 'cursor' || req.query.cursor) {
+    const response = await require('../utils/historyPagination').findPage(Chat, filter, req.query,
+      [{ path: 'job', select: 'title status' }, { path: 'booking', select: 'bookingNumber status category' },
+       { path: 'poster', select: 'name phone photoUrl' }, { path: 'applicant', select: 'name phone photoUrl' }],
+      { lastMessageAt: -1, _id: -1 });
+    response.data = response.data.map(chat => { const isPoster = String(chat.poster._id) === String(userId); return { ...chat.toJSON(), otherUser: isPoster ? chat.applicant : chat.poster, unreadCount: isPoster ? chat.unreadCount.poster : chat.unreadCount.applicant }; });
+    return res.json({ success: true, ...response });
+  }
   const [threads, total] = await Promise.all([
-    populateThread(Chat.find(filter).sort({ lastMessageAt: -1 }).skip(skip).limit(limit)),
+    populateThread(Chat.find(filter).sort({ lastMessageAt: -1, _id: -1 }).skip(skip).limit(limit)),
     Chat.countDocuments(filter),
   ]);
 
@@ -48,8 +56,16 @@ const getMessages = asyncHandler(async (req, res) => {
     filter.createdAt = { $lt: new Date(req.query.before) };
   }
 
+  if (req.query.paginationMode === 'cursor' || req.query.cursor) {
+    const history = require('../utils/historyPagination');
+    const paging = history.read(req.query, filter);
+    const rows = await Message.find(paging.filter).sort(paging.sort).limit(paging.limit + 1);
+    const response = history.result(rows, paging);
+    response.data.reverse(); // Existing transport returns oldest first within a page.
+    return res.json({ success: true, ...response });
+  }
   const [messages, total] = await Promise.all([
-    Message.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Message.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
     Message.countDocuments(filter),
   ]);
 

@@ -1,5 +1,8 @@
+import { Reveal, TrendingFlame } from '../../components/HomeMotion';
+import { feedPalette } from '../../utils/feedPalette';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ImageBackground, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
 import { StatusBar } from 'expo-status-bar';
@@ -7,6 +10,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NavigationProp } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { OfferGridSkeleton } from '../../components/SkeletonPresets';
 import { HyperlocalHeader } from '../../components/HyperlocalHeader';
 import { CityPickerModal } from '../../components/CityPickerModal';
 import { OfferCard } from '../../components/OfferCard';
@@ -17,40 +21,32 @@ import type { UIHomeCard } from '../../types/dynamicUI';
 import { useUIConfig } from '../../hooks/useUIConfig';
 import type { UIActions, UIBusinessData } from '../../components/ComponentRegistry';
 import { useHyperlocalLocation } from '../../hooks/useHyperlocalLocation';
-import { getHomeShowcase, listNearbyOffers, listSavedOffers, toggleSavedOffer } from '../../services/api';
+import { getHomeShowcase, listNearbyOffers, listSavedOffers, listServiceCategories, toggleSavedOffer } from '../../services/api';
 import type { HomeShowcaseBanner } from '../../services/api';
-import type { Offer } from '../../types/hyperlocal';
+import type { Offer, ServiceCategory } from '../../types/hyperlocal';
 import type { MainTabParamList, OffersStackParamList } from '../../navigation/types';
 import { useApp } from '../../context/AppContext';
-import { SectionHeading } from '../../components/NeonUI';
+import { optimizeCloudinaryUrl } from '../../utils/mediaUrl';
 import { offerCategories } from './OfferUI';
-import { HomePromoCarousel } from './HomePromoCarousel';
-import { HomeShortcuts } from './HomeShortcuts';
+import { HomeCampaign } from './HomeCampaign';
 import { openHomeLink } from '../../services/homeLinks';
 import { showTabBar } from '../../navigation/hideTabBarOnScroll';
 import { theme, createThemedStyles } from '../../theme';
 import type { TranslationKey } from '../../i18n/translations';
 
 type Props = NativeStackScreenProps<OffersStackParamList, 'OffersHome'>;
-type CategoryIcon = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 type RadiusKm = number;
-// Quick filters above the feed. These narrow which offers are shown; the sort
-// tabs further down only reorder whatever survives the filter.
 type FeedFilter = 'all' | 'popular' | 'offers' | 'nearby';
-const feedFilters: Array<{ key: FeedFilter | 'saved'; labelKey: TranslationKey; icon: CategoryIcon }> = [
-  { key: 'all', labelKey: 'filterAll', icon: 'view-grid' },
-  { key: 'popular', labelKey: 'filterPopular', icon: 'fire' },
-  { key: 'offers', labelKey: 'chipOffers', icon: 'tag-outline' },
-  { key: 'nearby', labelKey: 'filterNearby', icon: 'map-marker-outline' },
-  { key: 'saved', labelKey: 'homeShortcutSaved', icon: 'heart-outline' },
-];
 const NEARBY_KM = 5;
 const BIG_DISCOUNT = 30;
 
-// Match the reference banner frame; cover trims the artwork edges uniformly.
-const SUPPORT_LOCAL_BANNER = require('../../../assets/reference-home/support-local.png');
-const BANNER_RATIO = 3.8;
-const BANNER_MARGIN = 13;
+const MORE_LOCAL_DEALS_PHOTO = require('../../../assets/reference-home/more-local-deals.png');
+const BANNER_MARGIN = 14;
+
+const FALLBACK_LOCAL_SERVICES: Array<{ key: string; name: string; basePrice: number; unit: string; icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; tint: string; iconColor: string; badge: string; badgeBg: string; badgeIcon: React.ComponentProps<typeof MaterialCommunityIcons>['name'] }> = [
+  { key: 'ac-repair', name: 'AC Repair & Service', basePrice: 499, unit: 'Doorstep visit', icon: 'air-conditioner', tint: '#E0F2FE', iconColor: '#0369A1', badge: 'Verified', badgeBg: '#0F766E', badgeIcon: 'check-decagram' },
+  { key: 'home-clean', name: 'Home Cleaning', basePrice: 299, unit: 'Same-day slot', icon: 'spray-bottle', tint: '#DCFCE7', iconColor: '#15803D', badge: 'Popular', badgeBg: '#2563EB', badgeIcon: 'lightning-bolt' },
+];
 
 // Feed ordering. 'Top Offers' ranks by discount, 'This Week' by newest, and
 // 'Near You' by distance when the API returned one.
@@ -61,19 +57,23 @@ const filterCategories = offerCategories;
 
 export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
   const { accessToken, currentUser, unreadNotificationCount, t, themeMode, hasApprovedBusiness } = useApp();
+  const isDark = themeMode === 'dark';
   const { refresh: refreshUI, state: uiState, locale: uiLocale = 'en' } = useUIConfig();
   const managedHome = useMemo(() => uiState?.config.enabled && !uiState.config.useNativeFallback ? homeCards(uiState.config.base.pages.offersHome) : [], [uiState?.config]);
   const homeControlled = managedHome.length > 0;
-  const topBanner = managedHome.find(card => card.props.placement === 'aboveTrending');
+  const topBanner = managedHome.find(({ props }) =>
+    props.placement === 'aboveTrending' && !(props.media === 'bundled' && props.bundled === 'support')
+  );
   const bottomBanner = managedHome.find(card => card.props.placement === 'belowTrending');
   const trendingSettings = managedHome.find(card => card.props.placement === 'trending');
   const showTrending = !homeControlled || Boolean(trendingSettings && !trendingSettings.hidden);
   const locationState = useHyperlocalLocation();
   const { width: windowWidth } = useWindowDimensions();
-  const trendingCardWidth = (windowWidth - 28 - 18) / 4;
+  const gridCardWidth = Math.max(130, (windowWidth - 28 - 10) / 2);
   const bannerWidth = windowWidth - BANNER_MARGIN * 2;
-  const bannerHeight = Math.round(bannerWidth / BANNER_RATIO);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [serviceCategories, setServiceCategories] = useState<ServiceCategory[]>([]);
+  const serviceCatRequestId = useRef(0);
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
   const [radiusKm, setRadiusKm] = useState<RadiusKm>(10);
@@ -88,16 +88,28 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
   const savedRequestId = useRef(0);
   const savingIds = useRef(new Set<string>());
   const [loading, setLoading] = useState(false);
+  const moreInFlight = useRef(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [comingSoon, setComingSoon] = useState(false);
   const [error, setError] = useState('');
+  const nextCursor = useRef<string | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const requestId = useRef(0);
   const showcaseRequestId = useRef(0);
   const showcaseLocationKey = useRef('');
   const scrollRef = useRef<ScrollView>(null);
+  const campaign = useRef({ bottom: Infinity, offset: 0, past: false });
+  const [pastCampaign, setPastCampaign] = useState(false);
+  const syncCampaign = () => {
+    const position = campaign.current;
+    const past = position.offset >= position.bottom;
+    if (past !== position.past) {
+      position.past = past;
+      setPastCampaign(past);
+    }
+  };
   const searchRef = useRef<TextInput>(null);
 
   useFocusEffect(useCallback(() => {
@@ -109,6 +121,24 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
     }).catch(() => {});
     return () => { active = false; };
   }, [accessToken]));
+
+  useFocusEffect(useCallback(() => {
+    const cityId = locationState.location?.city?._id;
+    const current = ++serviceCatRequestId.current;
+    let active = true;
+    if (!cityId || typeof listServiceCategories !== 'function') {
+      if (!cityId) setServiceCategories([]);
+      return () => { active = false; };
+    }
+    void listServiceCategories(cityId).then(result => {
+      if (active && current === serviceCatRequestId.current) {
+        setServiceCategories(Array.isArray(result.data) ? result.data : []);
+      }
+    }).catch(() => {
+      // Keep any previously loaded categories during transient network errors.
+    });
+    return () => { active = false; };
+  }, [locationState.location?.city?._id]));
 
   const loadHomeShowcase = useCallback(async () => {
     if (!locationState.location) {
@@ -145,6 +175,7 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
   const load = useCallback(async () => {
     if (!locationState.location) { setRefreshing(false); return; }
     const currentRequest = ++requestId.current;
+    moreInFlight.current = false; setLoadingMore(false);
     setLoading(true);
     setError('');
     try {
@@ -155,6 +186,7 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
         radiusKm,
         category: category === 'All' ? undefined : category,
         search: search || undefined,
+        paginationMode: 'cursor',
         page: 1,
         limit: 40,
       });
@@ -162,7 +194,8 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
       setOffers(response.data);
       setComingSoon(response.comingSoon);
       setPage(1);
-      setHasMore(response.pagination.page < response.pagination.pages);
+      nextCursor.current = response.pagination.nextCursor || undefined;
+      setHasMore(!!response.pagination.hasMore);
     } catch (e: any) {
       if (currentRequest === requestId.current) { setOffers([]); setError(e.message || 'Could not load offers. Please try again.'); setHasMore(false); }
     } finally {
@@ -176,9 +209,10 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
   // reaches the end of the horizontal list, instead of stopping at the first
   // page's 40 results.
   const loadMore = useCallback(async () => {
-    if (!hasMore || loadingMore || loading || !locationState.location) return;
+    if (moreInFlight.current || !hasMore || loadingMore || loading || !locationState.location) return;
     const currentRequest = requestId.current;
     const nextPage = page + 1;
+    moreInFlight.current = true;
     setLoadingMore(true);
     try {
       const response = await listNearbyOffers({
@@ -188,6 +222,8 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
         radiusKm,
         category: category === 'All' ? undefined : category,
         search: search || undefined,
+        paginationMode: 'cursor',
+        cursor: nextCursor.current,
         page: nextPage,
         limit: 40,
       });
@@ -197,17 +233,21 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
         return [...prev, ...response.data.filter((offer) => !seen.has(offer._id))];
       });
       setPage(nextPage);
-      setHasMore(response.pagination.page < response.pagination.pages);
+      nextCursor.current = response.pagination.nextCursor || undefined;
+      setHasMore(!!response.pagination.hasMore);
     } catch {
       // Leave hasMore as-is — scrolling to the end again will just retry.
     } finally {
-      if (currentRequest === requestId.current) setLoadingMore(false);
+      if (currentRequest === requestId.current) { moreInFlight.current = false; setLoadingMore(false); }
     }
   }, [category, hasMore, loading, loadingMore, locationState.location, page, radiusKm, search]);
 
-  const onFeedScroll = (event: { nativeEvent: { contentOffset: { x: number }; layoutMeasurement: { width: number }; contentSize: { width: number } } }) => {
+  const onFeedScroll = (event: { nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number }; contentSize: { height: number } } }) => {
     const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
-    if (contentOffset.x + layoutMeasurement.width >= contentSize.width - 300) loadMore();
+    campaign.current.offset = contentOffset.y;
+    syncCampaign();
+    if (homeShowcase?.configured && !hasFeedFilters) return;
+    if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 260) loadMore();
   };
 
   const save = async (offerId: string) => {
@@ -292,6 +332,24 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
   };
   const openWishlist = () => navigation.getParent<NavigationProp<MainTabParamList>>()?.navigate('MoreTab', { screen: 'SavedOffers' });
   const openProfile = () => navigation.getParent<NavigationProp<MainTabParamList>>()?.navigate('ProfileTab', { screen: 'ProfileMain' });
+  const openWallet = () => navigation.getParent<NavigationProp<MainTabParamList>>()?.navigate('ProfileTab', { screen: 'Wallet' });
+  const openServiceCategory = (cat: ServiceCategory) => {
+    const tabs = navigation.getParent<NavigationProp<MainTabParamList>>();
+    if (locationState.location?.city) {
+      tabs?.navigate('ServicesTab', {
+        screen: 'ServiceProviders',
+        params: {
+          cityId: locationState.location.city._id,
+          cityName: locationState.location.city.name,
+          locality: locationState.location.locality || '',
+          categoryId: cat._id,
+          categoryName: cat.name,
+        },
+      });
+    } else {
+      tabs?.navigate('ServicesTab', { screen: 'ServicesHome' });
+    }
+  };
   // Presentation only: the same APIs, location/search filters, saved state and
   // route gates used by the native homepage remain authoritative.
   const uiActions: UIActions = {
@@ -320,14 +378,13 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
     else openAllOffers();
   };
 
+  const displayedServiceCards = serviceCategories.slice(0, 4);
+
   return (
-    <ScreenContainer edges={['top', 'left', 'right']} backgroundColor={theme.colors.background}>
-      <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
-      <Image source={require('../../../assets/reference-home/skyline.png')}
-        style={[styles.scenicBackdrop, { height: windowWidth * 0.85, opacity: themeMode === 'dark' ? 0.18 : 0.55 }]} resizeMode="cover" />
+    <ScreenContainer edges={['left', 'right']} dynamicBackgroundColor={isDark ? theme.colors.background : '#FFFFFF'}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <HyperlocalHeader
-        offersStyle
-        locationLabel={t('homeDiscoverTitle')}
+        stitchStyle
         cityLabel={cityLabel}
         onLocationPress={() => locationState.setPickerVisible(true)}
         onNotifications={() => navigation.navigate('Notifications')}
@@ -337,10 +394,23 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
         onAvatarPress={openProfile}
         avatarUri={currentUser?.avatar}
         avatarName={currentUser?.name}
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchRef={searchRef}
+        walletBalance={currentUser?.wallet?.balance ?? 0}
+        onWalletPress={openWallet}
+        onFilterPress={openFilter}
+        filterCount={filterCount}
+        feedFilter={feedFilter}
+        pastCampaign={pastCampaign}
+        onFeedFilterChange={setFeedFilter}
+        onVoicePress={() => Alert.alert('Voice Search', 'Type in the search bar to find offers and services near you.')}
+        onCameraPress={() => Alert.alert('Visual Search', 'Type in the search bar to find offers and services near you.')}
       />
-      <Text style={styles.communityTagline}>{t('homeCommunityTagline')}</Text>
       <ScrollView
         ref={scrollRef}
+        onScroll={onFeedScroll}
+        scrollEventThrottle={32}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); loadHomeShowcase(); void refreshUI(); }} />}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -348,92 +418,206 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
       >
         <DynamicRenderer pageKey="offersHome" slot="beforeContent" actions={uiActions} data={uiData}
           isVisible={(block) => block.type !== 'offerRail' || Boolean(locationState.location && !loading && !error && !comingSoon)} />
-        <HomePromoCarousel cards={homeControlled ? managedHome.filter(card => card.props.placement === 'promo') : undefined}
-          settings={uiState?.config.enabled && !uiState.config.useNativeFallback ? uiState.config.base.pages.offersHome.homeHeader : undefined}
-          onCardPress={homeAction}
-          onOffers={openAllOffers}
-          onServices={openServices}
-          onPost={openPost}
-          onEvents={() => showUpcoming('quickTileEvent')}
-        />
-        <HomeShortcuts onSelect={shortcut => {
-          if (shortcut === 'services') openServices();
-          else if (shortcut === 'post') openPost();
-          else if (shortcut === 'events') showUpcoming('quickTileEvent');
-          else openAllOffers();
-        }} />
-          <View style={styles.searchFilterRow}>
-            <View style={styles.searchBox}>
-              <MaterialCommunityIcons name="magnify" size={22} color={theme.colors.textMuted} />
-              <TextInput ref={searchRef} value={search} onChangeText={setSearch} accessibilityLabel={t('searchOffers')} placeholder={t('homeSearchPlaceholder')} placeholderTextColor={theme.colors.textMuted} style={styles.searchInput} multiline={false} returnKeyType="search" />
-              {search ? <Pressable accessibilityRole="button" accessibilityLabel={t('clearSearch')} hitSlop={8} onPress={() => { setSearch(''); searchRef.current?.focus(); }}><MaterialCommunityIcons name="close-circle" size={20} color={theme.colors.textMuted} /></Pressable> : null}
-            <Pressable onPress={openFilter} accessibilityLabel={t('openFilters')} style={({ pressed }) => [styles.filterButton, pressed && styles.filterPressed]}>
-              <MaterialCommunityIcons name="tune-variant" size={22} color={theme.colors.primary} />
-              {filterCount > 0 && <View style={styles.filterBadge}><Text style={styles.filterBadgeText}>{filterCount}</Text></View>}
-            </Pressable>
+        <LinearGradient
+          colors={feedPalette[feedFilter].gradient}
+          onLayout={({ nativeEvent: { layout } }) => {
+            campaign.current.bottom = layout.y + layout.height;
+            syncCampaign();
+          }}
+          style={{ borderBottomLeftRadius: 26, borderBottomRightRadius: 26, paddingBottom: 12 }}
+        >
+          <HomeCampaign
+            feed={feedFilter}
+            locale={uiLocale}
+            offers={showTrending && locationState.location && !loading && !error && !comingSoon ? visibleHeroOffers : []}
+            cards={managedHome.filter(card => card.props.placement === 'promo')}
+            onCardPress={homeAction}
+            onOffer={openOffer}
+            onSelect={action => ({
+              offers: openAllOffers, services: openServices, post: openPost, saved: openWishlist,
+              wallet: openWallet, filter: openFilter, city: () => locationState.setPickerVisible(true),
+            })[action]()}
+          />
+        </LinearGradient>
+        {homeControlled && topBanner ? (
+          <Reveal delay={105} style={styles.managedBannerWrap}>
+            <UIHomeBanner card={topBanner} locale={uiLocale} width={bannerWidth} onPress={() => homeAction(topBanner)} />
+          </Reveal>
+        ) : null}
+
+        {showTrending ? (
+          <Reveal change={feedFilter + category} delay={70} style={styles.sectionBlock}>
+            <View style={styles.sectionHeaderRow}>
+              <View style={styles.sectionTitleGroup}>
+                <View style={[styles.sectionIconCircle, styles.offersIconCircle]}>
+                  <TrendingFlame />
+                </View>
+                <View style={styles.sectionTitleTextWrap}>
+                  <Text style={styles.sectionTitle} numberOfLines={1}>
+                    {trendingSettings ? homeCopy(trendingSettings.props.title, uiLocale) : 'Local Offers'}
+                  </Text>
+                  <Text style={styles.sectionSubtitle} numberOfLines={1}>
+                    Amazing deals from nearby businesses
+                  </Text>
+                </View>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('viewAll')} onPress={openAllOffers} style={styles.viewAllPill}>
+                <Text style={styles.viewAllText}>View All →</Text>
+              </Pressable>
             </View>
-          </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
-          {feedFilters.map((item) => {
-            const isSelected = feedFilter === item.key;
-            return <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: isSelected }} onPress={() => item.key === 'saved' ? openWishlist() : setFeedFilter(item.key)} style={[styles.category, isSelected && styles.categoryActive]}>
-              <MaterialCommunityIcons name={item.icon} size={19} color={isSelected ? '#FFFFFF' : item.key === 'popular' || item.key === 'saved' ? theme.colors.accent : theme.colors.primary} />
-              <Text style={[styles.categoryText, isSelected && styles.categoryTextActive]}>{t(item.labelKey)}</Text>
-            </Pressable>;
-          })}
-        </ScrollView>
-        {homeControlled ? (topBanner ? <UIHomeBanner card={topBanner} locale={uiLocale} width={bannerWidth} onPress={() => homeAction(topBanner)} /> : null) : (<Pressable accessibilityRole="button" accessibilityLabel={homeShowcase?.banner?.buttonText || t('navExplore')} onPress={openAllOffers} style={styles.bannerWrap}>
-          {homeShowcase?.banner && Object.values(homeShowcase.banner).some(Boolean) ? (homeShowcase.banner.imageUrl ? <ImageBackground source={{ uri: homeShowcase.banner.imageUrl }} style={{ width: bannerWidth, height: bannerHeight }} resizeMode="cover">
-            <View style={styles.bannerOverlay}>
-              <Text numberOfLines={2} style={styles.bannerTitle}>{homeShowcase.banner.title}</Text>
-              {homeShowcase.banner.subtitle ? <Text numberOfLines={2} style={styles.bannerSubtitle}>{homeShowcase.banner.subtitle}</Text> : null}
-              {homeShowcase.banner.buttonText ? <View style={styles.bannerButton}><Text style={styles.bannerButtonText}>{homeShowcase.banner.buttonText}  →</Text></View> : null}
-            </View>
-          </ImageBackground> : <View style={{ width: bannerWidth, height: bannerHeight, backgroundColor: '#075E5D' }}><View style={styles.bannerOverlay}>
-            <Text numberOfLines={2} style={styles.bannerTitle}>{homeShowcase.banner.title}</Text>
-            {homeShowcase.banner.subtitle ? <Text numberOfLines={2} style={styles.bannerSubtitle}>{homeShowcase.banner.subtitle}</Text> : null}
-            {homeShowcase.banner.buttonText ? <View style={styles.bannerButton}><Text style={styles.bannerButtonText}>{homeShowcase.banner.buttonText}  →</Text></View> : null}
-          </View></View>) : <Image source={SUPPORT_LOCAL_BANNER} style={{ width: bannerWidth, height: bannerHeight }} resizeMode="cover" />}
-        </Pressable>)}
-        {showTrending ? <View style={styles.discoverBlock}>
-          <SectionHeading variant="home" icon="fire" iconColor="#FF5A0A" title={trendingSettings ? homeCopy(trendingSettings.props.title, uiLocale) : t('discoverLocal')} action={{ label: t('viewAll'), onPress: openAllOffers }} />
-        </View> : null}
-        {showTrending && visibleHeroOffers.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.trendingRail} onScroll={homeShowcase?.configured && !hasFeedFilters ? undefined : onFeedScroll} scrollEventThrottle={150}>
-          {visibleHeroOffers.map(offer => <View key={offer._id} style={{ width: trendingCardWidth }}>
-            <OfferCard offer={offer} variant="neighbourhood" height={116} homeMedia={managedHome.find(card => card.props.placement === 'offer' && card.props.offerId === offer._id) || (trendingSettings?.props.media !== 'none' ? trendingSettings : undefined)}
-              onPress={() => openOffer(offer._id)} onSave={() => save(offer._id)} saved={savedIds.includes(offer._id)} />
-          </View>)}
-          {loadingMore ? <ActivityIndicator color={theme.colors.primary} style={styles.feedLoader} /> : null}
-        </ScrollView> : null}
-        {homeControlled ? (bottomBanner ? <UIHomeBanner card={bottomBanner} locale={uiLocale} width={bannerWidth} onPress={() => homeAction(bottomBanner)} /> : null) : (<Pressable accessibilityRole="button"
-          accessibilityLabel={`${t('homeMoreDealsTitle')} ${t('navExplore')}`}
-          onPress={openAllOffers} style={({ pressed }) => [styles.bannerWrap, styles.moreDealsBanner, pressed && { opacity: 0.85 }]}>
-          <ImageBackground source={require('../../../assets/reference-home/more-local-deals.png')}
-            style={{ width: bannerWidth, minHeight: Math.max(100, bannerHeight) }} resizeMode="cover">
-            <View style={styles.moreDealsCopy}>
-              <Text style={styles.moreDealsTitle}>{t('homeMoreDealsTitle')}</Text>
-              <Text style={styles.moreDealsCaption}>{t('homeMoreDealsCaption')}</Text>
-              <View style={[styles.bannerButton, styles.moreDealsButton]}>
-                <Text style={styles.moreDealsButtonText}>{t('navExplore')}</Text>
-                <MaterialCommunityIcons name="arrow-right" size={14} color="#FFFFFF" />
+
+            {visibleHeroOffers.length ? (
+              <View style={styles.gridRow}>
+                {visibleHeroOffers.map((offer, idx) => (
+                  <View key={offer._id} style={{ width: gridCardWidth }}>
+                    <OfferCard
+                      offer={offer}
+                      variant="stitch"
+                      badgeColor={idx % 2 === 0 ? '#DC2626' : '#2563EB'}
+                      homeMedia={managedHome.find(card => card.props.placement === 'offer' && card.props.offerId === offer._id) || (trendingSettings?.props.media !== 'none' ? trendingSettings : undefined)}
+                      onPress={() => openOffer(offer._id)}
+                      onSave={() => save(offer._id)}
+                      saved={savedIds.includes(offer._id)}
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {loading && !offers.length ? <OfferGridSkeleton count={4} /> : null}
+            {loadingMore ? <ActivityIndicator color={theme.colors.primary} style={styles.feedLoader} /> : null}
+            {error ? <Pressable onPress={load} style={styles.emptyCard}><Text style={styles.emptyText}>{error}</Text><Text style={styles.chooseText}>Tap to retry</Text></Pressable> : null}
+            {!error && (comingSoon || (!loading && !sortedOffers.length)) && (
+              <View style={styles.emptyCard}>
+                <MaterialCommunityIcons name="map-marker-alert-outline" size={38} color={theme.colors.primary} />
+                <Text style={styles.emptyTitle}>{comingSoon ? t('offerComingSoon') : hasFeedFilters ? t('noOffersMatch') : t('noNearbyOffers')}</Text>
+                <Text style={styles.emptyText}>{t(hasFeedFilters && !comingSoon ? 'noOffersMatchHint' : 'tryAnotherEnabledCity')}</Text>
+                <Pressable accessibilityRole="button" onPress={() => {
+                  if (hasFeedFilters && !comingSoon) { setSearch(''); setCategory('All'); setFeedFilter('all'); setRadiusKm(10); }
+                  else locationState.setPickerVisible(true);
+                }} style={styles.chooseButton}><Text style={styles.chooseText}>{t(hasFeedFilters && !comingSoon ? 'resetFilters' : 'seeAvailableCities')}</Text></Pressable>
+              </View>
+            )}
+          </Reveal>
+        ) : null}
+
+        <View style={styles.sectionBlock}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionTitleGroup}>
+              <View style={[styles.sectionIconCircle, styles.servicesIconCircle]}>
+                <MaterialCommunityIcons name="wrench" size={16} color="#FFFFFF" />
+              </View>
+              <View style={styles.sectionTitleTextWrap}>
+                <Text style={styles.sectionTitle} numberOfLines={1}>Local Services</Text>
+                <Text style={styles.sectionSubtitle} numberOfLines={1}>Reliable experts for everyday needs</Text>
               </View>
             </View>
-          </ImageBackground>
-        </Pressable>)}
-        {loading && !offers.length ? <ActivityIndicator color={theme.colors.primary} style={styles.loader} /> : null}
-        {error ? <Pressable onPress={load} style={styles.emptyCard}><Text style={styles.emptyText}>{error}</Text><Text style={styles.chooseText}>Tap to retry</Text></Pressable> : null}
-        {!error && (comingSoon || (!loading && !sortedOffers.length)) && (
-          <View style={styles.emptyCard}>
-            <MaterialCommunityIcons name="map-marker-alert-outline" size={42} color={theme.colors.primary} />
-            <Text style={styles.emptyTitle}>{comingSoon ? t('offerComingSoon') : hasFeedFilters ? t('noOffersMatch') : t('noNearbyOffers')}</Text>
-            <Text style={styles.emptyText}>{t(hasFeedFilters && !comingSoon ? 'noOffersMatchHint' : 'tryAnotherEnabledCity')}</Text>
-            <Pressable accessibilityRole="button" onPress={() => {
-              if (hasFeedFilters && !comingSoon) { setSearch(''); setCategory('All'); setFeedFilter('all'); setRadiusKm(10); }
-              else locationState.setPickerVisible(true);
-            }} style={styles.chooseButton}><Text style={styles.chooseText}>{t(hasFeedFilters && !comingSoon ? 'resetFilters' : 'seeAvailableCities')}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="View all services" onPress={openServices} style={styles.viewAllPill}>
+              <Text style={styles.viewAllText}>View All →</Text>
+            </Pressable>
           </View>
+
+          <View style={styles.gridRow}>
+            {displayedServiceCards.length > 0
+              ? displayedServiceCards.map((cat, idx) => {
+                  const isVerified = idx % 2 === 0;
+                  const img = cat.imageUrl ? optimizeCloudinaryUrl(cat.imageUrl, { width: 420 }) : undefined;
+                  return (
+                    <Pressable
+                      key={cat._id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${cat.name}, starts at ₹${Math.floor(cat.basePrice)}`}
+                      onPress={() => openServiceCategory(cat)}
+                      style={({ pressed }) => [styles.serviceCard, { width: gridCardWidth }, pressed && styles.pressed]}
+                    >
+                      <View style={[styles.serviceImageWrap, { backgroundColor: isVerified ? (isDark ? '#142F33' : '#E0F2FE') : (isDark ? '#1A2D24' : '#DCFCE7') }]}>
+                        {img ? (
+                          <Image source={{ uri: img }} style={styles.serviceImage} resizeMode="cover" />
+                        ) : (
+                          <MaterialCommunityIcons
+                            name={isVerified ? 'air-conditioner' : 'spray-bottle'}
+                            size={38}
+                            color={isVerified ? '#0369A1' : '#15803D'}
+                          />
+                        )}
+                        <View style={[styles.serviceBadge, { backgroundColor: isVerified ? '#0F766E' : '#2563EB' }]}>
+                          <MaterialCommunityIcons name={isVerified ? 'check-decagram' : 'lightning-bolt'} size={11} color="#FFFFFF" />
+                          <Text style={styles.serviceBadgeText}>{isVerified ? 'Verified' : 'Popular'}</Text>
+                        </View>
+                      </View>
+                      <View style={styles.serviceBody}>
+                        <Text style={styles.serviceTitle} numberOfLines={1}>{cat.name}</Text>
+                        <Text style={styles.servicePrice} numberOfLines={1}>{`Starts at ₹${Math.floor(cat.basePrice)}`}</Text>
+                        <View style={styles.serviceFooter}>
+                          <View style={styles.serviceMetaLeft}>
+                            <MaterialCommunityIcons name="shield-check" size={12} color="#0F766E" />
+                            <Text style={styles.serviceMetaText} numberOfLines={1}>{cat.priceUnit || 'Doorstep'}</Text>
+                          </View>
+                          <Text style={styles.serviceArrowText}>Book</Text>
+                        </View>
+                      </View>
+                    </Pressable>
+                  );
+                })
+              : FALLBACK_LOCAL_SERVICES.map((item) => (
+                  <Pressable
+                    key={item.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.name}, starts at ₹${item.basePrice}`}
+                    onPress={openServices}
+                    style={({ pressed }) => [styles.serviceCard, { width: gridCardWidth }, pressed && styles.pressed]}
+                  >
+                    <View style={[styles.serviceImageWrap, { backgroundColor: isDark ? '#1A2B2B' : item.tint }]}>
+                      <MaterialCommunityIcons name={item.icon} size={38} color={item.iconColor} />
+                      <View style={[styles.serviceBadge, { backgroundColor: item.badgeBg }]}>
+                        <MaterialCommunityIcons name={item.badgeIcon} size={11} color="#FFFFFF" />
+                        <Text style={styles.serviceBadgeText}>{item.badge}</Text>
+                      </View>
+                    </View>
+                    <View style={styles.serviceBody}>
+                      <Text style={styles.serviceTitle} numberOfLines={1}>{item.name}</Text>
+                      <Text style={styles.servicePrice} numberOfLines={1}>{`Starts at ₹${item.basePrice}`}</Text>
+                      <View style={styles.serviceFooter}>
+                        <View style={styles.serviceMetaLeft}>
+                          <MaterialCommunityIcons name="shield-check" size={12} color="#0F766E" />
+                          <Text style={styles.serviceMetaText} numberOfLines={1}>{item.unit}</Text>
+                        </View>
+                        <Text style={styles.serviceArrowText}>Explore</Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                ))}
+          </View>
+        </View>
+
+        {homeControlled ? (bottomBanner ? (
+          <View style={styles.managedBannerWrap}>
+            <UIHomeBanner card={bottomBanner} locale={uiLocale} width={bannerWidth} onPress={() => homeAction(bottomBanner)} />
+          </View>
+        ) : null) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t('homeMoreDealsTitle')} ${t('navExplore')}`}
+            onPress={openAllOffers}
+            style={({ pressed }) => [styles.priveCard, pressed && styles.pressed]}
+          >
+            <Image source={MORE_LOCAL_DEALS_PHOTO} style={styles.privePhoto} resizeMode="cover" />
+            <LinearGradient
+              colors={['#6F795F', '#59634A']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.priveContent}
+            >
+              <View style={styles.privePill}>
+                <Text style={styles.privePillText}>NEW LAUNCH</Text>
+              </View>
+              <Text style={styles.priveTitle}>PRIVÉ</Text>
+              <Text style={styles.priveCaption} numberOfLines={2}>
+                Experience The Finest Brands & Local Experts
+              </Text>
+            </LinearGradient>
+          </Pressable>
         )}
+
         <DynamicRenderer pageKey="offersHome" slot="afterContent" actions={uiActions} data={uiData}
           isVisible={(block) => block.type !== 'offerRail' || Boolean(locationState.location && !loading && !error && !comingSoon)} />
       </ScrollView>
@@ -490,40 +674,198 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
 };
 
 const styles = createThemedStyles((c) => ({
-  content: { paddingBottom: 104 },
-  scenicBackdrop: { position: 'absolute', top: 0, width: '100%' },
-  communityTagline: { marginLeft: 64, marginRight: 14, marginTop: -4, marginBottom: 5, color: c.textSecondary, fontSize: 9, lineHeight: 14 },
-  trendingRail: { paddingHorizontal: 14, gap: 6, paddingBottom: 10 },
-  moreDealsBanner: { marginTop: 2, backgroundColor: '#FFE7D5' },
-  moreDealsCopy: { width: '65%', paddingHorizontal: 14, paddingVertical: 12, alignItems: 'flex-start', justifyContent: 'center' },
-  moreDealsTitle: { color: '#173142', fontSize: 15, lineHeight: 19, fontWeight: '800', letterSpacing: -0.3 },
-  moreDealsCaption: { color: '#475560', fontSize: 9, lineHeight: 13, marginTop: 3 },
-  moreDealsButton: { backgroundColor: '#086C6F', flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 10, marginTop: 7 },
-  moreDealsButtonText: { color: '#FFFFFF', fontSize: 9, lineHeight: 13, fontWeight: '700' },
-  bannerWrap: { alignSelf: 'center', marginTop: 7, borderRadius: 17, overflow: 'hidden', backgroundColor: c.surface, shadowColor: c.cardGlow, shadowOpacity: 0.55, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 3 },
-  bannerOverlay: { flex: 1, justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: 23, paddingVertical: 8, backgroundColor: 'rgba(0, 37, 36, 0.42)' },
-  bannerTitle: { color: '#FFFFFF', fontSize: 18, lineHeight: 20, fontWeight: '900', maxWidth: '70%' },
-  bannerSubtitle: { color: '#FFFFFF', fontSize: 9, lineHeight: 11, marginTop: 2, maxWidth: '70%' },
-  bannerButton: { backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 9, paddingVertical: 3, marginTop: 4 },
-  bannerButtonText: { color: '#075C5C', fontSize: 9, fontWeight: '800' },
-  discoverBlock: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8 },
-  searchFilterRow: { flexDirection: 'row', alignItems: 'center', gap: 0, marginHorizontal: 13, marginTop: 4, marginBottom: 3 },
-  searchBox: { flex: 1, height: 42, backgroundColor: c.surface, borderRadius: 24, borderWidth: 1, borderColor: c.cardBorder, flexDirection: 'row', alignItems: 'center', paddingLeft: 15, paddingRight: 4, gap: 10, shadowColor: c.cardGlow, shadowOpacity: 0, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3, overflow: 'hidden' },
-  searchInput: { flex: 1, fontSize: 12, lineHeight: 18, color: c.text, paddingVertical: 0, textAlignVertical: 'center' },
-  filterButton: { width: 39, height: 32, borderRadius: 17, borderWidth: 1.25, borderColor: c.cardBorder, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', shadowColor: c.cardGlow, shadowOpacity: 0.42, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 3 },
-  filterPressed: { transform: [{ scale: 0.9 }], opacity: 0.7 },
-  filterBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent, borderWidth: 2, borderColor: c.surface },
-  filterBadgeText: { fontSize: 11, lineHeight: 14, fontWeight: '900', color: c.marketActionInk },
-  categoryRow: { paddingHorizontal: 13, paddingTop: 7, paddingBottom: 7, gap: 5, minWidth: '100%' },
-  category: { flex: 1, minHeight: 35, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 7, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.cardBorder },
-  categoryActive: { backgroundColor: c.primaryDark, borderColor: c.primaryDark },
-  categoryText: { fontSize: 10, lineHeight: 15, color: c.text, fontWeight: '700' },
-  categoryTextActive: { color: '#FFFFFF', fontWeight: '800' },
-  loader: { marginTop: 50 },
-  feedLoader: { width: 60, alignSelf: 'center' },
-  emptyCard: { margin: 18, padding: 28, backgroundColor: c.surface, borderRadius: 22, alignItems: 'center', borderWidth: 1, borderColor: c.border },
-  emptyTitle: { ...theme.typography.h3, color: c.primaryDark, marginTop: 12, textAlign: 'center' }, emptyText: { ...theme.typography.body, color: c.textSecondary, textAlign: 'center', marginTop: 6 },
-  chooseButton: { marginTop: 16, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 99, backgroundColor: c.primaryLight }, chooseText: { ...theme.typography.caption, color: c.primaryDark, fontWeight: '800' },
+  content: { paddingBottom: 108 },
+  pressed: { opacity: 0.88 },
+  managedBannerWrap: { paddingHorizontal: 14, marginTop: 10 },
+  sectionBlock: { paddingHorizontal: 14, marginTop: 16 },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 11,
+  },
+  sectionTitleGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  sectionIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  offersIconCircle: {
+    backgroundColor: '#FEE2E2',
+  },
+  servicesIconCircle: {
+    backgroundColor: '#005F5E',
+  },
+  sectionTitleTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sectionTitle: {
+    color: c.text,
+    fontSize: 16.5,
+    lineHeight: 20,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  sectionSubtitle: {
+    color: c.textSecondary,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  viewAllPill: { paddingHorizontal: 8, paddingVertical: 10, borderRadius: 14 },
+  viewAllText: { color: c.primary, fontSize: 12, fontWeight: '700' },
+  gridRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  serviceCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.surface,
+    overflow: 'hidden',
+    shadowColor: c.cardGlow,
+    shadowOpacity: 0.16,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  serviceImageWrap: {
+    width: '100%',
+    height: 106,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  serviceImage: {
+    width: '100%',
+    height: '100%',
+  },
+  serviceBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  serviceBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    lineHeight: 12,
+    fontWeight: '800',
+  },
+  serviceBody: {
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 9,
+    gap: 2,
+  },
+  serviceTitle: {
+    color: c.text,
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: '700',
+  },
+  servicePrice: {
+    color: c.textSecondary,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  serviceFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 5,
+    gap: 6,
+  },
+  serviceMetaLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  serviceMetaText: {
+    color: c.text,
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  serviceArrowText: {
+    color: '#0F766E',
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  priveCard: {
+    flexDirection: 'row',
+    marginHorizontal: 14,
+    marginTop: 18,
+    borderRadius: 24,
+    overflow: 'hidden',
+    minHeight: 158,
+    backgroundColor: '#5F6950',
+    shadowColor: '#2B331C',
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 5,
+  },
+  privePhoto: {
+    width: '44%',
+    minHeight: 158,
+    backgroundColor: '#D7DBDA',
+  },
+  priveContent: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 7,
+  },
+  privePill: {
+    backgroundColor: '#F5D5B8',
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+  },
+  privePillText: {
+    color: '#3B2818',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  priveTitle: {
+    color: '#F5D5B8',
+    fontSize: 28,
+    lineHeight: 31,
+    fontWeight: '800',
+    letterSpacing: 2.2,
+  },
+  priveCaption: {
+    color: '#F1F4F3',
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: '500',
+  },
+  loader: { marginVertical: 26 },
+  feedLoader: { marginVertical: 14 },
+  emptyCard: { marginTop: 4, padding: 18, backgroundColor: c.surfaceAlt, borderRadius: 20, alignItems: 'center' },
+  emptyTitle: { ...theme.typography.bodyBold, color: c.text, marginTop: 8, textAlign: 'center' }, emptyText: { ...theme.typography.caption, color: c.textSecondary, textAlign: 'center', marginTop: 5 },
+  chooseButton: { marginTop: 14, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 99, backgroundColor: c.primaryLight }, chooseText: { ...theme.typography.caption, color: c.primaryDark, fontWeight: '800' },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
   modalBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: c.overlay },
   filterSheet: { maxHeight: '78%', paddingHorizontal: 20, paddingTop: 17, paddingBottom: 20, borderTopLeftRadius: 30, borderTopRightRadius: 30, backgroundColor: c.surface, shadowColor: c.shadowStrong, shadowOpacity: 1, shadowRadius: 18, shadowOffset: { width: 0, height: -7 }, elevation: 12 },

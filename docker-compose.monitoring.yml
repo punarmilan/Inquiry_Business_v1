@@ -1,0 +1,145 @@
+x-monitoring-logging: &monitoring-logging
+  driver: json-file
+  options:
+    max-size: "2m"
+    max-file: "2"
+services:
+  mobile-backend:
+    environment:
+      MONITORING_ENABLED: ${MONITORING_ENABLED:-false}
+      MONITORING_METRICS_TOKEN: ${MONITORING_METRICS_TOKEN:-}
+    networks: [monitoring-private]
+  website-backend:
+    environment:
+      MONITORING_ENABLED: ${MONITORING_ENABLED:-false}
+      MONITORING_METRICS_TOKEN: ${MONITORING_METRICS_TOKEN:-}
+      MONITORING_PROMETHEUS_URL: http://prometheus:9090
+      MONITORING_PROMETHEUS_USER: ${MONITORING_PROMETHEUS_USER:-monitoring-prom}
+      MONITORING_PROMETHEUS_PASSWORD_FILE: /run/secrets/prometheus-password
+      MONITORING_ALERTMANAGER_USER: ${MONITORING_ALERTMANAGER_USER:-monitoring-alert}
+      MONITORING_ALERTMANAGER_PASSWORD_FILE: /run/secrets/alertmanager-password
+    volumes:
+      - ./tmp/phase12-step10/private/prometheus-password:/run/secrets/prometheus-password:ro
+      - ./tmp/phase12-step10/private/alertmanager-password:/run/secrets/alertmanager-password:ro
+    networks: [monitoring-private]
+  gateway:
+    networks: [monitoring-private]
+  prometheus:
+    profiles: [monitoring]
+    logging: *monitoring-logging
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.config.file=/run/secrets/prometheus-web.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-3d}
+      - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-512MB}
+      - --storage.tsdb.wal-segment-size=16MB
+    ports: ["127.0.0.1:9095:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./tmp/phase12-step10/private/prometheus-web.yml:/run/secrets/prometheus-web.yml:ro
+      - ./tmp/phase12-step10/private/prometheus-password:/run/secrets/prometheus-password:ro
+      - ./tmp/phase12-step10/private/alertmanager-password:/run/secrets/alertmanager-password:ro
+      - ./tmp/phase12-step10/private/metrics-token:/run/secrets/metrics-token:ro
+      - ./tmp/phase12-step10/runtime/targets:/discovery:ro
+      - monitoring-prometheus:/prometheus
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null --header="Authorization: Basic $$(printf "%s:%s" "${MONITORING_PROMETHEUS_USER:-monitoring-prom}" "$$(cat /run/secrets/prometheus-password)" | base64 | tr -d "\n")" http://127.0.0.1:9090/-/ready 2>/dev/null']
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    mem_limit: 256m
+    cpus: 0.5
+    security_opt: [no-new-privileges:true]
+    networks: [monitoring-private, monitoring-access]
+  grafana:
+    profiles: [monitoring]
+    logging: *monitoring-logging
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    environment:
+      GF_SECURITY_ADMIN_USER: ${MONITORING_GRAFANA_USER:-monitoring-grafana}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-password
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SERVER_ROOT_URL: http://127.0.0.1:3005
+    ports: ["127.0.0.1:3005:3000"]
+    volumes:
+      - ./tmp/phase12-step10/private/grafana-password:/run/secrets/grafana-password:ro
+      - ./tmp/phase12-step10/private/datasources.yml:/etc/grafana/provisioning/datasources/default.yml:ro
+      - ./monitoring/grafana/provider.yml:/etc/grafana/provisioning/dashboards/default.yml:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - monitoring-grafana:/var/lib/grafana
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:3000/api/health']
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    mem_limit: ${GRAFANA_MEMORY_LIMIT:-512m}
+    cpus: 0.5
+    security_opt: [no-new-privileges:true]
+    networks: [monitoring-private, monitoring-access]
+  alertmanager:
+    profiles: [monitoring]
+    logging: *monitoring-logging
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --web.config.file=/run/secrets/alertmanager-web.yml, --storage.path=/alertmanager]
+    ports: ["127.0.0.1:9096:9093"]
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./tmp/phase12-step10/private/alertmanager-web.yml:/run/secrets/alertmanager-web.yml:ro
+      - ./tmp/phase12-step10/private/alertmanager-password:/run/secrets/alertmanager-password:ro
+      - monitoring-alertmanager:/alertmanager
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null --header="Authorization: Basic $$(printf "%s:%s" "${MONITORING_ALERTMANAGER_USER:-monitoring-alert}" "$$(cat /run/secrets/alertmanager-password)" | base64 | tr -d "\n")" http://127.0.0.1:9093/-/ready 2>/dev/null']
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    mem_limit: 96m
+    cpus: 0.25
+    security_opt: [no-new-privileges:true]
+    networks: [monitoring-private, monitoring-access]
+  metrics-collector:
+    profiles: [monitoring]
+    logging: *monitoring-logging
+    image: ${MONITORING_COLLECTOR_IMAGE:?Run monitoring/setup.cjs to pin a local Node runtime image}
+    command: [node, /source/monitoring/collector-server.cjs]
+    read_only: true
+    environment:
+      METRICS_TOKEN_FILE: /run/secrets/metrics-token
+      REDIS_HOST: redis
+      RATE_LIMIT_REDIS_HOST: redis-ratelimit
+    volumes:
+      - ./monitoring:/source/monitoring:ro
+      - ./tmp/phase12-step10/private/metrics-token:/run/secrets/metrics-token:ro
+      - ./tmp/phase12-step10/private/redis-password:/run/secrets/redis-password:ro
+      - ./tmp/phase12-step10/runtime/textfile:/textfile:ro
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:9400/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    mem_limit: 128m
+    cpus: 0.25
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [monitoring-private, cache-internal]
+volumes:
+  monitoring-prometheus:
+  monitoring-grafana:
+  monitoring-alertmanager:
+networks:
+  monitoring-private:
+    name: inquiryexperts-monitoring
+    internal: true
+  # Docker Desktop needs a routable bridge for host-published loopback UIs.
+  # Backend scrapes and exporters remain on the separate internal network.
+  monitoring-access:
+    internal: false
+  cache-internal:
+    internal: true

@@ -43,4 +43,6 @@ citySchema.index({ center: '2dsphere' });
 citySchema.index({ isActive: 1, offersEnabled: 1, name: 1 });
 citySchema.index({ isActive: 1, servicesEnabled: 1, name: 1 });
 
+citySchema.plugin(require('../services/cacheService').catalogs.plugin, 'cities');
+
 module.exports = mongoose.model('City', citySchema);

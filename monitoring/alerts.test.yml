@@ -1,0 +1,30 @@
+{
+  "rule_files": ["/etc/prometheus/alerts.yml"],
+  "evaluation_interval": "15s",
+  "tests": [
+    {
+      "interval": "15s",
+      "input_series": [{"series":"up{job=\"backends\",instance=\"synthetic-mobile-1\",service=\"mobile-backend\"}","values":"0+0x12 1+0x20"}],
+      "alert_rule_test": [
+        {"eval_time":"2m","alertname":"BackendDown","exp_alerts":[{"exp_labels":{"job":"backends","instance":"synthetic-mobile-1","service":"mobile-backend","severity":"critical","system":"inquiryexperts"},"exp_annotations":{"summary":"BackendDown on synthetic-mobile-1","description":"Inspect the matching dashboard and operational guide; no external notification receiver is configured."}}]},
+        {"eval_time":"5m","alertname":"BackendDown","exp_alerts":[]}
+      ]
+    },
+    {
+      "interval":"15s",
+      "input_series":[{"series":"inquiry_windows_filesystem_available_bytes{instance=\"synthetic-host\"}","values":"4+0x12 50+0x20"},{"series":"inquiry_windows_filesystem_size_bytes{instance=\"synthetic-host\"}","values":"100+0x33"}],
+      "alert_rule_test":[
+        {"eval_time":"2m","alertname":"DiskCritical","exp_alerts":[{"exp_labels":{"instance":"synthetic-host","severity":"critical","system":"inquiryexperts"},"exp_annotations":{"summary":"DiskCritical on synthetic-host","description":"Inspect the matching dashboard and operational guide; no external notification receiver is configured."}}]},
+        {"eval_time":"5m","alertname":"DiskCritical","exp_alerts":[]}
+      ]
+    },
+    {
+      "interval":"15s",
+      "input_series":[{"series":"inquiry_redis_enabled{instance=\"synthetic-mobile-1\",service=\"mobile-backend\",role=\"cache\"}","values":"1+0x33"},{"series":"inquiry_redis_available{instance=\"synthetic-mobile-1\",service=\"mobile-backend\",role=\"cache\"}","values":"0+0x12 1+0x20"}],
+      "alert_rule_test":[
+        {"eval_time":"2m","alertname":"RedisUnavailable","exp_alerts":[{"exp_labels":{"instance":"synthetic-mobile-1","service":"mobile-backend","role":"cache","severity":"critical","system":"inquiryexperts"},"exp_annotations":{"summary":"RedisUnavailable on synthetic-mobile-1","description":"Inspect the matching dashboard and operational guide; no external notification receiver is configured."}}]},
+        {"eval_time":"5m","alertname":"RedisUnavailable","exp_alerts":[]}
+      ]
+    }
+  ]
+}

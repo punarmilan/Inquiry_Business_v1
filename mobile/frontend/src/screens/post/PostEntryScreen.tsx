@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { BusinessListSkeleton } from '../../components/SkeletonPresets';
 import { Button } from '../../components/Button';
 import { listMyBusinesses } from '../../services/api';
 import { pickPosterImage } from '../../services/posterUpload';
@@ -38,7 +39,7 @@ export const PostEntryScreen: React.FC<Props> = ({ navigation }) => {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  if (loading) return <ScreenContainer style={styles.center}><ActivityIndicator color={theme.colors.primary} /></ScreenContainer>;
+  if (loading) return <ScreenContainer><ScrollView contentContainerStyle={{ paddingBottom: 40 }}><BusinessListSkeleton count={3} padded /></ScrollView></ScreenContainer>;
 
   if (loadError) return <ScreenContainer style={styles.center}><Text style={styles.body}>{loadError}</Text><Button label="Retry" onPress={load} /></ScreenContainer>;
 

@@ -27,10 +27,13 @@ const assertCanAccessThread = async (chat, userId) => {
 
 // Older deployments created a non-partial { job, applicant } unique index.
 // Booking chats have job=null, so that stale index incorrectly permits only one
-// booking chat per provider. Remove only that legacy index and create the schema's
-// partial indexes before the API starts accepting traffic.
+// booking chat per provider. Refuse startup rather than silently drop an index.
+// Index creation belongs to the explicit additive migration.
 const ensureChatIndexes = async () => {
-  const indexes = await Chat.collection.indexes();
+  const indexes = await Chat.collection.indexes().catch(error => {
+    if (error.code === 26) return [];
+    throw error;
+  });
   const staleJobIndex = indexes.find((index) =>
     index.unique === true &&
     index.key?.job === 1 &&
@@ -39,14 +42,7 @@ const ensureChatIndexes = async () => {
     !index.partialFilterExpression
   );
 
-  if (staleJobIndex) {
-    try {
-      await Chat.collection.dropIndex(staleJobIndex.name);
-    } catch (error) {
-      if (error?.codeName !== 'IndexNotFound' && error?.code !== 27) throw error;
-    }
-  }
-  await Chat.createIndexes();
+  if (staleJobIndex) throw new Error('Legacy chat uniqueness index requires an approved migration; no indexes changed');
 };
 
 const participantRole = (chat, userId) => {

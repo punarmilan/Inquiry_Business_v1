@@ -1,0 +1,57 @@
+import type { AnimationObject } from 'lottie-react-native';
+import type { feedPalette } from '../../utils/feedPalette';
+
+export type Feed = keyof typeof feedPalette;
+export const campaigns = {
+  all: { title: 'LOCAL FINDS', hi: 'लोकल खोज', accent: '#FF9FEA', art: '🛍️', colors: ['#AA19CF', '#6218D8'] },
+  popular: { title: 'HOT PICKS', hi: 'लोकप्रिय', accent: '#FFDE77', art: '🔥', colors: ['#E12865', '#9A074B'] },
+  offers: { title: 'DEAL DROP', hi: 'खास ऑफ़र', accent: '#FFED87', art: '🎁', colors: ['#CA4B13', '#AB123C'] },
+  nearby: { title: 'NEAR ME', hi: 'मेरे पास', accent: '#98FFE0', art: '📍', colors: ['#008577', '#005467'] },
+} as const;
+
+// One vector stroke per path, with coordinates encoded as x/y pairs.
+const alphabet: Record<string, string> = {
+  A:'18305078 1575', C:'702011172878', D:'18105071775818',
+  E:'70101878 1464', F:'181070 1464', H:'1018 7078 1474',
+  I:'1070 4048 1878', K:'1018 701478', L:'101878', M:'1810447078',
+  N:'18107870', O:'206071776828171120', P:'18106071736414',
+  R:'18106071736414 4478', S:'70201113246475776818', T:'1070 4048',
+};
+const fixed = (k: unknown) => ({ a:0, k });
+const frame = (t: number, s: number[]) => ({ t, s, i:{ x:0.55,y:1 }, o:{ x:0.22,y:0 } });
+
+export function campaignAnimation(feed: Feed): AnimationObject {
+  const { title, accent } = campaigns[feed];
+  const rgb = [1,3,5].map(i => parseInt(accent.slice(i,i+2),16)/255).concat(1);
+  const layers: object[] = [];
+  let x = 0;
+  for (const letter of title) {
+    if (letter === ' ') { x += 3; continue; }
+    const n = layers.length;
+    const delay = feed === 'nearby' ? Math.abs(n - 2.5) * 3 : n * 1.5;
+    const shapes = alphabet[letter].split(' ').map(path => {
+      const v = path.match(/../g)!.map(pair => [Number(pair[0]),Number(pair[1])]);
+      const handles = v.map(() => [0,0]);
+      return { ty:'sh', ks:fixed({v,i:handles,o:handles,c:false}) };
+    });
+    const cx = x + 5;
+    const startY = feed === 'offers' ? -5 : feed === 'nearby' ? 8 : 12;
+    const angle = feed === 'popular' ? (n % 2 ? 18 : -18) : 0;
+    layers.push({
+      ty:4, ind:n+1, nm:letter+n, ip:0, op:52, st:0, sr:1,
+      ks: {
+        a:fixed([4,4,0]),
+        o:{a:1,k:[frame(delay,[0]),frame(delay+6,[100])]},
+        p:{a:1,k:[frame(delay,[feed==='nearby' ? cx+7 : cx,startY,0]),
+          frame(delay+10,[cx,feed==='offers' ? 8 : 6,0]),frame(delay+18,[cx,7,0])]},
+        r:{a:1,k:[frame(delay,[angle]),frame(delay+15,[0])]},
+        s:{a:1,k:[frame(delay,[65,65,100]),frame(delay+10,[108,108,100]),frame(delay+18,[100,100,100])]},
+      },
+      shapes:[{ ty:'gr', it:[...shapes,
+        {ty:'st',c:fixed(x > title.indexOf(' ')*10 ? rgb : [1,1,1,1]),o:fixed(100),w:fixed(2.5),lc:2,lj:2},
+        {ty:'tr',p:fixed([0,0]),a:fixed([0,0]),s:fixed([100,100]),r:fixed(0),o:fixed(100)}] }],
+    });
+    x += 10;
+  }
+  return {v:'5.7.4',fr:48,ip:0,op:52,w:x,h:14,assets:[],layers};
+}

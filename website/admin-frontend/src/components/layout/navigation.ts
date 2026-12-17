@@ -43,6 +43,7 @@ export const navGroups: NavGroup[] = [
     icon: House,
     items: [
       { to: '/', label: 'Overview', description: 'Core operational KPIs, quick stats & daily trends', icon: House, end: true, keywords: 'home overview dashboard' },
+      { to: '/monitoring', label: 'System Monitoring', description: 'Infrastructure health, metrics and alerts', icon: ChartBar, keywords: 'monitoring system database redis alerts performance' },
     ],
   },
   {

@@ -193,13 +193,25 @@ jobs:
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
           RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
           RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          OTP_DELIVERY_PROVIDER: ${{ secrets.OTP_DELIVERY_PROVIDER }}
+          MSG91_AUTH_KEY: ${{ secrets.MSG91_AUTH_KEY }}
+          MSG91_TEMPLATE_ID: ${{ secrets.MSG91_TEMPLATE_ID }}
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+          TWILIO_FROM: ${{ secrets.TWILIO_FROM }}
+          OTP_WEBHOOK_URL: ${{ secrets.OTP_WEBHOOK_URL }}
+          OTP_WEBHOOK_SECRET: ${{ secrets.OTP_WEBHOOK_SECRET }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          RATE_LIMIT_REDIS_PASSWORD: ${{ secrets.RATE_LIMIT_REDIS_PASSWORD }}
+          MONITORING_METRICS_TOKEN: ${{ secrets.MONITORING_METRICS_TOKEN }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || '22' }}
-          envs: DOCKERHUB_NAMESPACE,DOCKERHUB_TOKEN,IMAGE_TAG,APP_DIR,MONGO_URI,MOBILE_JWT_ACCESS_SECRET,MOBILE_JWT_REFRESH_SECRET,WEB_JWT_ACCESS_SECRET,WEB_JWT_REFRESH_SECRET,GOOGLE_MAPS_SERVER_API_KEY,GOOGLE_WEB_CLIENT_ID,FACEBOOK_APP_ID,FACEBOOK_APP_SECRET,CLOUDINARY_CLOUD_NAME,CLOUDINARY_API_KEY,CLOUDINARY_API_SECRET,RAZORPAY_KEY_ID,RAZORPAY_KEY_SECRET
+          envs: DOCKERHUB_NAMESPACE,DOCKERHUB_TOKEN,IMAGE_TAG,APP_DIR,MONGO_URI,MOBILE_JWT_ACCESS_SECRET,MOBILE_JWT_REFRESH_SECRET,WEB_JWT_ACCESS_SECRET,WEB_JWT_REFRESH_SECRET,GOOGLE_MAPS_SERVER_API_KEY,GOOGLE_WEB_CLIENT_ID,FACEBOOK_APP_ID,FACEBOOK_APP_SECRET,CLOUDINARY_CLOUD_NAME,CLOUDINARY_API_KEY,CLOUDINARY_API_SECRET,RAZORPAY_KEY_ID,RAZORPAY_KEY_SECRET,RAZORPAY_WEBHOOK_SECRET,OTP_DELIVERY_PROVIDER,MSG91_AUTH_KEY,MSG91_TEMPLATE_ID,TWILIO_ACCOUNT_SID,TWILIO_AUTH_TOKEN,TWILIO_FROM,OTP_WEBHOOK_URL,OTP_WEBHOOK_SECRET,REDIS_PASSWORD,RATE_LIMIT_REDIS_PASSWORD,MONITORING_METRICS_TOKEN
           script: |
             set -eu
             mkdir -p "$APP_DIR"
@@ -210,20 +222,25 @@ jobs:
             # Refresh deployment keys while preserving unrelated VPS settings.
             touch .env
             env_keys='DOCKERHUB_NAMESPACE|IMAGE_TAG'
-            for key in MONGO_URI MOBILE_JWT_ACCESS_SECRET MOBILE_JWT_REFRESH_SECRET WEB_JWT_ACCESS_SECRET WEB_JWT_REFRESH_SECRET GOOGLE_MAPS_SERVER_API_KEY GOOGLE_WEB_CLIENT_ID FACEBOOK_APP_ID FACEBOOK_APP_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET; do
+            for key in MONGO_URI MOBILE_JWT_ACCESS_SECRET MOBILE_JWT_REFRESH_SECRET WEB_JWT_ACCESS_SECRET WEB_JWT_REFRESH_SECRET GOOGLE_MAPS_SERVER_API_KEY GOOGLE_WEB_CLIENT_ID FACEBOOK_APP_ID FACEBOOK_APP_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET OTP_DELIVERY_PROVIDER MSG91_AUTH_KEY MSG91_TEMPLATE_ID TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_FROM OTP_WEBHOOK_URL OTP_WEBHOOK_SECRET REDIS_PASSWORD RATE_LIMIT_REDIS_PASSWORD MONITORING_METRICS_TOKEN; do
               if [ -n "${!key:-}" ]; then
                 env_keys="$env_keys|$key"
               fi
             done
             grep -vE "^(${env_keys})=" .env > .env.tmp || true
             {
+              : "${MONGO_URI:?MONGO_URI GitHub secret is required}"
+              : "${MOBILE_JWT_ACCESS_SECRET:?MOBILE_JWT_ACCESS_SECRET GitHub secret is required}"
+              : "${MOBILE_JWT_REFRESH_SECRET:?MOBILE_JWT_REFRESH_SECRET GitHub secret is required}"
+              : "${WEB_JWT_ACCESS_SECRET:?WEB_JWT_ACCESS_SECRET GitHub secret is required}"
+              : "${WEB_JWT_REFRESH_SECRET:?WEB_JWT_REFRESH_SECRET GitHub secret is required}"
               echo "DOCKERHUB_NAMESPACE=$DOCKERHUB_NAMESPACE"
               echo "IMAGE_TAG=$IMAGE_TAG"
-              echo "MONGO_URI=${MONGO_URI:-mongodb+srv://InquiryExperts:hospital123@inquiryexperts.jf52n0x.mongodb.net/inquiryexperts?retryWrites=true&w=majority}"
-              echo "MOBILE_JWT_ACCESS_SECRET=${MOBILE_JWT_ACCESS_SECRET:-mobile-access-secret-inquiryexperts-prod-2026}"
-              echo "MOBILE_JWT_REFRESH_SECRET=${MOBILE_JWT_REFRESH_SECRET:-mobile-refresh-secret-inquiryexperts-prod-2026}"
-              echo "WEB_JWT_ACCESS_SECRET=${WEB_JWT_ACCESS_SECRET:-web-access-secret-inquiryexperts-prod-2026}"
-              echo "WEB_JWT_REFRESH_SECRET=${WEB_JWT_REFRESH_SECRET:-web-refresh-secret-inquiryexperts-prod-2026}"
+              echo "MONGO_URI=$MONGO_URI"
+              echo "MOBILE_JWT_ACCESS_SECRET=$MOBILE_JWT_ACCESS_SECRET"
+              echo "MOBILE_JWT_REFRESH_SECRET=$MOBILE_JWT_REFRESH_SECRET"
+              echo "WEB_JWT_ACCESS_SECRET=$WEB_JWT_ACCESS_SECRET"
+              echo "WEB_JWT_REFRESH_SECRET=$WEB_JWT_REFRESH_SECRET"
               [ -z "${GOOGLE_MAPS_SERVER_API_KEY:-}" ] || echo "GOOGLE_MAPS_SERVER_API_KEY=$GOOGLE_MAPS_SERVER_API_KEY"
               [ -z "${GOOGLE_WEB_CLIENT_ID:-}" ] || echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
               [ -z "${FACEBOOK_APP_ID:-}" ] || echo "FACEBOOK_APP_ID=$FACEBOOK_APP_ID"
@@ -233,21 +250,40 @@ jobs:
               [ -z "${CLOUDINARY_API_SECRET:-}" ] || echo "CLOUDINARY_API_SECRET=$CLOUDINARY_API_SECRET"
               [ -z "${RAZORPAY_KEY_ID:-}" ] || echo "RAZORPAY_KEY_ID=$RAZORPAY_KEY_ID"
               [ -z "${RAZORPAY_KEY_SECRET:-}" ] || echo "RAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET"
+              [ -z "${RAZORPAY_WEBHOOK_SECRET:-}" ] || echo "RAZORPAY_WEBHOOK_SECRET=$RAZORPAY_WEBHOOK_SECRET"
+              [ -z "${OTP_DELIVERY_PROVIDER:-}" ] || echo "OTP_DELIVERY_PROVIDER=$OTP_DELIVERY_PROVIDER"
+              [ -z "${MSG91_AUTH_KEY:-}" ] || echo "MSG91_AUTH_KEY=$MSG91_AUTH_KEY"
+              [ -z "${MSG91_TEMPLATE_ID:-}" ] || echo "MSG91_TEMPLATE_ID=$MSG91_TEMPLATE_ID"
+              [ -z "${TWILIO_ACCOUNT_SID:-}" ] || echo "TWILIO_ACCOUNT_SID=$TWILIO_ACCOUNT_SID"
+              [ -z "${TWILIO_AUTH_TOKEN:-}" ] || echo "TWILIO_AUTH_TOKEN=$TWILIO_AUTH_TOKEN"
+              [ -z "${TWILIO_FROM:-}" ] || echo "TWILIO_FROM=$TWILIO_FROM"
+              [ -z "${OTP_WEBHOOK_URL:-}" ] || echo "OTP_WEBHOOK_URL=$OTP_WEBHOOK_URL"
+              [ -z "${OTP_WEBHOOK_SECRET:-}" ] || echo "OTP_WEBHOOK_SECRET=$OTP_WEBHOOK_SECRET"
+              [ -z "${REDIS_PASSWORD:-}" ] || echo "REDIS_PASSWORD=$REDIS_PASSWORD"
+              [ -z "${RATE_LIMIT_REDIS_PASSWORD:-}" ] || echo "RATE_LIMIT_REDIS_PASSWORD=$RATE_LIMIT_REDIS_PASSWORD"
+              [ -z "${MONITORING_METRICS_TOKEN:-}" ] || echo "MONITORING_METRICS_TOKEN=$MONITORING_METRICS_TOKEN"
             } >> .env.tmp
             mv .env.tmp .env
             chmod 600 .env
-            # Keep the OTP pepper stable across releases. Older deployments did
-            # not have one; generate it once on the VPS without logging it.
-            if ! grep -qE '^MOBILE_OTP_PEPPER=.{32,}$' .env; then
-              grep -v '^MOBILE_OTP_PEPPER=' .env > .env.tmp || true
-              printf 'MOBILE_OTP_PEPPER=%s\n' "$(openssl rand -hex 32)" >> .env.tmp
-              chmod 600 .env.tmp
-              mv .env.tmp .env
-            fi
-            # The mobile backend stores every uploaded image in Cloudinary and
-            # answers 503 without these, so fail the deploy before replacing the
-            # running containers rather than shipping a build that cannot save images.
-            for key in MONGO_URI MOBILE_JWT_ACCESS_SECRET MOBILE_JWT_REFRESH_SECRET WEB_JWT_ACCESS_SECRET WEB_JWT_REFRESH_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET; do
+            # Keep internal runtime secrets stable across releases. Generate
+            # once on the VPS without logging when not provided via GitHub Secrets.
+            ensure_generated_secret() {
+              secret_key="$1"
+              min_len="$2"
+              if ! grep -qE "^${secret_key}=.{${min_len},}$" .env; then
+                grep -v "^${secret_key}=" .env > .env.tmp || true
+                printf '%s=%s\n' "$secret_key" "$(openssl rand -hex 32)" >> .env.tmp
+                chmod 600 .env.tmp
+                mv .env.tmp .env
+              fi
+            }
+            ensure_generated_secret MOBILE_OTP_PEPPER 32
+            ensure_generated_secret REDIS_PASSWORD 24
+            ensure_generated_secret RATE_LIMIT_REDIS_PASSWORD 24
+            ensure_generated_secret MONITORING_METRICS_TOKEN 16
+            # Fail before replacing running containers if mandatory production
+            # runtime secrets are absent from both GitHub Secrets and VPS .env.
+            for key in MONGO_URI MOBILE_JWT_ACCESS_SECRET MOBILE_JWT_REFRESH_SECRET WEB_JWT_ACCESS_SECRET WEB_JWT_REFRESH_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET OTP_DELIVERY_PROVIDER; do
               if ! grep -qE "^${key}=.+" .env; then
                 echo "Missing required deployment secret: ${key}" >&2
                 exit 1

@@ -5,6 +5,8 @@ const { toGeoPoint } = require('../utils/location');
 const { getPagination, paginatedResponse } = require('../utils/pagination');
 const { createTransactionsForCompletedJob } = require('../utils/transactions');
 
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const populateJob = (query) =>
   query.populate('postedBy', 'name phone photoUrl ratingAverage ratingCount aadhaarVerification').populate('applicants.userId', 'name phone photoUrl ratingAverage');
 
@@ -15,12 +17,12 @@ const listJobs = asyncHandler(async (req, res) => {
   if (req.query.status) filter.status = req.query.status;
   if (req.query.category) filter.category = req.query.category;
   if (req.query.search) {
-    const regex = new RegExp(req.query.search, 'i');
+    const regex = new RegExp(escapeRegex(req.query.search), 'i');
     filter.$or = [{ title: regex }, { description: regex }, { category: regex }];
   }
 
   const [jobs, total] = await Promise.all([
-    populateJob(Job.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit)),
+    populateJob(Job.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit)),
     Job.countDocuments(filter),
   ]);
 

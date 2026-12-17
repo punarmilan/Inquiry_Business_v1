@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { theme, createThemedStyles } from '../../theme';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { ProfileSkeleton } from '../../components/SkeletonPresets';
 import { IconButton } from '../../components/IconButton';
 import { Avatar } from '../../components/Avatar';
 import { useApp } from '../../context/AppContext';
@@ -32,9 +33,11 @@ export const ViewProfileScreen: React.FC<Props> = ({ route, navigation }) => {
 
   if (loading || !profile) {
     return (
-      <ScreenContainer style={styles.center}>
+      <ScreenContainer style={loading ? undefined : styles.center}>
         {loading ? (
-          <ActivityIndicator color={theme.colors.primary} />
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <ProfileSkeleton />
+          </ScrollView>
         ) : (
           <>
             <MaterialCommunityIcons name="account-off-outline" size={48} color={theme.colors.textMuted} />

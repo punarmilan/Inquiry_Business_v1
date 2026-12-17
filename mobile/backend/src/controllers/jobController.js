@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Job = require('../models/Job');
 const User = require('../models/User');
@@ -23,7 +24,7 @@ const populateJob = (query) =>
     .populate('acceptedApplicant', 'name phone photoUrl ratingAverage ratingCount')
     .populate('applicants.userId', 'name phone photoUrl ratingAverage ratingCount');
 
-const generateWorkerOtp = () => String(Math.floor(100000 + Math.random() * 900000));
+const generateWorkerOtp = () => String(crypto.randomInt(100000, 1000000));
 
 // duration is stored in hours; endAt is always derived server-side (never trust a client value —
 // the create/update Joi schemas don't even accept an `endAt` field, so req.body can't carry one).
@@ -175,7 +176,7 @@ const listJobs = asyncHandler(async (req, res) => {
   }
 
   const [jobs, total] = await Promise.all([
-    populateJob(Job.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit)),
+    populateJob(Job.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit)),
     Job.countDocuments(filter),
   ]);
 

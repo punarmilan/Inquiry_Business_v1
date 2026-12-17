@@ -5,6 +5,7 @@ import Slider from '@react-native-community/slider';
 import { StatusBar } from 'expo-status-bar';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { OfferPosterGridSkeleton } from '../../components/SkeletonPresets';
 import { PosterLayers } from '../../components/OfferCard';
 import { CityPickerModal } from '../../components/CityPickerModal';
 import { useHyperlocalLocation } from '../../hooks/useHyperlocalLocation';
@@ -51,9 +52,11 @@ export const AllOffersScreen: React.FC<Props> = ({ navigation, route }) => {
   const [filterVisible, setFilterVisible] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
+  const nextCursor = useRef<string | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const moreInFlight = useRef(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -71,12 +74,15 @@ export const AllOffersScreen: React.FC<Props> = ({ navigation, route }) => {
     radiusKm,
     category: category === 'All' ? undefined : category,
     search: appliedSearch || undefined,
+    paginationMode: 'cursor',
+    cursor: requestedPage === 1 ? undefined : nextCursor.current,
     page: requestedPage,
     limit: PAGE_SIZE,
   }), [appliedSearch, category, cityId, latitude, longitude, radiusKm]);
 
   const load = useCallback(async () => {
     const currentRequest = ++requestId.current;
+    moreInFlight.current = false; setLoadingMore(false);
     setLoading(true);
     setError('');
     try {
@@ -85,7 +91,8 @@ export const AllOffersScreen: React.FC<Props> = ({ navigation, route }) => {
       setOffers(response.data);
       setTotal(response.pagination.total);
       setPage(1);
-      setHasMore(response.pagination.page < response.pagination.pages);
+      nextCursor.current = response.pagination.nextCursor || undefined;
+      setHasMore(!!response.pagination.hasMore);
     } catch (e: any) {
       if (currentRequest !== requestId.current) return;
       setOffers([]);
@@ -104,9 +111,10 @@ export const AllOffersScreen: React.FC<Props> = ({ navigation, route }) => {
   useEffect(() => { load(); }, [load]);
 
   const loadMore = useCallback(async () => {
-    if (!hasMore || loadingMore || loading) return;
+    if (moreInFlight.current || !hasMore || loadingMore || loading) return;
     const currentRequest = requestId.current;
     const nextPage = page + 1;
+    moreInFlight.current = true;
     setLoadingMore(true);
     try {
       const response = await query(nextPage);
@@ -116,11 +124,12 @@ export const AllOffersScreen: React.FC<Props> = ({ navigation, route }) => {
         return [...prev, ...response.data.filter((offer) => !seen.has(offer._id))];
       });
       setPage(nextPage);
-      setHasMore(response.pagination.page < response.pagination.pages);
+      nextCursor.current = response.pagination.nextCursor || undefined;
+      setHasMore(!!response.pagination.hasMore);
     } catch {
       // Keep what's already loaded — scrolling to the end again retries.
     } finally {
-      if (currentRequest === requestId.current) setLoadingMore(false);
+      if (currentRequest === requestId.current) { moreInFlight.current = false; setLoadingMore(false); }
     }
   }, [hasMore, loading, loadingMore, page, query]);
 
@@ -215,7 +224,7 @@ export const AllOffersScreen: React.FC<Props> = ({ navigation, route }) => {
           <Text style={styles.count}>{total} {t('allOffersCount')}</Text>
         ) : null}
 
-        {loading ? <ActivityIndicator color={theme.colors.primary} style={styles.loader} /> : null}
+        {loading && !offers.length ? <OfferPosterGridSkeleton count={6} posterWidth={posterWidth} /> : null}
 
         {error ? (
           <Pressable onPress={load} style={styles.stateCard}>

@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const fields = require('../utils/readFields');
+const cursorPage = require('../utils/historyPagination');
 const Offer = require('../models/Offer');
 const Business = require('../models/Business');
 const City = require('../models/City');
@@ -20,8 +22,12 @@ const storeOfferImages = ({ imageUrls, cardDesign }) => resolveImagesDeep({ imag
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const nearbyOffers = asyncHandler(async (req, res) => {
-  const { page, limit, skip } = getPagination(req.query);
+  const { page, limit, skip } = getPagination({ ...req.query, limit: Math.min(Number(req.query.limit) || 20, 50) });
   const now = new Date();
+  const feedSort = { sponsoredRank: -1, priorityRank: -1, distanceMeters: 1, createdAt: -1, _id: -1 };
+  const history = require('../utils/historyPagination');
+  const cursorMode = req.query.paginationMode === 'cursor' || !!req.query.cursor;
+  const paging = history.read({ ...req.query, limit }, {}, feedSort);
   const query = {
     status: 'approved',
     isActive: true,
@@ -33,6 +39,7 @@ const nearbyOffers = asyncHandler(async (req, res) => {
   const pipeline = [
     {
       $geoNear: {
+        key: 'location',
         near: { type: 'Point', coordinates: [Number(req.query.longitude), Number(req.query.latitude)] },
         distanceField: 'distanceMeters',
         maxDistance: Math.min(Number(req.query.radiusKm || 10), 25) * 1000,
@@ -40,6 +47,8 @@ const nearbyOffers = asyncHandler(async (req, res) => {
         query,
       },
     },
+    // Trim unrelated data before joins/sort/facet, retaining all native offer-design fields.
+    { $project: Object.fromEntries([...fields.OFFER.split(' ').filter(key => key !== 'moderationReason'), 'claimConfiguration', 'distanceMeters'].map(key => [key, 1])) },
     { $lookup: { from: 'cities', localField: 'city', foreignField: '_id', as: 'cityDocument' } },
     { $unwind: '$cityDocument' },
     { $match: { 'cityDocument.isActive': true, 'cityDocument.offersEnabled': true } },
@@ -52,6 +61,13 @@ const nearbyOffers = asyncHandler(async (req, res) => {
       },
     },
   ];
+  // Simple equality lookups avoid executing a projection subpipeline for every offer.
+  // Whitelist joined fields immediately afterward to protect private business metadata.
+  pipeline.push({ $project: Object.fromEntries([
+    ...fields.OFFER.split(' ').filter(key => key !== 'moderationReason'), 'claimConfiguration', 'distanceMeters',
+    ...'_id name state slug isActive offersEnabled servicesEnabled center serviceRadiusKm'.split(' ').map(key => `cityDocument.${key}`),
+    ...['_id', ...fields.BUSINESS.split(' ').filter(key => key !== 'verificationNote')].map(key => `businessDocument.${key}`),
+  ].map(key => [key, 1])) });
   if (req.query.search) {
     const search = new RegExp(escapeRegex(req.query.search), 'i');
     pipeline.push({
@@ -73,12 +89,14 @@ const nearbyOffers = asyncHandler(async (req, res) => {
         },
       },
     },
-    { $sort: { sponsoredRank: -1, priorityRank: -1, distanceMeters: 1, createdAt: -1 } },
     {
       $facet: {
         data: [
-          { $skip: skip },
-          { $limit: limit },
+          // Count eligibility before the cursor, but sort only rows beyond its boundary.
+          ...(cursorMode ? [{ $match: paging.filter }] : []),
+          { $sort: feedSort },
+          ...(cursorMode ? [] : [{ $skip: skip }]),
+          { $limit: limit + 1 },
           {
             $project: {
               analytics: 0,
@@ -94,17 +112,20 @@ const nearbyOffers = asyncHandler(async (req, res) => {
   );
   const [result] = await Offer.aggregate(pipeline);
   const total = result?.meta[0]?.total || 0;
+  const cursorResult = history.result(result?.data || [], paging);
+  if (result) result.data = cursorResult.data;
   if (result?.data.length) {
     Offer.updateMany({ _id: { $in: result.data.map((item) => item._id) } }, { $inc: { 'analytics.impressions': 1 } }).catch(() => {});
   }
   const availableCities = total === 0
-    ? await City.find({ isActive: true, offersEnabled: true }).select('name state slug').sort({ name: 1 })
+    ? await require('../utils/catalog')(City.find({ isActive: true, offersEnabled: true }).select('name state slug').sort({ name: 1 }))
     : [];
   res.json({
     success: true,
     ...paginatedResponse({ data: result?.data || [], total, page, limit }),
+    pagination: { ...paginatedResponse({ data: [], total, page, limit }).pagination, ...cursorResult.pagination },
     radiusKm: Math.min(Number(req.query.radiusKm || 10), 25),
-    comingSoon: Boolean(req.query.cityId && total === 0 && !(await City.exists({ _id: req.query.cityId, isActive: true, offersEnabled: true }))),
+    comingSoon: Boolean(req.query.cityId && total === 0 && !availableCities.some(city => String(city._id) === String(req.query.cityId))),
     availableCities,
   });
 });
@@ -112,9 +133,9 @@ const nearbyOffers = asyncHandler(async (req, res) => {
 const publicOffer = async (offerId) => {
   const now = new Date();
   return Offer.findOne({ _id: offerId, status: 'approved', isActive: true, startsAt: { $lte: now }, expiresAt: { $gte: now } })
-    .select('-moderatedBy -moderationReason')
+    .select(fields.OFFER.split(' ').filter(key => key !== 'moderationReason').join(' '))
     .populate({ path: 'city', match: { isActive: true, offersEnabled: true }, select: 'name state slug' })
-    .populate({ path: 'business', match: { isActive: true, verificationStatus: 'verified' }, select: '-verificationNote' });
+    .populate({ path: 'business', match: { isActive: true, verificationStatus: 'verified' }, select: fields.BUSINESS.split(' ').filter(key => key !== 'verificationNote').join(' ') }).lean();
 };
 
 const getOffer = asyncHandler(async (req, res) => {
@@ -129,7 +150,7 @@ const getOffer = asyncHandler(async (req, res) => {
     if (offerDistanceKm > 25) throw new ApiError(404, 'Offer is outside your 25 KM area', 'OFFER_OUTSIDE_RADIUS');
   }
   await Offer.updateOne({ _id: offer._id }, { $inc: { 'analytics.views': 1 } });
-  res.json({ success: true, offer: { ...offer.toJSON(), distanceKm: offerDistanceKm === null ? null : Number(offerDistanceKm.toFixed(1)) } });
+  res.json({ success: true, offer: { ...offer, distanceKm: offerDistanceKm === null ? null : Number(offerDistanceKm.toFixed(1)) } });
 });
 
 const reservePostingQuota = async (businessId, ownerId) => {
@@ -257,11 +278,13 @@ const createOffer = asyncHandler(async (req, res) => {
 });
 
 const listMine = asyncHandler(async (req, res) => {
-  const offers = await Offer.find({ owner: req.user._id, isActive: true })
+  const paging = cursorPage.read(req.query);
+  const { limit, filter } = paging;
+  const offers = await Offer.find({ $and: [{ owner: req.user._id, isActive: true }, filter] })
     .populate('business', 'name logoUrl verificationStatus')
     .populate('city', 'name state')
-    .sort({ createdAt: -1 });
-  res.json({ success: true, data: offers });
+    .select(fields.OFFER).sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean();
+  res.json({ success: true, ...cursorPage.result(offers, paging) });
 });
 
 const updateOffer = asyncHandler(async (req, res) => {
@@ -321,12 +344,16 @@ const toggleSave = asyncHandler(async (req, res) => {
 
 const listSaved = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id).select('savedOffers');
-  const now = new Date();
-  const offers = await Offer.find({ _id: { $in: user.savedOffers || [] }, status: 'approved', isActive: true, expiresAt: { $gte: now } })
-    .populate('business', 'name logoUrl verificationStatus')
-    .populate('city', 'name state offersEnabled isActive')
-    .sort({ createdAt: -1 });
-  res.json({ success: true, data: offers.filter((offer) => offer.city?.isActive && offer.city?.offersEnabled) });
+  const history = require('../utils/historyPagination');
+  const paging = history.read(req.query, { _id: { $in: user?.savedOffers || [] }, status: 'approved', isActive: true, expiresAt: { $gte: new Date() } });
+  const rows = await Offer.aggregate([
+    { $match: paging.filter },
+    { $lookup: { from: 'cities', localField: 'city', foreignField: '_id', as: 'cityDocument' } },
+    { $match: { 'cityDocument.isActive': true, 'cityDocument.offersEnabled': true } },
+    { $sort: paging.sort }, { $limit: paging.limit + 1 }, { $project: Object.fromEntries(fields.OFFER.split(' ').filter(key => key !== 'moderationReason').map(key => [key, 1])) },
+  ]);
+  await Offer.populate(rows, [{ path: 'business', select: 'name logoUrl verificationStatus' }, { path: 'city', select: 'name state offersEnabled isActive' }]);
+  res.json({ success: true, ...history.result(rows, paging) });
 });
 
 const recordAnalytics = asyncHandler(async (req, res) => {

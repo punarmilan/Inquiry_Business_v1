@@ -18,4 +18,6 @@ const serviceCategorySchema = new mongoose.Schema(
 
 serviceCategorySchema.index({ isActive: 1, sortOrder: 1, name: 1 });
 
+serviceCategorySchema.plugin(require('../services/cacheService').catalogs.plugin, 'service-categories');
+
 module.exports = mongoose.model('ServiceCategory', serviceCategorySchema);

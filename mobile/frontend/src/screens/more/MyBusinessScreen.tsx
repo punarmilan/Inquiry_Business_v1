@@ -1,8 +1,9 @@
 import React from 'react';
-import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { BusinessListSkeleton } from '../../components/SkeletonPresets';
 import { Button } from '../../components/Button';
 import { useApp } from '../../context/AppContext';
 import { theme, createThemedStyles } from '../../theme';
@@ -23,7 +24,7 @@ export const MyBusinessScreen: React.FC<any> = ({ navigation }) => {
         <Pressable onPress={() => navigation.navigate('BusinessSetup')} style={styles.add} accessibilityRole="button" accessibilityLabel="Add business profile"><MaterialCommunityIcons name="plus" size={23} color={theme.colors.primary} /></Pressable>
       </View>
       <ScrollView refreshControl={<RefreshControl refreshing={businessAccessLoading} onRefresh={refreshBusinesses} colors={[theme.colors.primary]} />} contentContainerStyle={styles.content}>
-        {businessAccessLoading && !items.length ? <ActivityIndicator color={theme.colors.primary} /> : null}
+        {businessAccessLoading && !items.length ? <BusinessListSkeleton count={2} /> : null}
         {items.map((business) => {
           const approved = business.verificationStatus === 'verified';
           const hasPlan = Boolean(approved && business.activeSubscription?.status === 'active' && new Date(business.activeSubscription.endsAt) >= new Date());

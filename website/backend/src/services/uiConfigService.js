@@ -114,9 +114,7 @@ const listReleases = async (query) => {
   const { page, limit, skip } = getPagination(query);
   const head = await readHead();
   if (!head.exists) return paginatedResponse({ data: [], total: 0, page, limit });
-  const [result] = await UIRelease.aggregate([...historyPipeline(head), { $sort: { generation: -1 } },
-    { $facet: { data: [{ $skip: skip }, { $limit: limit }, { $project: { ancestors: 0, __v: 0 } }], meta: [{ $count: 'total' }] } }]);
-  return paginatedResponse({ data: result?.data || [], total: result?.meta[0]?.total || 0, page, limit });
+  return require('./uiReleasePagination')(head, query);
 };
 const rollback = async (id, { expectedGeneration, reason }, actor) => {
   const head = await readHead();

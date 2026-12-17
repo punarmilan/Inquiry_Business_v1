@@ -82,13 +82,14 @@ test('booking chat open and message paths enforce the same lifecycle rule', () =
   assert.match(bookingDetails, /canUseBookingChat\(booking\)/);
 });
 
-test('booking chat creation remains idempotent and repairs the legacy conflicting index', () => {
+test('booking chat creation remains idempotent and refuses destructive startup index repair', () => {
   const chatService = fs.readFileSync(path.join(root, 'backend/src/services/chatService.js'), 'utf8');
   assert.match(chatService, /findOneAndUpdate\([\s\S]*?upsert: true/);
   assert.match(chatService, /error\?\.code !== 11000/);
   assert.match(chatService, /partialFilterExpression/);
-  assert.match(chatService, /dropIndex\(staleJobIndex\.name\)/);
-  assert.match(chatService, /Chat\.createIndexes\(\)/);
+  assert.doesNotMatch(chatService, /\.dropIndex\(/);
+  assert.match(chatService, /requires an approved migration/);
+  assert.doesNotMatch(chatService, /Chat\.createIndexes\(\)/);
 });
 
 test('saved offers and saved locations persist explicit state as collections', () => {

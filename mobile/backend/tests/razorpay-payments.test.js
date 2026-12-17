@@ -1651,7 +1651,10 @@ test('list my payments: populates the booking with its category and worker names
 
     populate(arg) { this._lastPopulate = arg; this._populates = [...(this._populates || []), arg]; return query; },
 
-    sort: async () => [{ _id: 'p2', type: 'service', booking: { bookingNumber: 'BK-1', category: { name: 'Electrician' }, worker: { name: 'Ravi' } } }],
+    sort(value) { assert.deepEqual(value, { createdAt: -1, _id: -1 }); return this; },
+    select(value) { assert.ok(value.includes('metadata.preferredMethod')); assert.ok(!value.includes('providerPaymentId')); return this; },
+    limit(value) { assert.equal(value, 21); return this; },
+    lean: async () => [{ _id: 'p2', type: 'service', booking: { bookingNumber: 'BK-1', category: { name: 'Electrician' }, worker: { name: 'Ravi' } } }],
 
   };
 

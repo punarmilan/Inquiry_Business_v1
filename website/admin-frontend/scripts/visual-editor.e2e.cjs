@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { validateConfig, checkBase, defaultBase } = require('../../backend/src/validators/ui.validator');
 const { validateImage } = require('../../backend/src/validators/uiImage');
-const output = path.resolve(__dirname, '../../../artifacts/visual-editor');
+const output = process.env.UI_TEST_OUTPUT ? path.resolve(process.env.UI_TEST_OUTPUT) : path.resolve(__dirname, '../../../artifacts/visual-editor');
 fs.mkdirSync(output, { recursive: true });
 const { validateAnimation } = require('../../backend/src/validators/uiAnimation');
 const animationId = '507f1f77bcf86cd799439045';

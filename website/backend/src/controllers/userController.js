@@ -5,13 +5,17 @@ const Worker = require('../models/Worker');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { getPagination, paginatedResponse } = require('../utils/pagination');
+const USER_LIST = 'name phone photoUrl email accountType location aadhaarVerification.isVerified kyc.status wallet.status accountTypeChange.status ratingAverage ratingCount jobsCompletedCount jobsPostedCount role isBlocked isActive createdAt updatedAt';
+const userSummary = row => ({ ...row, aadhaarVerification: row.aadhaarVerification || { isVerified: false }, ratingAverage: row.ratingAverage ?? 0, ratingCount: row.ratingCount ?? 0, jobsCompletedCount: row.jobsCompletedCount ?? 0, jobsPostedCount: row.jobsPostedCount ?? 0 });
+
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const listUsers = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = {};
 
   if (req.query.search) {
-    const regex = new RegExp(req.query.search, 'i');
+    const regex = new RegExp(escapeRegex(req.query.search), 'i');
     filter.$or = [{ name: regex }, { phone: regex }];
   }
   if (req.query.isBlocked !== undefined) filter.isBlocked = req.query.isBlocked;
@@ -20,27 +24,29 @@ const listUsers = asyncHandler(async (req, res) => {
   if (req.query.walletStatus) filter['wallet.status'] = req.query.walletStatus;
   if (req.query.accountTypeStatus) filter['accountTypeChange.status'] = req.query.accountTypeStatus;
   if (req.query.minRating !== undefined) filter.ratingAverage = { $gte: Number(req.query.minRating) };
-  if (req.query.location) filter['location.address'] = new RegExp(req.query.location, 'i');
+  if (req.query.location) filter['location.address'] = new RegExp(escapeRegex(req.query.location), 'i');
 
+  if (req.query.paginationMode === 'cursor' || req.query.cursor) { const page = await require('../utils/historyPagination').findPage(User, filter, req.query, [], undefined, { select: USER_LIST, lean: true }); page.data = page.data.map(userSummary); return res.json({ success: true, ...page }); }
   const [users, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    User.find(filter).select(USER_LIST).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
     User.countDocuments(filter),
   ]);
 
-  res.json({ success: true, ...paginatedResponse({ data: users, total, page, limit }) });
+  res.json({ success: true, ...paginatedResponse({ data: users.map(userSummary), total, page, limit }) });
 });
 
 const getUserDetail = asyncHandler(async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) throw new ApiError(404, 'User not found', 'USER_NOT_FOUND');
 
-  const [jobsPosted, jobsWorked, ratingsReceived] = await Promise.all([
-    Job.find({ postedBy: user._id }).sort({ createdAt: -1 }),
-    Job.find({ applicants: { $elemMatch: { userId: user._id, status: 'accepted' } } }).sort({ createdAt: -1 }),
-    Rating.find({ ratedUser: user._id }).sort({ createdAt: -1 }).populate('ratedBy', 'name photoUrl'),
+  const history = require('../utils/historyPagination');
+  const [posted, worked, ratings] = await Promise.all([
+    history.findPage(Job, { postedBy: user._id }, { ...req.query, cursor: req.query.postedCursor }),
+    history.findPage(Job, { applicants: { $elemMatch: { userId: user._id, status: 'accepted' } } }, { ...req.query, cursor: req.query.workedCursor }),
+    history.findPage(Rating, { ratedUser: user._id }, { ...req.query, cursor: req.query.ratingsCursor }, [{ path: 'ratedBy', select: 'name photoUrl' }]),
   ]);
-
-  res.json({ success: true, user, jobsPosted, jobsWorked, ratingsReceived });
+  res.json({ success: true, user, jobsPosted: posted.data, jobsWorked: worked.data, ratingsReceived: ratings.data,
+    historyPagination: { posted: posted.pagination, worked: worked.pagination, ratings: ratings.pagination } });
 });
 
 const blockUser = asyncHandler(async (req, res) => {

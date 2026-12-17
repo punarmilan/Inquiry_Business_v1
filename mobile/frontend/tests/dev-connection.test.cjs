@@ -4,6 +4,14 @@ const path = require('node:path');
 const childProcess = require('node:child_process');
 const { connectionMode, getAdbCandidates, inspectMetro } = require('../scripts/start-expo.cjs');
 
+test('LAN QR prefers Wi-Fi over WSL and falls back to Ethernet without Wi-Fi', () => {
+  const { getLanAddress } = require('../scripts/start-expo.cjs');
+  const ipv4 = address => [{ family: 'IPv4', internal: false, address }];
+  const adapters = { 'vEthernet (WSL)': ipv4('172.31.0.1'), Ethernet: ipv4('192.168.2.5') };
+  assert.equal(getLanAddress({ ...adapters, 'Wi-Fi': ipv4('192.168.1.41') }), '192.168.1.41');
+  assert.equal(getLanAddress(adapters), '192.168.2.5');
+});
+
 test('USB and localhost advertise IPv4 loopback and bind Metro in LAN mode', () => {
   for (const flag of ['--usb', '--localhost']) {
     const result = connectionMode({ args: [flag, '--port', '8082'], hostname: '192.168.0.9' });
@@ -23,6 +31,17 @@ test('explicit LAN/tunnel choices are preserved and contradictory modes reject',
   assert.equal(connectionMode({ args: [], connected: false }).usb, false);
   assert.throws(() => connectionMode({ args: ['--usb', '--tunnel'] }));
   assert.throws(() => connectionMode({ args: ['--localhost', '--lan'] }));
+});
+
+test('physical-device LAN mode replaces a stale loopback host while USB and tunnel retain their routing', () => {
+  for (const hostname of ['localhost', '127.0.0.1', '::1', '0.0.0.0']) {
+    const result = connectionMode({ args: ['--go', '--lan'], connected: true, hostname, lanHostname: '192.168.1.41' });
+    assert.equal(result.usb, false);
+    assert.equal(result.hostname, '192.168.1.41');
+  }
+  assert.equal(connectionMode({ args: ['--usb'], hostname: '127.0.0.1', lanHostname: '192.168.1.41' }).hostname, '127.0.0.1');
+  assert.equal(connectionMode({ args: ['--tunnel'], hostname: '127.0.0.1', lanHostname: '192.168.1.41' }).hostname, '127.0.0.1');
+  assert.equal(connectionMode({ args: ['--lan'], hostname: '192.168.1.9', lanHostname: '192.168.1.41' }).hostname, '192.168.1.9');
 });
 
 test('repository platform-tools is an adb fallback independent of PATH and SDK environment', () => {

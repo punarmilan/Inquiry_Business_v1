@@ -1,0 +1,5 @@
+const fs=require('node:fs');const m=require('../../mobile/backend/node_modules/mongoose');const {step4Uri}=require('../phase12-step4/guards.cjs');
+async function main(){const phase=process.argv[2];if(!['before','after'].includes(phase))throw Error('phase required');const f=JSON.parse(fs.readFileSync('tmp/phase12-step4/private/load.json'));await m.connect(step4Uri(f.uri),{autoIndex:false,maxPoolSize:2});const db=m.connection.db;const out={};for(const name of ['payments','transactions','wallettransactions']){
+ out[name]={count:await db.collection(name).countDocuments(),totals:await db.collection(name).aggregate([{$group:{_id:'$status',count:{$sum:1},amount:{$sum:'$amount'}}},{$sort:{_id:1}}]).toArray()};
+ }if(phase==='after'){const assert=require('node:assert/strict');assert.deepEqual(out,JSON.parse(fs.readFileSync('tmp/phase12-step4b/financial-before.json')));console.log('Financial record counts and status/amount totals unchanged');}fs.writeFileSync('tmp/phase12-step4b/financial-'+phase+'.json',JSON.stringify(out,null,2));}
+main().catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>m.disconnect());

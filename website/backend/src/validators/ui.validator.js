@@ -184,7 +184,7 @@ const integer = Joi.number().integer().min(0).max(Number.MAX_SAFE_INTEGER - 1);
 const expectedDraftVersion = integer.min(1).required();
 const reason = plainText.min(3).required();
 const requestSchema = (body = Joi.object({}), query = Joi.object({}), params = Joi.object({})) => Joi.object({ body, query, params }).prefs(strictOptions);
-const pagination = { page: integer.min(1).default(1), limit: integer.min(1).max(100).default(20) };
+const pagination = { cursor: Joi.string().max(256), page: integer.min(1).default(1), limit: integer.min(1).max(100).default(20) };
 const listConfigs = requestSchema(undefined, Joi.object({ ...pagination, kind: Joi.string().valid('page', 'theme'), status: Joi.string().valid('draft', 'published') }).prefs({ convert: true }));
 const getById = requestSchema(undefined, undefined, Joi.object({ id }));
 const assetRead = requestSchema(undefined, Joi.object({ cityId: id.optional(), campaignVersion: integer.valid(1), rendererVersion: integer.valid(1, 2, 3, 4, 5, 6) }).prefs({ convert: true }), Joi.object({ id }));

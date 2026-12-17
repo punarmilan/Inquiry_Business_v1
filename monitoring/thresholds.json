@@ -1,0 +1,12 @@
+{
+  "cpuWarn": 0.8,
+  "cpuCritical": 0.9,
+  "memoryWarn": 0.8,
+  "memoryCritical": 0.9,
+  "diskWarn": 0.15,
+  "diskCritical": 0.05,
+  "latencySeconds": 0.5,
+  "errorRatio": 0.01,
+  "rejectionRatio": 0.01,
+  "poolRatio": 0.9
+}

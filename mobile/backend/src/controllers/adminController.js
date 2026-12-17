@@ -4,6 +4,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const { getPagination, paginatedResponse } = require('../utils/pagination');
 
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
 
 const hasCategoryDocument = (user, category) =>
@@ -20,7 +22,7 @@ const listUsers = asyncHandler(async (req, res) => {
   const filter = {};
 
   if (req.query.search) {
-    const regex = new RegExp(req.query.search, 'i');
+    const regex = new RegExp(escapeRegex(req.query.search), 'i');
     filter.$or = [{ name: regex }, { phone: regex }];
   }
   if (req.query.isBlocked !== undefined) {
@@ -124,7 +126,7 @@ const listJobs = asyncHandler(async (req, res) => {
 
   if (req.query.status) filter.status = req.query.status;
   if (req.query.search) {
-    const regex = new RegExp(req.query.search, 'i');
+    const regex = new RegExp(escapeRegex(req.query.search), 'i');
     filter.$or = [{ title: regex }, { description: regex }, { category: regex }];
   }
 

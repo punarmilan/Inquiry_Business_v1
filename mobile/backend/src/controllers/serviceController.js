@@ -1,9 +1,11 @@
+const catalog = require('../utils/catalog');
 const crypto = require('crypto');
 const City = require('../models/City');
 const ServiceCategory = require('../models/ServiceCategory');
 const ServiceBooking = require('../models/ServiceBooking');
 const Worker = require('../models/Worker');
 const User = require('../models/User');
+const escapeSearch = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const { getPagination, paginatedResponse } = require('../utils/pagination');
@@ -16,7 +18,7 @@ const {
 } = require('../services/providerAvailabilityService');
 
 const supportedServiceCities = () =>
-  City.find({ isActive: true, servicesEnabled: true }).select('name state slug').sort({ name: 1 });
+  catalog(City.find({ isActive: true, servicesEnabled: true }).select('name state slug').sort({ name: 1 }));
 
 const listCategories = asyncHandler(async (req, res) => {
   const city = await City.findById(req.query.cityId).select('name state slug localities localityImages isActive servicesEnabled');
@@ -29,17 +31,26 @@ const listCategories = asyncHandler(async (req, res) => {
       availableCities: await supportedServiceCities(),
     });
   }
-  const categories = await ServiceCategory.find({
+  const categories = await require('../services/cacheService').catalogs.remember('service-categories', { cityId: String(city._id) }, () => catalog(ServiceCategory.find({
     isActive: true,
     $or: [{ cityAvailability: { $size: 0 } }, { cityAvailability: city._id }],
-  }).sort({ sortOrder: 1, name: 1 });
+  }).sort({ sortOrder: 1, name: 1 })));
   res.json({ success: true, data: categories, city, availableAreas: city.localities || [], comingSoon: false });
 });
 
 const listProviders = asyncHandler(async (req, res) => {
+  const catalogs = require('../services/cacheService').catalogs;
+  const cityId = req.query.cityId ? String(req.query.cityId) : '';
+  const categoryId = req.query.categoryId ? String(req.query.categoryId) : '';
   const [city, category] = await Promise.all([
-    City.findOne({ _id: req.query.cityId, isActive: true, servicesEnabled: true }).select('name state slug localities localityImages'),
-    req.query.categoryId ? ServiceCategory.findOne({ _id: req.query.categoryId, isActive: true }).select('name') : null,
+    catalogs.remember('cities', { serviceCityId: cityId }, () =>
+      catalog(City.findOne({ _id: req.query.cityId, isActive: true, servicesEnabled: true }).select('name state slug localities localityImages'))
+    ),
+    req.query.categoryId
+      ? catalogs.remember('service-categories', { activeCategoryId: categoryId }, () =>
+          catalog(ServiceCategory.findOne({ _id: req.query.categoryId, isActive: true }).select('name'))
+        )
+      : null,
   ]);
   if (!city) throw new ApiError(422, 'Services are not available in this city yet', 'SERVICES_CITY_UNAVAILABLE');
   if (req.query.categoryId && !category) throw new ApiError(404, 'Service category not found', 'SERVICE_CATEGORY_NOT_FOUND');
@@ -51,15 +62,28 @@ const listProviders = asyncHandler(async (req, res) => {
     verificationStatus: 'verified',
   };
   if (category) workerFilter.categories = category._id;
-  const workers = await Worker.find(workerFilter)
+  const history = require('../utils/historyPagination');
+  if (locality) workerFilter.$or = [
+    { serviceAreas: null },
+    { serviceAreas: { $exists: false } }, { serviceAreas: { $size: 0 } },
+    { serviceAreas: new RegExp('^\\s*' + escapeSearch(locality) + '\\s*$', 'i') },
+  ];
+  if (req.query.search) {
+    const pattern = new RegExp(escapeSearch(String(req.query.search).trim()), 'i');
+    workerFilter.$and = [{ $expr: { $regexMatch: {
+      input: { $concat: ['$name', ' ', { $reduce: { input: { $ifNull: ['$serviceAreas', []] }, initialValue: '', in: { $concat: ['$$value', { $cond: [{ $eq: ['$$value', ''] }, '', ' '] }, '$$this'] } } }] },
+      regex: pattern.source, options: 'i',
+    } } }];
+  }
+  const paging = history.read({ ...req.query, limit: Math.min(Number(req.query.limit) || 20, 50) }, workerFilter, { availability: 1, ratingAverage: -1, completedBookings: -1, name: 1, _id: 1 });
+  const workers = await Worker.find(paging.filter)
     .select('_id name photoUrl phone whatsapp categories city serviceAreas ratingAverage ratingCount completedBookings availability experienceYears verificationStatus')
     .populate('categories', 'name icon basePrice priceUnit')
-    .sort({ availability: 1, ratingAverage: -1, completedBookings: -1, name: 1 });
+    .sort(paging.sort).limit(paging.limit + 1).lean();
 
-  const matchesLocality = (worker) => !locality || !(worker.serviceAreas || []).length || (worker.serviceAreas || []).some((area) => area.trim().toLocaleLowerCase('en-IN') === locality.toLocaleLowerCase('en-IN'));
   res.json({
     success: true,
-    data: workers.filter(matchesLocality),
+    ...history.result(workers, paging),
     city,
     category: category || null,
     locality,
@@ -158,12 +182,19 @@ const createBooking = asyncHandler(async (req, res) => {
 const listBookings = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = { customer: req.user._id };
+  if (req.query.paginationMode === 'cursor' || req.query.cursor) {
+    const response = await require('../utils/historyPagination').findPage(ServiceBooking, filter, req.query, [
+      { path: 'city', select: 'name state' }, { path: 'category', select: 'name icon imageUrl priceUnit' },
+      { path: 'worker', select: 'name photoUrl phone ratingAverage availability' },
+    ], undefined, { select: require('../utils/readFields').BOOKING });
+    return res.json({ success: true, ...response });
+  }
   const [bookings, total] = await Promise.all([
-    ServiceBooking.find(filter)
+    ServiceBooking.find(filter).select(require('../utils/readFields').BOOKING)
       .populate('city', 'name state')
       .populate('category', 'name icon imageUrl priceUnit')
       .populate('worker', 'name photoUrl phone ratingAverage availability')
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit),
     ServiceBooking.countDocuments(filter),
@@ -172,7 +203,7 @@ const listBookings = asyncHandler(async (req, res) => {
 });
 
 const getBooking = asyncHandler(async (req, res) => {
-  const booking = await ServiceBooking.findOne({ _id: req.params.id, customer: req.user._id })
+  const booking = await ServiceBooking.findOne({ _id: req.params.id, customer: req.user._id }).select(require('../utils/readFields').BOOKING + ' statusHistory')
     .populate('city', 'name state')
     .populate('category', 'name icon imageUrl priceUnit')
     .populate('worker', 'name photoUrl phone ratingAverage availability');
@@ -251,7 +282,7 @@ const listProviderBookings = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = { 'dispatchedProviders.provider': provider._id };
   const [bookings, total] = await Promise.all([
-    ServiceBooking.find(filter).populate('customer', 'name phone photoUrl').populate('city', 'name state').populate('category', 'name icon imageUrl priceUnit').populate('worker', 'name phone').sort({ createdAt: -1 }).skip(skip).limit(limit),
+    ServiceBooking.find(filter).populate('customer', 'name phone photoUrl').populate('city', 'name state').populate('category', 'name icon imageUrl priceUnit').populate('worker', 'name phone').sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
     ServiceBooking.countDocuments(filter),
   ]);
   res.json({ success: true, ...paginatedResponse({ data: bookings, total, page, limit }), provider });

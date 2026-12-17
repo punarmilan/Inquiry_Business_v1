@@ -1,5 +1,6 @@
 const express = require('express');
 const { requireAdminAuth } = require('../middleware/auth');
+const { adminUploadLimiter } = require('../middleware/rateLimiters');
 const controller = require('../controllers/uiController');
 const schemas = require('../validators/ui.validator');
 
@@ -17,8 +18,8 @@ router.put('/campaigns/:id', asyncHandler(async (req, res) => {
   res.json({ success: true, campaign: await campaigns.save(req.params.id, req.body, req.admin._id) });
 }));
 router.get('/assets', schemas.validate(schemas.listAssets), controller.listAssets);
-router.post('/assets', schemas.validate(schemas.assetCreate), controller.createAsset);
-router.post('/assets/image', schemas.validate(schemas.imageCreate), controller.createImage);
+router.post('/assets', adminUploadLimiter, schemas.validate(schemas.assetCreate), controller.createAsset);
+router.post('/assets/image', adminUploadLimiter, schemas.validate(schemas.imageCreate), controller.createImage);
 router.get('/assets/:id/content', schemas.validate(schemas.getById), controller.imageContent);
 router.get('/assets/:id', schemas.validate(schemas.getById), controller.getAsset);
 router.put('/assets/:id', schemas.validate(schemas.assetUpdate), controller.updateAsset);

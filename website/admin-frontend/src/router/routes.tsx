@@ -20,6 +20,13 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           {
+            path: '/monitoring',
+            lazy: async () => {
+              const { MonitoringPage } = await import('@/pages/MonitoringPage');
+              return { Component: MonitoringPage };
+            },
+          },
+          {
             path: '/home-content',
             lazy: async () => {
               const { HomeCardsPage } = await import('@/pages/admin/HomeCardsPage');

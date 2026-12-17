@@ -1,0 +1,16 @@
+{
+  "name": "@inquiryexperts/cache-core",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "files": [
+    "index.cjs",
+    "rateLimit.cjs",
+    "burstGuard.cjs",
+    "observability.cjs"
+  ],
+  "peerDependencies": {
+    "redis": "6.4.0",
+    "@prometheus-io/client": "0.16.1"
+  }
+}

@@ -430,24 +430,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [tokens]);
 
-  const refreshBusinesses = useCallback(async () => {
-    if (!tokens) {
-      setBusinesses([]);
-      setBusinessAccessLoading(false);
-      return;
-    }
-
+  const businessRefresh = useRef<{ token: string; promise: Promise<void>; controller: AbortController } | null>(null);
+  const liveBusinessToken = useRef<string | null>(null);
+  liveBusinessToken.current = tokens?.accessToken || null;
+  const refreshBusinesses = useCallback((): Promise<void> => {
+    if (!tokens) { setBusinesses([]); setBusinessAccessLoading(false); return Promise.resolve(); }
+    if (businessRefresh.current?.token === tokens.accessToken) return businessRefresh.current.promise;
+    businessRefresh.current?.controller.abort();
+    const controller = new AbortController();
+    const token = tokens.accessToken;
     setBusinessAccessLoading(true);
-    try {
-      const res = await apiListMyBusinesses(tokens.accessToken);
-      setBusinesses(Array.isArray(res.data) ? res.data : []);
-    } catch {
-      // Business access is best-effort. Keep the last known state so a
-      // temporary network problem does not unexpectedly remove the Post tab.
-    } finally {
-      setBusinessAccessLoading(false);
-    }
+    const promise = (async () => {
+      try {
+        const res = await apiListMyBusinesses(token, controller.signal);
+        if (!controller.signal.aborted && liveBusinessToken.current === token) setBusinesses(Array.isArray(res.data) ? res.data : []);
+      } catch { /* Keep the last valid access state on transient failure. */ }
+      finally {
+        if (businessRefresh.current?.controller === controller) businessRefresh.current = null;
+        if (!controller.signal.aborted && liveBusinessToken.current === token) setBusinessAccessLoading(false);
+      }
+    })();
+    businessRefresh.current = { token, promise, controller };
+    return promise;
   }, [tokens]);
+  useEffect(() => {
+    const token = tokens?.accessToken;
+    return () => { const pending = businessRefresh.current; if (pending && pending.token === token) pending.controller.abort(); };
+  }, [tokens?.accessToken]);
 
   useEffect(() => {
     refreshBusinesses();

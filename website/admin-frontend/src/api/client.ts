@@ -18,7 +18,7 @@ const refreshAccessToken = async (refreshToken: string): Promise<RefreshResponse
     refreshInFlight = axios
       .post<{ success: true } & RefreshResponse>(`${import.meta.env.VITE_API_BASE_URL}/auth/refresh`, {
         refreshToken,
-      })
+      }, { timeout: 15000 })
       .then(({ data }) => {
         setAccessToken(data.accessToken);
         localStorage.setItem('admin_refresh_token', data.refreshToken);
@@ -32,6 +32,7 @@ const refreshAccessToken = async (refreshToken: string): Promise<RefreshResponse
 };
 
 client.interceptors.request.use((config) => {
+  if (!config.timeout) config.timeout = ['get', 'head'].includes(config.method || 'get') ? 15000 : 90000;
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }

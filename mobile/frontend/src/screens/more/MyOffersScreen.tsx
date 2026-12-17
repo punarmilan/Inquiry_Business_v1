@@ -1,10 +1,12 @@
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PaginationFooter } from '../../components/PaginationFooter';
+import React, { useState } from 'react';
+import { useOfferHistory } from '../../hooks/useOfferHistory';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ScreenContainer';
-import { deleteOffer, listMyOffers } from '../../services/api';
+import { OfferStackSkeleton } from '../../components/SkeletonPresets';
+import { deleteOffer } from '../../services/api';
 import { isPosterUploadOffer } from '../../config/offerCardDesigner';
 import type { Offer, Business } from '../../types/hyperlocal';
 import type { MoreStackParamList } from '../../navigation/types';
@@ -17,21 +19,10 @@ const statusLabel = (status: Offer['status']) => status.replace('_', ' ');
 
 export const MyOffersScreen: React.FC<Props> = ({ navigation }) => {
   const { accessToken } = useApp();
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [loading, setLoading] = useState(true);
+  const page = useOfferHistory(accessToken);
+  const { offers, setOffers, loading, load, onScroll } = page;
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const load = useCallback(() => {
-    if (!accessToken) return;
-    setLoading(true);
-    listMyOffers(accessToken)
-      .then((response) => setOffers(response.data))
-      .finally(() => setLoading(false));
-  }, [accessToken]);
-
-  useFocusEffect(useCallback(() => {
-    load();
-  }, [load]));
 
   const editOffer = (offer: Offer) => {
     const businessId = typeof offer.business === 'string' ? offer.business : (offer.business as Business)._id;
@@ -76,8 +67,8 @@ export const MyOffersScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.subtitle}>Edit or remove your own posts</Text>
         </View>
       </View>
-      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />} contentContainerStyle={styles.content}>
-        {loading && !offers.length ? <ActivityIndicator color={theme.colors.primary} /> : null}
+      <ScrollView onScroll={onScroll} scrollEventThrottle={200} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />} contentContainerStyle={styles.content}>
+        {loading && !offers.length ? <OfferStackSkeleton count={3} /> : null}
         {offers.map((offer) => {
           const business = offer.business as Business;
           const isAdminRemoved = offer.status === 'suspended';
@@ -127,7 +118,7 @@ export const MyOffersScreen: React.FC<Props> = ({ navigation }) => {
           );
         })}
         {!loading && !offers.length ? <Text style={styles.empty}>You have not submitted any offers yet.</Text> : null}
-      </ScrollView>
+      <PaginationFooter {...page} /></ScrollView>
     </ScreenContainer>
   );
 };

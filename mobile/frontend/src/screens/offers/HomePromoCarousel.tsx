@@ -10,7 +10,9 @@ import { UIHomeMedia } from '../../components/UIHomeMedia';
 import type { UIPlaybackResult } from '../../components/UILottie';
 import { DEFAULT_HOME_HEADER } from '../../utils/uiHomeHeader';
 import { HomeSlideCarousel } from './HomeSlideCarousel';
+import { HomeStitchHero } from './HomeStitchHero';
 import { openHomeLink } from '../../services/homeLinks';
+import type { ServiceCategory } from '../../types/hyperlocal';
 
 const fallbackCards = defaultHomeCards().filter(card => card.props.placement === 'promo');
 const CARD_GAP = 3;
@@ -18,10 +20,29 @@ const CARD_GAP = 3;
 export type HomePromoProps = {
   cards?: UIHomeCard[];
   settings?: UIHomeHeader; onCardPress?: (card: UIHomeCard) => void;
+  stitchHero?: boolean;
+  serviceCategories?: ServiceCategory[];
+  bannerTitle?: string;
+  bannerButton?: string;
   onOffers: () => void; onServices: () => void; onPost: () => void; onEvents: () => void;
 };
-export const HomePromoCarousel = (props: HomePromoProps) => (props.settings?.style || 'accordion') === 'accordion'
-  ? <AccordionCarousel {...props} /> : <HomeSlideCarousel {...props} />;
+export const HomePromoCarousel = (props: HomePromoProps) => {
+  if (props.stitchHero && !props.cards) {
+    return (
+      <HomeStitchHero
+        serviceCategories={props.serviceCategories}
+        bannerTitle={props.bannerTitle}
+        bannerButton={props.bannerButton}
+        onOffers={props.onOffers}
+        onServices={props.onServices}
+        onPost={props.onPost}
+        onEvents={props.onEvents}
+      />
+    );
+  }
+  return (props.settings?.style || 'accordion') === 'accordion'
+    ? <AccordionCarousel {...props} /> : <HomeSlideCarousel {...props} />;
+};
 
 export const AccordionCarousel = ({ onOffers, onServices, onPost, onEvents, cards, onCardPress, settings = DEFAULT_HOME_HEADER }: HomePromoProps) => {
   const { t, language } = useApp();

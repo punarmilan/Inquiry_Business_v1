@@ -51,7 +51,8 @@ test('TC_01: users and providers receive the same renewable token policy', async
 test('TC_01: refresh rotation rejects stale tokens and has no retry loop', () => {
   const backend = fs.readFileSync(path.resolve(__dirname, '../src/controllers/authController.js'), 'utf8');
   const frontend = fs.readFileSync(path.resolve(__dirname, '../../frontend/src/services/api.ts'), 'utf8');
-  assert.match(backend, /storedToken\.revokedAt = new Date\(\)/);
+  assert.match(backend, /RefreshToken\.findOneAndUpdate/);
+  assert.match(backend, /revokedAt:\s*now/);
   assert.match(backend, /const tokens = await issueTokenPair\(user\)/);
   assert.match(frontend, /refreshInFlight/);
   assert.match(frontend, /request<T>\(path, \{ \.\.\.options, accessToken: fresh\.accessToken \}, true\)/);

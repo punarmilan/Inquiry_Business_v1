@@ -18,7 +18,7 @@ test('isolated MongoDB: Admin login → publish all screens → campaign → mob
   await Promise.all([adminMongo.connect(uri, { serverSelectionTimeoutMS: 3000 }), mobileMongo.connect(uri, { serverSelectionTimeoutMS: 3000 })]);
   t.after(async () => {
     assert.equal(adminMongo.connection.name, dbName);
-    await adminMongo.connection.dropDatabase();
+    if (process.env.RETAIN_TEST_DATABASES !== 'true') await adminMongo.connection.dropDatabase();
     await Promise.all([adminMongo.disconnect(), mobileMongo.disconnect()]);
   });
   const AdminUser = require('../src/models/AdminUser');

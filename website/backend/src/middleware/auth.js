@@ -3,6 +3,7 @@ const env = require('../config/env');
 const AdminUser = require('../models/AdminUser');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+const observability = require('../config/observability');
 
 const requireAdminAuth = asyncHandler(async (req, _res, next) => {
   const header = req.headers.authorization || '';
@@ -29,14 +30,20 @@ const requireAdminAuth = asyncHandler(async (req, _res, next) => {
   }
 
   req.admin = admin;
+  observability.recordAuthenticatedActor?.(admin._id, 'admin', req.headers?.['x-inquiry-load-test'] === 'true');
   next();
 });
 
-const requireSuperAdmin = (req, _res, next) => {
-  if (!req.admin || req.admin.role !== 'super-admin') {
-    return next(new ApiError(403, 'Super-admin access required', 'SUPER_ADMIN_REQUIRED'));
-  }
-  return next();
+const requireAdminRole = (...allowedRoles) => {
+  const roles = allowedRoles.flat();
+  return (req, _res, next) => {
+    if (!req.admin || !roles.includes(req.admin.role)) {
+      return next(new ApiError(403, 'Insufficient admin permissions', 'ADMIN_ROLE_FORBIDDEN'));
+    }
+    return next();
+  };
 };
 
-module.exports = { requireAdminAuth, requireSuperAdmin };
+const requireSuperAdmin = requireAdminRole('super-admin');
+
+module.exports = { requireAdminAuth, requireAdminRole, requireSuperAdmin };

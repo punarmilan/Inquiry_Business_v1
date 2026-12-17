@@ -13,6 +13,7 @@ import {
 } from '../config/offerCardDesigner';
 import { OfferAvatarSprite } from './OfferAvatarSprite';
 import { theme, createThemedStyles } from '../theme';
+import { optimizeCloudinaryUrl } from '../utils/mediaUrl';
 
 type Props = {
   design: OfferCardDesign;
@@ -66,7 +67,7 @@ const TemplatePreview: React.FC<{ template: OfferCardTemplate; selected: boolean
   if (showImage) {
     return (
       <View style={styles.templateSwatch}>
-        <Image source={{ uri: template.previewUrl }} style={styles.templateImage} resizeMode="cover" onError={() => setImageFailed(true)} />
+        <Image source={{ uri: optimizeCloudinaryUrl(template.previewUrl, { width: 480 }) }} style={styles.templateImage} resizeMode="cover" onError={() => setImageFailed(true)} />
         {selected ? <View style={styles.templateImageCheck}><MaterialCommunityIcons name="check" size={18} color={theme.colors.textInverse} /></View> : null}
       </View>
     );

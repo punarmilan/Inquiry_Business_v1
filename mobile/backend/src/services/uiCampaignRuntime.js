@@ -13,7 +13,15 @@ const resolve = (rows, cityId, now) => {
   const boundaries = candidates.flatMap((row) => [+new Date(row.startsAt), +new Date(row.endsAt)]).filter((at) => at > now);
   return { winner, nextTransitionAt: boundaries.length ? new Date(Math.min(...boundaries)).toISOString() : null };
 };
-const readSchedule = (now) => UICampaign.find({ enabled: true, state: 'scheduled', endsAt: { $gt: new Date(now) } }).select('-audit -createdBy -updatedBy').lean();
+const readSchedule = async (now) => {
+  const rows = await require('../services/cacheService').catalogs.remember(
+    'uicampaigns',
+    {},
+    () => UICampaign.find({ enabled: true, state: 'scheduled' }).select('-audit -createdBy -updatedBy').lean(),
+    3600000
+  );
+  return rows.filter((row) => new Date(row.endsAt).getTime() > now);
+};
 const applyAnimation = (input, campaign) => {
   if (!campaign.animationAssetId) return input;
   const base = JSON.parse(JSON.stringify(input));

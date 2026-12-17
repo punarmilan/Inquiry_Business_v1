@@ -2,6 +2,8 @@ import client from './client';
 import type { Job, Paginated, User } from '@/types';
 
 export interface UserFilters {
+  cursor?: string;
+  paginationMode?: 'cursor';
   search?: string;
   isBlocked?: boolean;
   isVerified?: boolean;
@@ -14,12 +16,13 @@ export interface UserFilters {
   limit?: number;
 }
 
-export const fetchUsers = async (filters: UserFilters) => {
-  const { data } = await client.get<{ success: true } & Paginated<User>>('/users', { params: filters });
+export const fetchUsers = async (filters: UserFilters, signal?: AbortSignal) => {
+  const { data } = await client.get<{ success: true } & Paginated<User>>('/users', { params: filters, signal });
   return data;
 };
 
 export interface UserDetailResponse {
+  historyPagination: Record<string, { hasMore: boolean; nextCursor: string | null }>;
   user: User;
   jobsPosted: Job[];
   jobsWorked: Job[];
@@ -32,8 +35,8 @@ export interface UserDetailResponse {
   }>;
 }
 
-export const fetchUserDetail = async (id: string) => {
-  const { data } = await client.get<{ success: true } & UserDetailResponse>(`/users/${id}`);
+export const fetchUserDetail = async (id: string, cursors: object = {}, signal?: AbortSignal) => {
+  const { data } = await client.get<{ success: true } & UserDetailResponse>(`/users/${id}`, { params: cursors, signal });
   return data;
 };
 

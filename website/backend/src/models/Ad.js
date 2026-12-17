@@ -59,4 +59,6 @@ const adSchema = new mongoose.Schema(
   }
 );
 
+adSchema.plugin(require('../services/cacheService').catalogs.plugin, 'banners');
+
 module.exports = mongoose.model('Ad', adSchema);

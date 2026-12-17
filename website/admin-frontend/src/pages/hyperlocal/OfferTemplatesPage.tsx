@@ -320,7 +320,7 @@ export const OfferTemplatesPage = () => {
   const updateTemplate = useUpdateOfferTemplate();
   const deleteTemplate = useDeleteOfferTemplate();
 
-  const jsonPreviewResult = useMemo(() => {
+  const jsonPreview = useMemo(() => {
     if (!jsonInput.trim()) return { templates: [] as OfferTemplateRecord[], error: '' };
     try { return { templates: parseAndNormalizeJsonTemplates(jsonInput) as OfferTemplateRecord[], error: '' }; }
     catch (error) { return { templates: [] as OfferTemplateRecord[], error: error instanceof Error ? error.message : 'Invalid template JSON.' }; }
@@ -423,21 +423,21 @@ export const OfferTemplatesPage = () => {
               <Button variant="outline" size="sm" onClick={() => { setJsonInput(JSON.stringify(PROMO_TEMPLATE_PACK, null, 2)); setJsonStatus(null); }}>Load Promo Pack</Button>
               <Button variant="outline" size="sm" onClick={() => { setJsonInput(JSON.stringify(LOCAL_BUSINESS_PACK, null, 2)); setJsonStatus(null); }}>Load Business Pack</Button>
               <Button variant="outline" size="sm" onClick={() => { setJsonInput(JSON.stringify(PRESET_TEMPLATES, null, 2)); setJsonStatus(null); }}>Load Starter Pack</Button>
-              <Button variant="outline" size="sm" onClick={formatJson} disabled={!jsonInput.trim()}>Format</Button>
-              <Button variant="outline" size="sm" onClick={validateJson} disabled={!jsonInput.trim()}><CheckCircle className="h-4 w-4" /> Validate</Button>
-              <Button size="sm" onClick={importJsonTemplates} disabled={importing || !jsonInput.trim()}>{importing ? 'Publishing…' : 'Import & Publish'}</Button>
+              <Button variant="outline" size="sm" onClick={formatJson} disabled={!jsonInput.trim()}>Format JSON</Button>
+              <Button variant="outline" size="sm" onClick={validateJson} disabled={!jsonInput.trim()}><CheckCircle className="h-4 w-4" /> Validate JSON</Button>
+              <Button size="sm" onClick={importJsonTemplates} disabled={importing || !jsonInput.trim()}>{importing ? 'Publishing…' : 'Convert JSON & publish'}</Button>
             </div>
             {jsonStatus && (
               <p role="status" className={`rounded-md border px-3 py-2 text-sm ${jsonStatus.valid ? 'border-green-300 bg-green-50 text-green-800' : 'border-destructive/40 bg-destructive/5 text-destructive'}`}>{jsonStatus.message}</p>
             )}
-            {jsonInput.trim() && jsonPreviewResult.templates[0] && (
+            {jsonInput.trim() && jsonPreview.templates[0] && (
               <div className="rounded-lg border p-3">
-                <h4 className="text-sm font-semibold mb-2">Preview</h4>
-                {jsonPreviewResult.error ? (
-                  <p className="text-sm text-destructive">{jsonPreviewResult.error}</p>
+                <h4 className="text-sm font-semibold mb-2">Live preview</h4>
+                {jsonPreview.error ? (
+                  <p className="text-sm text-destructive">{jsonPreview.error}</p>
                 ) : (
                   <div className="relative aspect-[4/5] w-full max-w-sm overflow-hidden rounded-lg border bg-muted">
-                    <TemplateCardPreview template={jsonPreviewResult.templates[0]} />
+                    <TemplateCardPreview template={jsonPreview.templates[0]} />
                   </div>
                 )}
               </div>
@@ -450,7 +450,7 @@ export const OfferTemplatesPage = () => {
         title="Template Assets"
         collapsible
         defaultOpen={!!asset}
-        description="Upload PNG, JPG, WEBP or SVG artwork."
+        description="Upload PNG, JPG, WEBP or SVG artwork. Assets use a Cloudinary secure URL."
         action={
           <input ref={assetInputRef} type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={handleAssetFile} />
         }
@@ -468,7 +468,7 @@ export const OfferTemplatesPage = () => {
             </div>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={copyAssetUrl} className="h-8">Copy URL</Button>
-              <Button size="sm" onClick={insertAsset} className="h-8"><Plus className="h-3.5 w-3.5" /> Insert</Button>
+              <Button size="sm" onClick={insertAsset} className="h-8"><Plus className="h-3.5 w-3.5" /> Insert into JSON</Button>
               <Button variant="outline" size="sm" onClick={() => assetInputRef.current?.click()} disabled={assetUploading} className="h-8">Replace</Button>
               <Button variant="destructive" size="sm" onClick={removeAsset} className="h-8">Delete</Button>
             </div>

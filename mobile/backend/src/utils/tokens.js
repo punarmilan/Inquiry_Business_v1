@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const RefreshToken = require('../models/RefreshToken');
@@ -14,14 +15,14 @@ const parseDurationMs = (value) => {
 
 const signAccessToken = (user) =>
   jwt.sign(
-    { sub: user._id.toString(), role: user.role, type: 'access' },
+    { sub: user._id.toString(), role: user.role, type: 'access', jti: crypto.randomUUID() },
     env.jwtAccessSecret,
     { expiresIn: env.jwtAccessExpiresIn }
   );
 
 const signRefreshToken = (user) =>
   jwt.sign(
-    { sub: user._id.toString(), type: 'refresh' },
+    { sub: user._id.toString(), type: 'refresh', jti: crypto.randomUUID() },
     env.jwtRefreshSecret,
     { expiresIn: env.jwtRefreshExpiresIn }
   );

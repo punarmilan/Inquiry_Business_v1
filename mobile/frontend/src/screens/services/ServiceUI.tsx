@@ -37,22 +37,99 @@ export const categoryPalette = (name: string) => {
   return palettes[[...name].reduce((sum, character) => sum + character.charCodeAt(0), 0) % palettes.length];
 };
 
-// Service screens use the shared theme backdrop without a background image.
-export const ServiceBackdrop = ({ backgroundColor }: { backgroundColor?: string }) => { const insets = useSafeAreaInsets(); return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: insets.top }]}>
-  <LinearGradient colors={backgroundColor ? [backgroundColor, backgroundColor] : [theme.colors.backdropStart, theme.colors.backdropEnd]} style={StyleSheet.absoluteFill} />
-</View>; };
+// Service screens use the shared clean backdrop matching Home.
+export const ServiceBackdrop = ({ backgroundColor }: { backgroundColor?: string }) => {
+  const isDark = getThemeMode() === 'dark';
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <LinearGradient
+        colors={
+          backgroundColor
+            ? [backgroundColor, backgroundColor]
+            : isDark
+              ? ['#072228', '#080E10', '#000000']
+              : ['#E0F5F4', '#F4FBFB', '#FFFFFF']
+        }
+        locations={[0, 0.24, 0.5]}
+        style={StyleSheet.absoluteFill}
+      />
+    </View>
+  );
+};
 
-export const ServiceSearch = ({ value, onChangeText, placeholder, plain = false, style }: { value: string; onChangeText: (text: string) => void; placeholder: string; plain?: boolean; style?: StyleProp<ViewStyle> }) => <View style={[ui.search, plain && ui.plainSearch, style]}>
-  <MaterialCommunityIcons name="magnify" size={27} color={serviceColors.muted} />
-  <TextInput accessibilityLabel={placeholder} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={serviceColors.muted} style={ui.searchInput} returnKeyType="search" />
-  {value ? <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10}><MaterialCommunityIcons name="close-circle" size={21} color={serviceColors.muted} /></Pressable> : null}
-</View>;
+export const ServiceSearch = ({ value, onChangeText, placeholder, plain = false, style }: { value: string; onChangeText: (text: string) => void; placeholder: string; plain?: boolean; style?: StyleProp<ViewStyle> }) => (
+  <View style={[ui.search, plain && ui.plainSearch, style]}>
+    <LinearGradient
+      colors={['#007A78', '#0F766E', '#0284C7']}
+      start={{ x: 0, y: 1 }}
+      end={{ x: 1, y: 0 }}
+      style={ui.searchBadge}
+    >
+      <MaterialCommunityIcons name="magnify" size={16} color="#FFFFFF" />
+    </LinearGradient>
+    <TextInput
+      accessibilityLabel={placeholder}
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor={serviceColors.muted}
+      style={ui.searchInput}
+      returnKeyType="search"
+    />
+    {value ? (
+      <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10}>
+        <MaterialCommunityIcons name="close-circle" size={19} color={serviceColors.muted} />
+      </Pressable>
+    ) : null}
+  </View>
+);
 
-export const ServiceHeader = ({ title, subtitle, onBack, icon = 'map-marker-radius', onAction, compact = false, plain = false, style, titleStyle, locationStyle, iconColor }: { iconColor?: string; title: string; subtitle?: string; onBack?: () => void; icon?: ServiceIconName; onAction?: () => void; compact?: boolean; plain?: boolean; style?: StyleProp<ViewStyle>; titleStyle?: StyleProp<TextStyle>; locationStyle?: StyleProp<ViewStyle> }) => <View style={[ui.header, plain && ui.plainHeader, style]}>
-  {onBack ? <Pressable accessibilityLabel="Go back" accessibilityRole="button" onPress={onBack} style={ui.back}><MaterialCommunityIcons name="arrow-left" size={27} color={iconColor || (plain ? theme.colors.text : serviceColors.text)} /></Pressable> : <MaterialCommunityIcons name="map-marker" size={37} color={iconColor || serviceColors.teal} />}
-  <View style={ui.headerCopy}><Text style={[ui.title, !onBack && { fontSize: 27 }, compact && { fontSize: 19, lineHeight: 24 }, plain && ui.plainTitle, titleStyle]} numberOfLines={2}>{title}</Text>{subtitle ? <Text style={[ui.subtitle, !onBack && ui.homeSubtitle, plain && ui.plainSubtitle]}>{subtitle}</Text> : null}</View>
-  {onAction ? <Pressable onPress={onAction} accessibilityLabel="Change location" accessibilityRole="button" style={[ui.locationButton, plain && ui.plainLocationButton, locationStyle]}><MaterialCommunityIcons name={icon} size={27} color={iconColor || (plain ? theme.colors.text : serviceColors.teal)} /></Pressable> : null}
-</View>;
+export const ServiceHeader = ({ title, subtitle, onBack, icon = 'map-marker-radius', onAction, compact = false, plain = false, style, titleStyle, locationStyle, iconColor }: { iconColor?: string; title: string; subtitle?: string; onBack?: () => void; icon?: ServiceIconName; onAction?: () => void; compact?: boolean; plain?: boolean; style?: StyleProp<ViewStyle>; titleStyle?: StyleProp<TextStyle>; locationStyle?: StyleProp<ViewStyle> }) => {
+  const insets = useSafeAreaInsets();
+  const isDark = getThemeMode() === 'dark';
+  const headerGrad: [string, string, string] = isDark
+    ? ['#07262C', '#0A333A', '#080E10']
+    : ['#D3F2F0', '#E8F7FA', '#FFFFFF'];
+  return (
+    <LinearGradient
+      colors={headerGrad}
+      locations={[0, 0.55, 1]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 0.9 }}
+      style={[ui.header, plain && ui.plainHeader, { paddingTop: insets.top + 8 }, style]}
+    >
+      {onBack ? (
+        <Pressable accessibilityLabel="Go back" accessibilityRole="button" onPress={onBack} style={ui.back}>
+          <MaterialCommunityIcons name="arrow-left" size={22} color={iconColor || theme.colors.text} />
+        </Pressable>
+      ) : (
+        <LinearGradient
+          colors={['#005F5E', '#0284C7']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={ui.brandPin}
+        >
+          <MaterialCommunityIcons name="map-marker" size={19} color="#FFFFFF" />
+        </LinearGradient>
+      )}
+      <View style={ui.headerCopy}>
+        <Text style={[ui.title, !onBack && { fontSize: 22, lineHeight: 26 }, compact && { fontSize: 18, lineHeight: 22 }, titleStyle]} numberOfLines={2}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={[ui.subtitle, !onBack && ui.homeSubtitle, plain && ui.plainSubtitle]} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {onAction ? (
+        <Pressable onPress={onAction} accessibilityLabel="Change location" accessibilityRole="button" style={[ui.locationButton, plain && ui.plainLocationButton, locationStyle]}>
+          <MaterialCommunityIcons name={icon} size={22} color={iconColor || (isDark ? '#7AD6D3' : '#005F5E')} />
+        </Pressable>
+      ) : null}
+    </LinearGradient>
+  );
+};
 
 export const ServiceImage = ({ uri, style, fallback }: { uri?: string; style: React.ComponentProps<typeof Image>['style']; fallback: React.ReactNode }) => {
   const [failedUri, setFailedUri] = useState<string>();
@@ -72,23 +149,26 @@ export const CoolingArtwork = ({ width = 90 }: { width?: number }) => <Svg width
 </Svg>;
 
 export const ui = createThemedStyles((c) => ({
-  header: { minHeight: 85, paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  plainHeader: { minHeight: 72, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.divider },
-  back: { minHeight: 48, width: 48, justifyContent: 'center' }, headerCopy: { flex: 1 },
-  title: { fontSize: 23, lineHeight: 29, fontWeight: '800', color: serviceColors.text },
+  header: { minHeight: 68, paddingHorizontal: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  plainHeader: { minHeight: 64, borderBottomWidth: 0 },
+  back: { height: 38, width: 38, borderRadius: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center' },
+  brandPin: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  headerCopy: { flex: 1, minWidth: 0 },
+  title: { fontSize: 20, lineHeight: 24, fontWeight: '800', letterSpacing: -0.35, color: c.text },
   plainTitle: { color: c.text },
-  subtitle: { fontSize: 16, fontWeight: '700', color: c.primaryDark, marginTop: 2 },
-  plainSubtitle: { fontSize: 14, fontWeight: '500', color: c.textSecondary },
-  homeSubtitle: { fontSize: 12, lineHeight: 18, fontWeight: '400', color: c.textSecondary },
-  locationButton: { height: 48, width: 48, borderRadius: 15, borderWidth: 1.5, borderColor: c.cardBorder, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', shadowColor: c.shadowStrong, shadowOpacity: 0.17, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
-  plainLocationButton: { width: 48, height: 48, borderRadius: 21, borderWidth: 1, borderColor: c.border, shadowOpacity: 0, elevation: 0 },
-  search: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginBottom: 18, paddingHorizontal: 16, backgroundColor: c.surface, borderRadius: 20, borderWidth: 1, borderColor: c.cardBorder, shadowColor: c.cardGlow, shadowOpacity: 1, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 2 },
-  plainSearch: { minHeight: 50, marginTop: 16, marginBottom: 16, borderColor: c.border, shadowOpacity: 0, elevation: 0 },
-  searchInput: { flex: 1, fontSize: 14, color: serviceColors.text, paddingVertical: 15, minWidth: 0 },
-  shadow: { shadowColor: c.cardGlow, shadowOpacity: 1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
-  sectionTitle: { fontSize: 23, lineHeight: 30, fontWeight: '800', color: serviceColors.text },
-  pill: { minHeight: 36, paddingHorizontal: 13, borderRadius: 22, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  pillText: { color: c.primary, fontSize: 12, fontWeight: '700' },
+  subtitle: { fontSize: 12.5, fontWeight: '600', color: c.primaryDark, marginTop: 1 },
+  plainSubtitle: { fontSize: 12.5, fontWeight: '500', color: c.textSecondary },
+  homeSubtitle: { fontSize: 12, lineHeight: 16, fontWeight: '400', color: c.textSecondary },
+  locationButton: { height: 38, width: 38, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', shadowColor: '#005F5E', shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  plainLocationButton: { width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: c.border },
+  search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 9, marginHorizontal: 16, marginTop: 2, marginBottom: 14, paddingLeft: 7, paddingRight: 12, backgroundColor: c.surface, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(0,122,120,0.2)', shadowColor: '#005F5E', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  searchBadge: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  plainSearch: { height: 42, marginTop: 4, marginBottom: 12, borderColor: c.border },
+  searchInput: { flex: 1, fontSize: 13.5, color: c.text, paddingVertical: 0, textAlignVertical: 'center', minWidth: 0 },
+  shadow: { shadowColor: '#003736', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: '800', letterSpacing: -0.3, color: c.text },
+  pill: { minHeight: 32, paddingHorizontal: 11, borderRadius: 999, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  pillText: { color: c.primaryDark, fontSize: 11.5, fontWeight: '700' },
   pressed: { opacity: 0.72 },
   empty: { padding: 30, alignItems: 'center', gap: 12 },
   emptyText: { fontSize: 15, color: serviceColors.muted, textAlign: 'center', lineHeight: 22 },

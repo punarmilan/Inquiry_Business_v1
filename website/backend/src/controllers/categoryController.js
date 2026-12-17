@@ -1,3 +1,4 @@
+const catalog = require('../utils/catalog');
 const Category = require('../models/Category');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
@@ -9,7 +10,7 @@ const normalizeCategoryPayload = (body) => ({
 });
 
 const listCategories = asyncHandler(async (req, res) => {
-  const categories = await Category.find().sort({ groupKey: 1, sortOrder: 1, name: 1 });
+  const categories = await catalog(Category.find().sort({ groupKey: 1, sortOrder: 1, name: 1 }));
   res.json({ success: true, categories });
 });
 

@@ -9,6 +9,7 @@ import { UIHomeMedia } from './UIHomeMedia';
 import type { UIHomeCard } from '../types/dynamicUI';
 import { theme, createThemedStyles } from '../theme';
 import type { Offer, Business, OfferTemplateCanvas, OfferTemplateElement } from '../types/hyperlocal';
+import { optimizeCloudinaryUrl } from '../utils/mediaUrl';
 
 const expiryLabel = (expiresAt: string) => {
   const hours = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 3_600_000);
@@ -97,7 +98,8 @@ const rotationTransform = (rotation?: number) => (
 
 const PosterHeroArtwork: React.FC<{ offer: Offer; canvas?: OfferTemplateCanvas }> = ({ offer, canvas }) => {
   const [size, setSize] = React.useState({ width: 0, height: 0 });
-  if (!canvas && offer.imageUrls?.[0]) return <Image source={{ uri: offer.imageUrls[0] }} style={styles.posterImageFill} resizeMode="contain" />;
+  const posterUri = optimizeCloudinaryUrl(offer.imageUrls?.[0], { width: 960 });
+  if (!canvas && posterUri) return <Image source={{ uri: posterUri }} style={styles.posterImageFill} resizeMode="contain" />;
   const ratio = canvas && canvas.width > 0 && canvas.height > 0 ? canvas.width / canvas.height : 1;
   const width = Math.min(size.width, size.height * ratio);
   const height = ratio > 0 ? width / ratio : 0;
@@ -106,8 +108,8 @@ const PosterHeroArtwork: React.FC<{ offer: Offer; canvas?: OfferTemplateCanvas }
     setSize((current) => current.width === nextWidth && current.height === nextHeight ? current : { width: nextWidth, height: nextHeight });
   }}>
     {width > 0 && height > 0 ? <View style={{ width, height, overflow: 'hidden' }}>
-      {isPosterUploadOffer(offer) && offer.imageUrls?.[0]
-        ? <Image source={{ uri: offer.imageUrls[0] }} style={styles.posterImageFill} resizeMode="contain" />
+      {isPosterUploadOffer(offer) && posterUri
+        ? <Image source={{ uri: posterUri }} style={styles.posterImageFill} resizeMode="contain" />
         : canvas ? <PosterLayers offer={offer} canvas={canvas} previewUrl={offer.cardDesign?.previewUrl} /> : null}
     </View> : null}
   </View>;
@@ -126,7 +128,10 @@ export const PosterLayers: React.FC<{ offer: Offer; canvas: OfferTemplateCanvas;
   const avatarOffsetX = Number(offer.cardDesign?.customizations?.avatarOffsetX || 0);
   const avatarOffsetY = Number(offer.cardDesign?.customizations?.avatarOffsetY || 0);
   const background = canvas.background;
-  const backgroundImageUrl = canvas.backgroundImageUrl || background?.imageUrl || (!canvas.elements.length ? previewUrl : undefined);
+  const backgroundImageUrl = optimizeCloudinaryUrl(
+    canvas.backgroundImageUrl || background?.imageUrl || (!canvas.elements.length ? previewUrl : undefined),
+    { width: 960 }
+  );
   return (
     <View onLayout={(event) => setSurfaceWidth(event.nativeEvent.layout.width)} style={[styles.posterSurface, { backgroundColor: canvas.backgroundColor || '#F4F4F4' }]}>
       {background?.type === 'gradient' || background?.type === 'linear-gradient' ? <LinearGradient colors={background.colors && background.colors.length >= 2 ? background.colors as [string, string, ...string[]] : [background.from || '#111827', background.to || '#374151']} style={styles.posterBackground} /> : null}
@@ -159,7 +164,7 @@ export const PosterLayers: React.FC<{ offer: Offer; canvas: OfferTemplateCanvas;
           return <OfferAvatarSprite key={element.id} avatar={avatar} size={avatarSize} style={layer} />;
         }
         if (element.type === 'image') {
-          const uri = posterImage(offer, element);
+          const uri = optimizeCloudinaryUrl(posterImage(offer, element), { width: 720 });
           return uri ? <Image key={element.id} source={{ uri }} style={layer} resizeMode={element.resizeMode === 'stretch' ? 'stretch' : element.resizeMode || value('objectFit', 'contain')} /> : null;
         }
         if (element.type === 'shape' || element.type === 'rectangle' || element.type === 'circle' || element.type === 'line' || element.type === 'divider' || element.type === 'group') return <View key={element.id} style={[layer, { backgroundColor: element.backgroundColor || value('backgroundColor', element.color || 'transparent') }]} />;
@@ -192,10 +197,11 @@ export const OfferCard: React.FC<{
   onSave?: () => void;
   saved?: boolean;
   compact?: boolean;
-  variant?: 'standard' | 'hero' | 'discovery' | 'neighbourhood';
+  variant?: 'standard' | 'hero' | 'discovery' | 'neighbourhood' | 'stitch';
   height?: number;
   homeMedia?: UIHomeCard;
-}> = ({ offer, onPress, onSave, saved = false, compact, variant = 'standard', height, homeMedia }) => {
+  badgeColor?: string;
+}> = ({ offer, onPress, onSave, saved = false, compact, variant = 'standard', height, homeMedia, badgeColor }) => {
   const { t } = useApp();
   const business = (offer.businessDocument || offer.business) as Business;
   const selectedAvatar = offer.cardDesign?.avatarId ? findOfferAvatar(offer.cardDesign.avatarId) : null;
@@ -212,12 +218,71 @@ export const OfferCard: React.FC<{
   const discoveryPhoto = heroPhotoUrl || posterCanvas?.elements
     .filter(element => element.type === 'image' && (element.field || element.key) !== 'businessLogo')
     .map(element => posterImage(offer, element)).find(Boolean) || offer.cardDesign?.previewUrl;
+  if (variant === 'stitch') {
+    const distanceText = offer.distanceKm != null
+      ? offer.distanceKm < 1
+        ? `${Math.max(50, Math.round(offer.distanceKm * 1000))} m`
+        : `${offer.distanceKm.toLocaleString('en-IN', { maximumFractionDigits: 1 })} km`
+      : (offer.locality || '');
+    const pct = Math.round(offer.discountPercentage || 0);
+    const pillText = isPoster ? offer.category.toUpperCase() : pct >= 40 ? `UP TO ${pct}% OFF` : `${pct}% OFF`;
+    const pillBg = badgeColor || '#DC2626';
+    const mediaFallback = discoveryPhoto
+      ? <Image source={{ uri: optimizeCloudinaryUrl(discoveryPhoto, { width: 480 }) }} style={styles.stitchPhoto} resizeMode="cover" />
+      : <LinearGradient colors={heroPalette(offer)} style={styles.stitchFallback}><MaterialCommunityIcons name={heroIcon(offer.category)} size={34} color="rgba(255,255,255,0.88)" /></LinearGradient>;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${business?.name || offer.title}, ${offer.title}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.stitchCard, height != null && { height }, pressed && styles.pressed]}
+      >
+        <View style={styles.stitchPhotoWrap}>
+          {homeMedia && homeMedia.props.media !== 'none'
+            ? <UIHomeMedia card={homeMedia} style={styles.stitchPhoto} fallback={mediaFallback} />
+            : mediaFallback}
+          <View style={[styles.stitchBadge, { backgroundColor: pillBg }]}>
+            <Text style={styles.stitchBadgeText} numberOfLines={1}>{pillText}</Text>
+          </View>
+          {onSave ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(saved ? 'unsaveOffer' : 'saveOffer')}
+              accessibilityState={{ selected: saved }}
+              hitSlop={6}
+              onPress={(event) => { event.stopPropagation(); onSave(); }}
+              style={styles.stitchSave}
+            >
+              <MaterialCommunityIcons name={saved ? 'heart' : 'heart-outline'} size={15} color={saved ? '#DC2626' : '#3E4948'} />
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={styles.stitchBody}>
+          <Text numberOfLines={1} style={styles.stitchTitle}>{business?.name || offer.title}</Text>
+          <Text numberOfLines={1} style={styles.stitchSubtitle}>{isPoster ? offer.category : offer.title}</Text>
+          <View style={styles.stitchFooter}>
+            <View style={styles.stitchMetaLeft}>
+              {business?.verificationStatus === 'verified' ? (
+                <MaterialCommunityIcons name="check-decagram" size={13} color="#0F766E" />
+              ) : (
+                <MaterialCommunityIcons name="tag-outline" size={12} color="#F59E0B" />
+              )}
+              <Text numberOfLines={1} style={styles.stitchMetaText}>
+                {isPoster ? offer.category : `₹${Math.floor(offer.offerPrice).toLocaleString('en-IN')}`}
+              </Text>
+            </View>
+            {distanceText ? <Text numberOfLines={1} style={styles.stitchDistance}>{distanceText}</Text> : null}
+          </View>
+        </View>
+      </Pressable>
+    );
+  }
   if (variant === 'neighbourhood') {
     return <Pressable accessibilityRole="button" accessibilityLabel={`${business?.name || offer.title}, ${offer.title}`} onPress={onPress}
       style={({ pressed }) => [styles.neighbourhoodCard, { height: height ?? 116 }, pressed && styles.pressed]}>
       <View style={styles.neighbourhoodPhotoWrap}>
-        {homeMedia && homeMedia.props.media !== 'none' ? <UIHomeMedia card={homeMedia} style={{ width: '100%', height: '100%' }} fallback={discoveryPhoto ? <Image source={{ uri: discoveryPhoto }} style={styles.neighbourhoodPhoto} resizeMode="cover" /> : <MaterialCommunityIcons name={heroIcon(offer.category)} size={28} color={theme.colors.primary} />} />
-          : discoveryPhoto ? <Image source={{ uri: discoveryPhoto }} style={styles.neighbourhoodPhoto} resizeMode="cover" /> : <MaterialCommunityIcons name={heroIcon(offer.category)} size={28} color={theme.colors.primary} />}
+        {homeMedia && homeMedia.props.media !== 'none' ? <UIHomeMedia card={homeMedia} style={{ width: '100%', height: '100%' }} fallback={discoveryPhoto ? <Image source={{ uri: optimizeCloudinaryUrl(discoveryPhoto, { width: 320 }) }} style={styles.neighbourhoodPhoto} resizeMode="cover" /> : <MaterialCommunityIcons name={heroIcon(offer.category)} size={28} color={theme.colors.primary} />} />
+          : discoveryPhoto ? <Image source={{ uri: optimizeCloudinaryUrl(discoveryPhoto, { width: 320 }) }} style={styles.neighbourhoodPhoto} resizeMode="cover" /> : <MaterialCommunityIcons name={heroIcon(offer.category)} size={28} color={theme.colors.primary} />}
       </View>
       <View style={styles.neighbourhoodBody}>
         <View style={styles.neighbourhoodCategory}><Text numberOfLines={1} style={styles.neighbourhoodCategoryText}>{offer.category}</Text></View>
@@ -239,7 +304,7 @@ export const OfferCard: React.FC<{
     return <Pressable accessibilityRole="button" accessibilityLabel={offer.title} onPress={onPress}
       style={({ pressed }) => [styles.discoveryCard, { height: height ?? 200 }, pressed && styles.pressed]}>
       <View style={styles.discoveryPhotoWrap}>
-        {discoveryPhoto ? <Image source={{ uri: discoveryPhoto }} style={styles.discoveryPhoto} resizeMode="cover" />
+        {discoveryPhoto ? <Image source={{ uri: optimizeCloudinaryUrl(discoveryPhoto, { width: 720 }) }} style={styles.discoveryPhoto} resizeMode="cover" />
           : selectedAvatar ? <OfferAvatarSprite avatar={selectedAvatar} size={120} /> : <MaterialCommunityIcons name={heroIcon(offer.category)} size={50} color={theme.colors.primary} />}
         <View style={styles.discoveryDiscount}><Text style={styles.discoveryDiscountText}>{Math.round(offer.discountPercentage)}% OFF</Text></View>
       </View>
@@ -275,7 +340,7 @@ export const OfferCard: React.FC<{
       <Pressable accessibilityRole="button" accessibilityLabel={offer.title} onPress={onPress} style={({ pressed }) => [styles.heroCard, compact && styles.heroCardCompact, height != null && { height }, pressed && styles.pressed]}>
         <LinearGradient colors={heroPalette(offer)} style={[styles.heroGradient, compact && styles.heroGradientCompact]}>
           {heroPhotoUrl ? (
-            <Image source={{ uri: heroPhotoUrl }} style={[styles.heroPhoto, compact && styles.heroPhotoCompact]} resizeMode="cover" />
+            <Image source={{ uri: optimizeCloudinaryUrl(heroPhotoUrl, { width: 960 }) }} style={[styles.heroPhoto, compact && styles.heroPhotoCompact]} resizeMode="cover" />
           ) : selectedAvatar ? (
             <OfferAvatarSprite avatar={selectedAvatar} size={compact ? 178 : 200} style={[styles.heroAvatar, compact && styles.heroAvatarCompact]} />
           ) : (
@@ -322,7 +387,7 @@ export const OfferCard: React.FC<{
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.card, compact && styles.compact, pressed && styles.pressed]}>
       {offer.imageUrls?.[0] || offer.cardDesign?.previewUrl ? (
-        <Image source={{ uri: offer.imageUrls?.[0] || offer.cardDesign?.previewUrl || '' }} style={styles.image} />
+        <Image source={{ uri: optimizeCloudinaryUrl(offer.imageUrls?.[0] || offer.cardDesign?.previewUrl || '', { width: 720 }) }} style={styles.image} />
       ) : selectedAvatar ? (
         <LinearGradient colors={heroPalette(offer)} style={[styles.image, styles.placeholder]}>
           <OfferAvatarSprite avatar={selectedAvatar} size={148} style={styles.cardAvatar} />
@@ -362,6 +427,96 @@ export const OfferCard: React.FC<{
 };
 
 const styles = createThemedStyles((c) => ({
+  stitchCard: {
+    width: '100%',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.surface,
+    overflow: 'hidden',
+    shadowColor: c.cardGlow,
+    shadowOpacity: 0.16,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  stitchPhotoWrap: {
+    width: '100%',
+    height: 112,
+    backgroundColor: c.surfaceAlt,
+    overflow: 'hidden',
+  },
+  stitchPhoto: { width: '100%', height: '100%' },
+  stitchFallback: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
+  stitchBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    maxWidth: '72%',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  stitchBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    lineHeight: 12,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  stitchSave: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 2,
+  },
+  stitchBody: {
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 9,
+    gap: 2,
+  },
+  stitchTitle: {
+    color: c.text,
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: '700',
+  },
+  stitchSubtitle: {
+    color: c.textSecondary,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  stitchFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 5,
+    gap: 6,
+  },
+  stitchMetaLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  stitchMetaText: {
+    color: c.text,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  stitchDistance: {
+    color: c.textSecondary,
+    fontSize: 10.5,
+    fontWeight: '500',
+  },
   neighbourhoodCard: { borderRadius: 12, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.surface, overflow: 'hidden', shadowColor: c.cardGlow, shadowOpacity: 0.65, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   neighbourhoodPhotoWrap: { height: 53, backgroundColor: c.primaryLight, alignItems: 'center', justifyContent: 'center' },
   neighbourhoodPhoto: { width: '100%', height: '100%' },

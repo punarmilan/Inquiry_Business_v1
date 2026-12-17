@@ -34,4 +34,6 @@ const settingSchema = new mongoose.Schema(
   }
 );
 
+settingSchema.plugin(require('../services/cacheService').catalogs.plugin, 'settings');
+
 module.exports = mongoose.model('Setting', settingSchema);

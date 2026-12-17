@@ -1,10 +1,13 @@
+import { useCursorList } from '../../hooks/useCursorList';
+import { PaginationFooter } from '../../components/PaginationFooter';
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Modal, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Modal, RefreshControl } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { theme, createThemedStyles } from '../../theme';
 import { ScreenContainer } from '../../components/ScreenContainer';
+import { ListRowSkeleton } from '../../components/SkeletonPresets';
 import { IconButton } from '../../components/IconButton';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
@@ -30,9 +33,9 @@ const statusLabel: Record<WalletTransaction['status'], string> = {
 
 export const WalletScreen: React.FC<Props> = ({ navigation }) => {
   const { accessToken, currentUser, addWalletMoney, withdrawWalletMoney } = useApp();
-  const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const page = useCursorList<WalletTransaction>('/users/wallet/transactions', accessToken, {}, !!accessToken);
+  const { items: transactions, loading, refresh: fetchTransactions } = page;
+  const refreshing = loading;
   const [modal, setModal] = useState<'add' | 'withdraw' | null>(null);
   const [amountText, setAmountText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -40,27 +43,7 @@ export const WalletScreen: React.FC<Props> = ({ navigation }) => {
 
   const balance = currentUser?.wallet?.balance ?? 0;
 
-  const fetchTransactions = useCallback(() => {
-    if (!accessToken) return;
-    listWalletTransactions(accessToken, { limit: 50 })
-      .then((res) => setTransactions(res.data))
-      .catch(() => setTransactions([]))
-      .finally(() => {
-        setLoading(false);
-        setRefreshing(false);
-      });
-  }, [accessToken]);
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchTransactions();
-    }, [fetchTransactions])
-  );
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchTransactions();
-  };
+  const handleRefresh = fetchTransactions;
 
   const openModal = (type: 'add' | 'withdraw') => {
     setAmountText('');
@@ -131,9 +114,7 @@ export const WalletScreen: React.FC<Props> = ({ navigation }) => {
       <Text style={styles.historyTitle}>History</Text>
 
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={theme.colors.primary} />
-        </View>
+        <ListRowSkeleton count={5} />
       ) : (
         <FlatList
           data={transactions}

@@ -25,4 +25,6 @@ const schema = new mongoose.Schema(
   { timestamps: true }
 );
 schema.index({ center: '2dsphere' });
+schema.plugin(require('../services/cacheService').catalogs.plugin, 'cities');
+
 module.exports = mongoose.model('City', schema);

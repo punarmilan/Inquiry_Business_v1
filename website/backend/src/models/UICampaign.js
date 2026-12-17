@@ -17,4 +17,5 @@ const schema = new mongoose.Schema({
   audit: { type: [{ actor: mongoose.Schema.Types.ObjectId, at: Date, reason: String, version: Number, changes: mongoose.Schema.Types.Mixed }], default: [] },
 }, { timestamps: true, collection: 'uicampaigns', strict: 'throw' });
 schema.index({ state: 1, enabled: 1, endsAt: 1, startsAt: 1 });
+schema.plugin(require('../services/cacheService').catalogs.plugin, 'uicampaigns');
 module.exports = mongoose.model('UICampaign', schema);

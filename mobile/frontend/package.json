@@ -45,6 +45,7 @@
   },
   "scripts": {
     "start": "node ./scripts/start-expo.cjs",
+    "start:go": "node ./scripts/start-expo.cjs --go --lan",
     "expo:start": "node ./scripts/start-expo.cjs",
     "start:clear": "node ./scripts/start-expo.cjs --clear",
     "start:tunnel": "node ./scripts/start-expo.cjs --tunnel",

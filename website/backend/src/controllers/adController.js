@@ -1,9 +1,10 @@
+const catalog = require('../utils/catalog');
 const Ad = require('../models/Ad');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 
 const listAds = asyncHandler(async (_req, res) => {
-  const ads = await Ad.find().sort({ sortOrder: 1, createdAt: -1 });
+  const ads = await catalog(Ad.find().sort({ sortOrder: 1, createdAt: -1 }));
   res.json({ success: true, ads });
 });
 

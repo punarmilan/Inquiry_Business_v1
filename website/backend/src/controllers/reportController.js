@@ -37,7 +37,7 @@ const listReports = asyncHandler(async (req, res) => {
   if (req.query.targetType) filter.targetType = req.query.targetType;
 
   const [reportRows, total] = await Promise.all([
-    Report.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('reporterId', 'name phone').lean(),
+    Report.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).populate('reporterId', 'name phone').lean(),
     Report.countDocuments(filter),
   ]);
   const reports = await attachTargets(reportRows);

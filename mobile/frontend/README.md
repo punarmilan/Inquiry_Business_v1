@@ -13,6 +13,13 @@ ADB reconnects. It also handles phones attached after startup. Start the mobile
 backend separately (`npm.cmd start` in `mobile/backend`); USB forwarding does not
 start the API or database.
 
+The mobile backend listens on `0.0.0.0:5000`. When running it with Docker
+Compose, host port `5000` is published on all interfaces so a phone on the same
+Wi-Fi can reach `http://<computer-LAN-IP>:5000`. Start Expo in LAN mode with
+`npm.cmd start -- --lan` and allow inbound TCP port 5000 in Windows Firewall.
+Publishing on all interfaces can expose the API beyond your trusted LAN; do not
+forward this port from your router to the public internet.
+
 If this project's Metro is already running with a loopback address, the command
 reuses it and starts the forwarding guard instead of choosing a different port.
 With `--android`, an already-running development client is brought forward

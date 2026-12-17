@@ -1,3 +1,5 @@
+import { useCursorList } from '../../hooks/useCursorList';
+import { PaginationFooter } from '../../components/PaginationFooter';
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, RefreshControl } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -34,23 +36,12 @@ const timeAgo = (iso: string) => {
 };
 
 export const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
-  const { notifications, unreadNotificationCount, notificationError, fetchNotifications, markNotificationRead, markAllNotificationsRead } =
-    useApp();
-  const [refreshing, setRefreshing] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchNotifications();
-    }, [fetchNotifications])
-  );
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchNotifications().finally(() => setRefreshing(false));
-  };
+  const { accessToken, unreadNotificationCount, markNotificationRead, markAllNotificationsRead } = useApp();
+  const page = useCursorList<BackendNotification>('/notifications', accessToken, {}, !!accessToken);
+  const { items: notifications, loading: refreshing, error: notificationError, refresh: handleRefresh } = page;
 
   const handlePress = (notification: BackendNotification) => {
-    if (!notification.read) markNotificationRead(notification._id);
+    if (!notification.read) { markNotificationRead(notification._id); page.setItems(rows => rows.map(row => row._id === notification._id ? { ...row, read: true } : row)); }
     if (notification.type === 'new_message' && notification.data?.chatId) {
       navigation.navigate('ChatThread', {
         chatId: notification.data.chatId,
@@ -80,13 +71,16 @@ export const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
         <IconButton name="arrow-left" accessibilityLabel="Back" onPress={() => navigation.goBack()} />
         <Text style={styles.headerTitle}>Notifications</Text>
         {unreadNotificationCount > 0 ? (
-          <Pressable accessibilityRole="button" onPress={markAllNotificationsRead} hitSlop={8}>
+          <Pressable accessibilityRole="button" onPress={() => { void markAllNotificationsRead(); page.setItems(rows => rows.map(row => ({ ...row, read: true }))); }} hitSlop={8}>
             <Text style={styles.markAllText}>Mark all read</Text>
           </Pressable>
         ) : null}
       </View>
 
       <FlatList
+        onEndReached={page.loadMore}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={<PaginationFooter {...page} />}
         data={notifications}
         keyExtractor={(item) => item._id}
         contentContainerStyle={styles.listContent}

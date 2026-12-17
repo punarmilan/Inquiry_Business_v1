@@ -54,3 +54,6 @@ build-apk.log
 # Not anchored to the repo root: the app lives under mobile/frontend/ now.
 ios/
 android/
+
+# local scratch artifacts, temporary databases, and test logs
+tmp/

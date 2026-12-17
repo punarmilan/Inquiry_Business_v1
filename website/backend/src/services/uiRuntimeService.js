@@ -7,7 +7,7 @@ const { resolveAssets } = require('./uiAssetService');
 const campaigns = require('./uiCampaignRuntime');
 const { HEAD_KEY, SCHEMA_VERSION, RENDERER_VERSION, buildBase, defaultBase } = require('../validators/ui.validator');
 
-const readHead = async () => {
+const readHead = () => require('../services/cacheService').catalogs.remember('settings', { key: HEAD_KEY }, async () => {
   const setting = await Setting.findOne({ key: HEAD_KEY }).lean();
   if (!setting) return { exists: false, releaseId: null, generation: 0, enabled: true };
   const head = setting.value;
@@ -16,17 +16,32 @@ const readHead = async () => {
     throw new ApiError(503, 'Invalid published UI reference', 'UI_RELEASE_INVALID');
   }
   return { exists: true, releaseId: head.releaseId, generation: head.generation, enabled: head.enabled };
-};
+}, 3600000);
+const snapshotCache = () => require('../config/redis');
+// Publication candidates have no persisted release identity and must stay out of Redis.
+const rememberSnapshot = (release, policy) => release._id ? snapshotCache().remember(policy) : policy.load();
 const loadSnapshot = async (release) => {
   const ids = [...Object.values(release.pageRevisionIds || {}), ...(release.themeRevisionId ? [release.themeRevisionId] : [])];
-  const revisions = ids.length ? await UIRevision.find({ _id: { $in: ids }, status: 'published' }).lean() : [];
-  const base = buildBase(release, revisions);
+  const base = await rememberSnapshot(release, { scope: 'ui-base',
+    dimensions: { releaseId: String(release._id), generation: release.generation, schemaVersion: SCHEMA_VERSION, rendererVersion: RENDERER_VERSION, ids: ids.map(String) },
+    ttlMs: 3600000, load: async () => {
+      const revisions = ids.length ? await UIRevision.find({ _id: { $in: ids }, status: 'published' }).lean() : [];
+      return buildBase(release, revisions);
+    } });
   return { base, assets: await resolveAssets(base) };
 };
 const loadBase = async (release) => (await loadSnapshot(release)).base;
 const loadRelease = async (head) => {
   if (!head.exists) return null;
-  const release = await UIRelease.findById(head.releaseId).lean();
+  const release = await snapshotCache().remember({ scope: 'ui-release',
+    dimensions: { releaseId: head.releaseId, generation: head.generation }, ttlMs: 3600000,
+    load: async () => {
+      const row = await UIRelease.findById(head.releaseId).lean();
+      if (!row) throw new ApiError(503, 'Published UI release is unavailable', 'UI_RELEASE_INVALID');
+      // Cache only immutable runtime references, never admin actors/audit reasons.
+      return Object.fromEntries('_id schemaVersion rendererVersion generation pageRevisionIds themeRevisionId campaignRevisionIds'
+        .split(' ').filter(key => row[key] !== undefined).map(key => [key, row[key]]));
+    } });
   if (!release || release.generation !== head.generation) throw new ApiError(503, 'Published UI release is unavailable', 'UI_RELEASE_INVALID');
   return release;
 };
@@ -39,12 +54,15 @@ const getRuntime = async ({ rendererVersion = RENDERER_VERSION, cityId, campaign
   let requiredRenderer = 1;
   let campaign = null;
   let nextTransitionAt = null;
+  let publishedRelease = null;
+  let publishedSnapshot = null;
   try {
     head = await readHead();
     if (![1, 2, 3, 4, 5, RENDERER_VERSION].includes(rendererVersion)) fallbackReason = 'unsupported_renderer';
     else if (!head.enabled) fallbackReason = 'disabled';
     else if (head.exists) {
-      const snapshot = await loadSnapshot(await loadRelease(head));
+      publishedRelease = await loadRelease(head);
+      const snapshot = publishedSnapshot = await loadSnapshot(publishedRelease);
       base = snapshot.base;
       requiredRenderer = Math.max(...Object.values(base.pages).map((page) => page.rendererVersion));
       if (rendererVersion < requiredRenderer) { base = defaultBase(); requiredRenderer = 1; fallbackReason = 'unsupported_renderer'; }
@@ -53,7 +71,9 @@ const getRuntime = async ({ rendererVersion = RENDERER_VERSION, cityId, campaign
         const schedule = await campaigns.readSchedule(+now);
         let eligibleCity = cityId;
         if (cityId && schedule.some((row) => row.cityIds.length)) {
-          const city = await require('../models/City').findOne({ _id: cityId, isActive: true }).lean();
+          const city = await require('../services/cacheService').catalogs.remember('cities', { activeCityId: String(cityId) }, () =>
+            require('../models/City').findOne({ _id: cityId, isActive: true }).lean()
+          );
           if (!city) eligibleCity = undefined;
         }
         const selection = campaigns.resolve(schedule, eligibleCity, +now);
@@ -61,9 +81,10 @@ const getRuntime = async ({ rendererVersion = RENDERER_VERSION, cityId, campaign
         if (selection.winner) {
           try {
             const selected = selection.winner;
-            const release = await UIRelease.findById(selected.releaseId).lean();
+            const sameRelease = String(selected.releaseId) === String(head.releaseId);
+            const release = sameRelease ? publishedRelease : await UIRelease.findById(selected.releaseId).lean();
             if (!release) throw new Error('Missing campaign release');
-            const selectedSnapshot = await loadSnapshot(release);
+            const selectedSnapshot = sameRelease ? publishedSnapshot : await loadSnapshot(release);
             const candidate = campaigns.applyAnimation(selectedSnapshot.base, selected);
             const required = Math.max(...Object.values(candidate.pages).map((page) => page.rendererVersion));
             if (required <= rendererVersion) {

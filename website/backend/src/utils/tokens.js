@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const AdminRefreshToken = require('../models/AdminRefreshToken');
@@ -14,14 +15,14 @@ const parseDurationMs = (value) => {
 
 const signAccessToken = (admin) =>
   jwt.sign(
-    { sub: admin._id.toString(), role: admin.role, type: 'access' },
+    { sub: admin._id.toString(), role: admin.role, type: 'access', jti: crypto.randomUUID() },
     env.jwtAccessSecret,
     { expiresIn: env.jwtAccessExpiresIn }
   );
 
 const signRefreshToken = (admin) =>
   jwt.sign(
-    { sub: admin._id.toString(), type: 'refresh' },
+    { sub: admin._id.toString(), type: 'refresh', jti: crypto.randomUUID() },
     env.jwtRefreshSecret,
     { expiresIn: env.jwtRefreshExpiresIn }
   );

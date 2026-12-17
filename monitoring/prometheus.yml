@@ -1,0 +1,77 @@
+{
+  "global": {
+    "scrape_interval": "10s",
+    "evaluation_interval": "15s",
+    "scrape_timeout": "5s"
+  },
+  "rule_files": [
+    "/etc/prometheus/alerts.yml"
+  ],
+  "alerting": {
+    "alertmanagers": [
+      {
+        "static_configs": [
+          {
+            "targets": [
+              "alertmanager:9093"
+            ]
+          }
+        ],
+        "basic_auth": {
+          "username": "surajkurrey956@gmail.com",
+          "password_file": "/run/secrets/alertmanager-password"
+        }
+      }
+    ]
+  },
+  "scrape_configs": [
+    {
+      "job_name": "backends",
+      "metrics_path": "/internal/metrics",
+      "authorization": {
+        "type": "Bearer",
+        "credentials_file": "/run/secrets/metrics-token"
+      },
+      "file_sd_configs": [
+        {
+          "files": [
+            "/discovery/backends.json"
+          ],
+          "refresh_interval": "5s"
+        }
+      ]
+    },
+    {
+      "job_name": "infrastructure",
+      "metrics_path": "/metrics",
+      "authorization": {
+        "type": "Bearer",
+        "credentials_file": "/run/secrets/metrics-token"
+      },
+      "static_configs": [
+        {
+          "targets": [
+            "metrics-collector:9400"
+          ],
+          "labels": {
+            "scope": "infrastructure"
+          }
+        }
+      ]
+    },
+    {
+      "job_name": "prometheus",
+      "static_configs": [
+        {
+          "targets": [
+            "localhost:9090"
+          ]
+        }
+      ],
+      "basic_auth": {
+        "username": "surajkurrey956@gmail.com",
+        "password_file": "/run/secrets/prometheus-password"
+      }
+    }
+  ]
+}

@@ -43,15 +43,24 @@ const refresh = asyncHandler(async (req, res) => {
     throw new ApiError(401, 'Invalid token type', 'REFRESH_TOKEN_INVALID_TYPE');
   }
 
+  const now = new Date();
   const tokenHash = hashToken(refreshToken);
-  const storedToken = await AdminRefreshToken.findOne({
-    admin: payload.sub,
-    tokenHash,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
-  });
+  const storedToken = await AdminRefreshToken.findOneAndUpdate(
+    {
+      admin: payload.sub,
+      tokenHash,
+      revokedAt: null,
+      expiresAt: { $gt: now },
+    },
+    { $set: { revokedAt: now } },
+    { new: true }
+  );
 
   if (!storedToken) {
+    const existingToken = await AdminRefreshToken.findOne({ admin: payload.sub, tokenHash }).lean();
+    if (existingToken && existingToken.revokedAt) {
+      await AdminRefreshToken.updateMany({ admin: payload.sub, revokedAt: null }, { $set: { revokedAt: now } });
+    }
     throw new ApiError(401, 'Refresh token has been revoked or expired', 'REFRESH_TOKEN_REVOKED');
   }
 
@@ -59,9 +68,6 @@ const refresh = asyncHandler(async (req, res) => {
   if (!admin || !admin.isActive) {
     throw new ApiError(401, 'Admin session is no longer active', 'ADMIN_INACTIVE');
   }
-
-  storedToken.revokedAt = new Date();
-  await storedToken.save();
 
   const tokens = await issueTokenPair(admin);
   res.json({ success: true, ...tokens });
