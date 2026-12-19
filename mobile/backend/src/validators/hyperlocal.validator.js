@@ -175,7 +175,7 @@ const listServiceCategoriesSchema = Joi.object({ query: Joi.object({ cityId: obj
 const listProvidersSchema = Joi.object({
   query: Joi.object({
     ...pagination,
-    search: Joi.string().trim().max(120),
+    search: Joi.string().trim().empty('').max(120),
     cityId: objectId.required(),
     categoryId: objectId,
     locality: Joi.string().trim().allow('').max(120),

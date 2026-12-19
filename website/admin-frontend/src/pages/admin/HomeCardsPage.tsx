@@ -1,3 +1,4 @@
+import { homeSeason, homeSeasons } from '../../../../../mobile/frontend/src/utils/homeSeason';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Plus, Trash } from '@phosphor-icons/react';
@@ -71,6 +72,8 @@ export function HomeCardsPage() {
     [next[a], next[b]] = [next[b], next[a]]; commit(next);
   };
   const promoIndex = cards.filter(card => card.props.placement === 'promo').findIndex(card => card.id === selected?.id);
+  const trending = cards.find(card => card.props.placement === 'trending');
+  const season = homeSeason(trending?.style?.backgroundColor);
   const extraSections = [...page.slots.beforeContent, ...page.slots.afterContent].filter(block => block.type !== 'homeCard').length;
 
   return <div className="space-y-4">
@@ -80,6 +83,25 @@ export function HomeCardsPage() {
     </header>
     {!w.ready ? <div role={w.error ? 'alert' : 'status'} className="min-h-40 rounded-xl border bg-card p-5"><p>{w.error || 'Loading home content...'}</p>{w.error && <Button className="mt-3" variant="outline" onClick={() => void w.reload()}>Try again</Button>}</div> : <>
       {message && <p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{message}</p>}
+      {trending && <fieldset disabled={w.busy} className="space-y-4 rounded-2xl border bg-card p-5">
+        <legend className="px-2 font-semibold">Home campaign</legend>
+        <div className="rounded-xl px-5 py-6 text-white" style={{background: 'linear-gradient(120deg,' + season.sky + ',' + season.base + ')'}}>
+          <div className="text-xs font-semibold uppercase tracking-widest" style={{color:season.accent}}>{season.name}</div>
+          <div className="mt-2 break-words text-2xl font-bold">{trending.props.badge?.en || 'Local Finds'}</div>
+        </div>
+        <div className="flex flex-wrap gap-2">{homeSeasons.map(item =>
+          <button type="button" key={item.base} aria-pressed={season === item}
+            className="rounded-full px-3 py-2 text-sm font-semibold text-white aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2"
+            style={{backgroundColor:item.base}} onClick={() => change({...trending, style:{...trending.style,backgroundColor:item.base,color:'#FFFFFF'}})}>
+            {item.name}
+          </button>)}</div>
+        <label className="block text-sm font-medium">Campaign headline
+          <input className="mt-1 block w-full rounded-lg border bg-background p-2" maxLength={36}
+            placeholder="Local Finds" value={trending.props.badge?.en || ''}
+            onChange={e => change({...trending, props:{...trending.props,badge:e.target.value ? {...trending.props.badge,en:e.target.value} : undefined}})} />
+        </label>
+        <p className="text-sm text-muted-foreground">Choose a carousel card below to upload Lottie artwork. Publish your design, then <Link to="/ui/campaigns" className="font-semibold text-primary underline">schedule the release</Link> with start and end times in IST.</p>
+      </fieldset>}
       <UIHomeHeaderControls settings={header} disabled={w.busy} onChange={changeHeader} />
       <UIHomeHeaderPreview cards={cards} settings={header} onSelect={setSelectedId} />
       <label className="block max-w-lg space-y-2 text-sm font-semibold">Card or banner

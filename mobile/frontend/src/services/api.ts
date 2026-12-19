@@ -1181,7 +1181,7 @@ export const updateBusiness = (accessToken: string, businessId: string, payload:
   email?: string; website?: string;
 }) => request<{ success: true; business: Business }>(`/businesses/${businessId}`, { method: 'PUT', accessToken, body: payload });
 
-export const listPlans = () => request<{ success: true; data: Plan[] }>('/plans');
+export const listPlans = () => request<{ success: true; data: Plan[]; purchasesOnHold?: boolean }>('/plans');
 
 export const listMySubscriptions = (accessToken: string) =>
   allCursorPages<Subscription>('/subscriptions/mine', accessToken);
@@ -1203,6 +1203,9 @@ export interface PaymentOrderResponse {
   checkout?: { path: string };
   // Present when the backend falls back to the manual, admin-verified flow.
   paymentInstructions?: { mode: string; message: string };
+  // Present when a free (₹0) plan activates immediately without payment.
+  activated?: boolean;
+  subscription?: { _id: string; startsAt: string; endsAt: string } | null;
   // Present on a retry that discovered the payment had already cleared.
   alreadyPaid?: boolean;
 }

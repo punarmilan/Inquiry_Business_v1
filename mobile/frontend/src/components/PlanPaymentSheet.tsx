@@ -99,10 +99,18 @@ export const PlanPaymentSheet: React.FC<PlanPaymentSheetProps> = ({ visible, pla
 
   const pay = async () => {
     if (!accessToken || !plan || busy) return;
+    const freePlan = Number(plan.price) === 0;
     setBusy(true);
     setMessage('');
     try {
-      const response = await createSubscriptionOrder(accessToken, plan._id, businessId, method);
+      const response = await createSubscriptionOrder(accessToken, plan._id, businessId, freePlan ? undefined : method);
+      if (response.activated) {
+        paymentId.current = null;
+        setActiveUntil(response.subscription?.endsAt ?? null);
+        setStage('success');
+        onActivatedRef.current?.();
+        return;
+      }
       if (!response.razorpay) {
         setMessage(`Order ${response.payment.orderId} created for ₹${response.payment.amount}. Your plan activates once our team verifies the payment.`);
         setStage('manual');
@@ -151,7 +159,8 @@ export const PlanPaymentSheet: React.FC<PlanPaymentSheetProps> = ({ visible, pla
   };
 
   if (!plan) return null;
-  const price = `₹${plan.price.toLocaleString('en-IN')}`;
+  const isFree = Number(plan.price) === 0;
+  const price = isFree ? 'FREE' : `₹${plan.price.toLocaleString('en-IN')}`;
 
   const renderState = (icon: IconName, tone: 'success' | 'warning' | 'info', title: string, text: string) => (
     <View style={styles.state}>
@@ -171,7 +180,11 @@ export const PlanPaymentSheet: React.FC<PlanPaymentSheetProps> = ({ visible, pla
           <View style={styles.handle} />
           <View style={styles.header}>
             <Text style={styles.title}>
-              {stage === 'select' ? 'Choose payment method' : stage === 'success' ? 'Payment successful' : 'Payment'}
+              {stage === 'select'
+                ? isFree ? 'Activate free plan' : 'Choose payment method'
+                : stage === 'success'
+                  ? isFree ? 'Plan activated' : 'Payment successful'
+                  : isFree ? 'Activation' : 'Payment'}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={handleClose} hitSlop={8}>
               <MaterialCommunityIcons name="close" size={22} color={theme.colors.textSecondary} />
@@ -200,40 +213,51 @@ export const PlanPaymentSheet: React.FC<PlanPaymentSheetProps> = ({ visible, pla
                   </View>
                 ) : null}
 
-                <Text style={styles.sectionLabel}>Pay using</Text>
-                {METHODS.map((option) => {
-                  const selected = option.id === method;
-                  return (
-                    <Pressable
-                      key={option.id}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`${option.title}. ${option.subtitle}`}
-                      onPress={() => setMethod(option.id)}
-                      disabled={busy}
-                      style={[styles.methodRow, selected && styles.methodRowActive]}
-                    >
-                      <View style={styles.methodIcon}>
-                        <MaterialCommunityIcons name={option.icon} size={22} color={selected ? theme.colors.primary : theme.colors.textSecondary} />
-                      </View>
-                      <View style={styles.methodCopy}>
-                        <Text style={styles.methodTitle}>{option.title}</Text>
-                        <Text style={styles.methodSubtitle}>{option.subtitle}</Text>
-                      </View>
-                      <MaterialCommunityIcons
-                        name={selected ? 'radiobox-marked' : 'radiobox-blank'}
-                        size={22}
-                        color={selected ? theme.colors.primary : theme.colors.textMuted}
-                      />
-                    </Pressable>
-                  );
-                })}
+                {isFree ? (
+                  <View style={styles.freeNote}>
+                    <MaterialCommunityIcons name="gift-outline" size={20} color={theme.colors.success} />
+                    <Text style={styles.freeNoteText}>
+                      No payment required. Activate instantly to start posting offers for {plan.durationDays} days.
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <Text style={styles.sectionLabel}>Pay using</Text>
+                    {METHODS.map((option) => {
+                      const selected = option.id === method;
+                      return (
+                        <Pressable
+                          key={option.id}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected }}
+                          accessibilityLabel={`${option.title}. ${option.subtitle}`}
+                          onPress={() => setMethod(option.id)}
+                          disabled={busy}
+                          style={[styles.methodRow, selected && styles.methodRowActive]}
+                        >
+                          <View style={styles.methodIcon}>
+                            <MaterialCommunityIcons name={option.icon} size={22} color={selected ? theme.colors.primary : theme.colors.textSecondary} />
+                          </View>
+                          <View style={styles.methodCopy}>
+                            <Text style={styles.methodTitle}>{option.title}</Text>
+                            <Text style={styles.methodSubtitle}>{option.subtitle}</Text>
+                          </View>
+                          <MaterialCommunityIcons
+                            name={selected ? 'radiobox-marked' : 'radiobox-blank'}
+                            size={22}
+                            color={selected ? theme.colors.primary : theme.colors.textMuted}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </>
+                )}
 
                 {message ? <Text style={styles.error}>{message}</Text> : null}
-                <Button label={`Pay ${price}`} onPress={pay} loading={busy} fullWidth style={styles.cta} />
+                <Button label={isFree ? 'Activate Free Plan' : `Pay ${price}`} onPress={pay} loading={busy} fullWidth style={styles.cta} />
                 <View style={styles.secureRow}>
-                  <MaterialCommunityIcons name="lock-outline" size={14} color={theme.colors.textMuted} />
-                  <Text style={styles.secureText}>Secure payment powered by Razorpay</Text>
+                  <MaterialCommunityIcons name={isFree ? 'check-decagram-outline' : 'lock-outline'} size={14} color={theme.colors.textMuted} />
+                  <Text style={styles.secureText}>{isFree ? 'Instant activation · no card or UPI needed' : 'Secure payment powered by Razorpay'}</Text>
                 </View>
               </>
             ) : null}
@@ -260,10 +284,10 @@ export const PlanPaymentSheet: React.FC<PlanPaymentSheetProps> = ({ visible, pla
 
             {stage === 'failed' ? (
               <>
-                {renderState('alert-circle-outline', 'warning', 'Payment not completed', message)}
+                {renderState('alert-circle-outline', 'warning', isFree ? 'Activation failed' : 'Payment not completed', message)}
                 {paymentId.current ? <Button label="Check again" onPress={() => confirm()} fullWidth style={styles.cta} /> : null}
                 <Button
-                  label="Try another payment method"
+                  label={isFree ? 'Try again' : 'Try another payment method'}
                   variant={paymentId.current ? 'ghost' : 'primary'}
                   onPress={() => { setMessage(''); setStage('select'); }}
                   fullWidth
@@ -337,6 +361,21 @@ const styles = createThemedStyles((c) => ({
     ...theme.typography.caption,
     color: c.textSecondary,
     marginTop: 2,
+  },
+  freeNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.lg,
+    backgroundColor: c.successLight,
+    marginBottom: theme.spacing.md,
+  },
+  freeNoteText: {
+    ...theme.typography.caption,
+    flex: 1,
+    color: c.text,
+    lineHeight: 18,
   },
   price: {
     ...theme.typography.h3,

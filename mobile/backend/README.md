@@ -13,6 +13,10 @@ npm run dev
 
 MongoDB must be running and `MONGO_URI` must point to your database.
 
+Development startup creates the geospatial indexes required for nearby offers,
+businesses, cities, and bookings before accepting requests. General automatic
+index creation remains disabled; production indexes are managed explicitly.
+
 ## Important Security Notes
 
 - `POST /auth/send-otp` returns the OTP in the response only for dev mode.

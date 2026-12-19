@@ -19,7 +19,9 @@ export const StitchTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, 
   const isDark = themeMode === 'dark';
   const insets = useSafeAreaInsets();
   const totalHeight = BAR_HEIGHT + insets.bottom;
-  setTabBarHeight(totalHeight + 4);
+  React.useEffect(() => {
+    setTabBarHeight(totalHeight + 4);
+  }, [totalHeight]);
 
   const accent = isDark ? '#FF8EB6' : '#E11D74';
   const hasPost = state.routes.some(route => route.name === 'PostTab');

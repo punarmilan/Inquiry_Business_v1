@@ -3,7 +3,7 @@ import type { feedPalette } from '../../utils/feedPalette';
 
 export type Feed = keyof typeof feedPalette;
 export const campaigns = {
-  all: { title: 'LOCAL FINDS', hi: 'लोकल खोज', accent: '#FF9FEA', art: '🛍️', colors: ['#AA19CF', '#6218D8'] },
+  all: { title: 'LOCAL FINDS', hi: 'लोकल खोज', accent: '#FF9FEA', art: '🛍️', colors: ['#E91AED', '#B000D6'] },
   popular: { title: 'HOT PICKS', hi: 'लोकप्रिय', accent: '#FFDE77', art: '🔥', colors: ['#E12865', '#9A074B'] },
   offers: { title: 'DEAL DROP', hi: 'खास ऑफ़र', accent: '#FFED87', art: '🎁', colors: ['#CA4B13', '#AB123C'] },
   nearby: { title: 'NEAR ME', hi: 'मेरे पास', accent: '#98FFE0', art: '📍', colors: ['#008577', '#005467'] },
@@ -20,9 +20,9 @@ const alphabet: Record<string, string> = {
 const fixed = (k: unknown) => ({ a:0, k });
 const frame = (t: number, s: number[]) => ({ t, s, i:{ x:0.55,y:1 }, o:{ x:0.22,y:0 } });
 
-export function campaignAnimation(feed: Feed): AnimationObject {
+export function campaignAnimation(feed: Feed, tint?: string): AnimationObject {
   const { title, accent } = campaigns[feed];
-  const rgb = [1,3,5].map(i => parseInt(accent.slice(i,i+2),16)/255).concat(1);
+  const rgb = [1,3,5].map(i => parseInt((tint || accent).slice(i,i+2),16)/255).concat(1);
   const layers: object[] = [];
   let x = 0;
   for (const letter of title) {
@@ -54,4 +54,23 @@ export function campaignAnimation(feed: Feed): AnimationObject {
     x += 10;
   }
   return {v:'5.7.4',fr:48,ip:0,op:52,w:x,h:14,assets:[],layers};
+}
+
+// Small four-point glints behind the headline, independent of the title's script.
+export function marketLights(tint: string): AnimationObject {
+  const color = [1,3,5].map(i => parseInt(tint.slice(i,i+2),16)/255).concat(1);
+  const v = [[0,-5],[1,-1],[4,0],[1,1],[0,5],[-1,1],[-4,0],[-1,-1]];
+  const handles = v.map(() => [0,0]);
+  const layers = [[12,36],[32,12],[57,51],[250,9],[294,45],[307,17]].map(([x,y],i) => {
+    const delay = i * 7;
+    return {ty:4,ind:i+1,nm:'Light '+i,ip:0,op:100,st:0,sr:1,
+      ks:{a:fixed([0,0,0]),p:fixed([x,y,0]),r:fixed(12),s:fixed([100,100,100]),
+        o:{a:1,k:[frame(0,[12]),frame(delay+15,[100]),frame(delay+50,[12]),frame(100,[12])]}},
+      shapes:[{ty:'gr',it:[
+        {ty:'sh',ks:fixed({v,i:handles,o:handles,c:true})},
+        {ty:'fl',c:fixed(color),o:fixed(100),r:1},
+        {ty:'tr',p:fixed([0,0]),a:fixed([0,0]),s:fixed([100,100]),r:fixed(0),o:fixed(100)}
+      ]}]};
+  });
+  return {v:'5.7.4',fr:30,ip:0,op:100,w:320,h:60,assets:[],layers};
 }

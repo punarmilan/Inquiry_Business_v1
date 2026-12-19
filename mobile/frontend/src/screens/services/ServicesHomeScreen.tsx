@@ -14,7 +14,7 @@ import { useHyperlocalLocation } from '../../hooks/useHyperlocalLocation';
 import { listSupportedCities } from '../../services/api';
 import type { City } from '../../types/hyperlocal';
 import type { ServicesStackParamList } from '../../navigation/types';
-import { ServiceBackdrop, ServiceHeader, ServiceImage, ServiceSearch, serviceColors as colors, ui } from './ServiceUI';
+import { ServiceBackdrop, ServiceJourney, ServiceHeader, ServiceImage, ServiceSearch, serviceColors as colors, ui } from './ServiceUI';
 import { tabBarScrollProps } from '../../navigation/hideTabBarOnScroll';
 import { theme, createThemedStyles } from '../../theme';
 
@@ -38,7 +38,7 @@ export const ServicesHomeScreen: React.FC<Props> = ({ navigation }) => {
     try {
       const response = await listSupportedCities();
       setLiveCities(response.data);
-      await refreshStoredLocation();
+      await refreshStoredLocation(response.data);
       setError('');
     } catch { setError('Could not refresh areas. Pull down to try again.'); }
     finally { setRefreshing(false); }
@@ -74,12 +74,14 @@ export const ServicesHomeScreen: React.FC<Props> = ({ navigation }) => {
 
   return <ScreenContainer edges={['left', 'right']} backgroundColor={colors.background} dynamicBackgroundColor={appearance.backgroundColor}>
     <ServiceBackdrop backgroundColor={appearance.backgroundColor} />
-    <ServiceHeader iconColor={appearance.option('iconTone') !== 'default' ? appearance.iconColor : undefined} style={appearance.header} titleStyle={appearance.title} locationStyle={appearance.selector} title="Local Services" subtitle={city ? `${city.name} · Choose your area` : 'Verified experts near you'} icon="crosshairs-gps" onAction={() => locationState.setPickerVisible(true)} />
-    <ServiceSearch style={appearance.selector} value={search} onChangeText={setSearch} placeholder="Search by area, locality or city" />
+    <ServiceJourney step={0}>
+      <ServiceHeader iconColor={appearance.option('iconTone') !== 'default' ? appearance.iconColor : undefined} style={appearance.header} titleStyle={appearance.title} locationStyle={appearance.selector} title="Local Services" subtitle={city ? `${city.name} · Choose your area` : 'Verified experts near you'} icon="crosshairs-gps" onAction={() => locationState.setPickerVisible(true)} />
+      <ServiceSearch style={appearance.selector} value={search} onChangeText={setSearch} placeholder="Search by area, locality or city" />
+    </ServiceJourney>
     {locationState.loadingLocation && !city ? <AreaListSkeleton count={3} /> : <ScrollView contentContainerStyle={[styles.content, appearance.content, { paddingBottom: 108 + insets.bottom }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.teal} colors={[colors.teal]} />} {...tabBarScrollProps}>
       <DynamicRenderer pageKey="servicesHome" slot="beforeContent" />
       <LinearGradient
-        colors={['#005F5E', '#0F766E', '#0369A1']}
+        colors={['#173B35', '#126152', '#082F30']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.heroBanner}
@@ -92,13 +94,10 @@ export const ServicesHomeScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.heroLeft}>
           <View style={styles.heroBadge}>
             <MaterialCommunityIcons name="shield-check" size={11} color="#CCFBF1" />
-            <Text style={styles.heroBadgeText}>DOORSTEP EXPERTS</Text>
+            <Text style={styles.heroBadgeText}>✦  LOCAL PICKS</Text>
           </View>
-          <Text style={styles.heroHeadline}>Trusted Local{'\n'}Professionals</Text>
-          <View style={styles.trustRow}>
-            <View style={styles.trustPill}><Text style={styles.trustPillText}>Verified</Text></View>
-            <View style={styles.trustPill}><Text style={styles.trustPillText}>Direct Call</Text></View>
-          </View>
+          <Text style={styles.heroHeadline}>Local pros,{'\n'}at your door</Text>
+
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="View my bookings" onPress={() => navigation.navigate('MyBookings')} style={styles.heroCta}>
           <MaterialCommunityIcons name="calendar-check-outline" size={16} color="#005F5E" />
@@ -130,7 +129,7 @@ export const ServicesHomeScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={ui.pillText}>{descending ? 'Z–A' : 'A–Z'}</Text>
         </Pressable>
       </View>
-      {city ? visibleAreas.map((area) => card(area)) : null}
+      {city ? <View style={styles.areaGrid}>{visibleAreas.map((area) => card(area))}</View> : null}
       {!visibleAreas.length ? <View style={ui.empty}><MaterialCommunityIcons name="map-marker-off-outline" size={42} color={colors.teal} /><Text style={ui.emptyText}>{appearance.copy('emptyMessage', city ? 'No areas match your search.' : 'Choose a city to view service areas.')}</Text>{!city ? <Pressable style={ui.pill} onPress={() => locationState.setPickerVisible(true)}><Text style={ui.pillText}>Choose city</Text></Pressable> : null}</View> : null}
 
       <View style={styles.benefitsStrip}>
@@ -157,18 +156,18 @@ export const ServicesHomeScreen: React.FC<Props> = ({ navigation }) => {
 
 const AreaCard = ({ area, city, recent, loading, onPress, appearance }: { appearance: ReturnType<typeof useUIPage>; area: string; city: City; recent: boolean; loading: boolean; onPress: () => void }) => {
   const uri = city.localityImages?.find((item) => normalize(item.name) === normalize(area))?.imageUrl;
-  return <Pressable accessibilityRole="button" accessibilityLabel={'View services in ' + area + ', ' + city.name} onPress={onPress} disabled={loading} style={({ pressed }) => [styles.card, ui.shadow, appearance.card, pressed && ui.pressed]}>
-    <View style={[styles.cardClip, recent && { aspectRatio: 2.35 }]}>
-      <ServiceImage uri={uri} style={StyleSheet.absoluteFill} fallback={<LinearGradient colors={['#99DFDC', '#389EA4', '#0F5E66']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, styles.placeholder]}><MaterialCommunityIcons name="city-variant-outline" size={96} color="rgba(255,255,255,0.45)" /></LinearGradient>} />
+  return <Pressable accessibilityRole="button" accessibilityLabel={'View services in ' + area + ', ' + city.name} onPress={onPress} disabled={loading} style={({ pressed }) => [styles.card, !recent && styles.smallCard, ui.shadow, appearance.card, pressed && ui.pressed]}>
+    <View style={[styles.cardClip, recent && { aspectRatio: 2.85 }]}>
+      <ServiceImage uri={uri} style={StyleSheet.absoluteFill} fallback={<LinearGradient colors={['#39776D', '#19594F', '#092C36']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, styles.placeholder]}><MaterialCommunityIcons name="city-variant-outline" style={{position:'absolute',right:8,top:5}} size={82} color="rgba(255,255,255,0.45)" /></LinearGradient>} />
       <LinearGradient colors={['transparent', 'rgba(4,31,36,0.2)', 'rgba(2,24,28,0.88)']} locations={[0, 0.42, 1]} style={StyleSheet.absoluteFill} />
       {recent ? <View style={styles.recentBadge}><Text style={styles.recentBadgeText}>RECENT</Text></View> : null}
       <View style={styles.cardFooter}>
-        <View style={styles.pinBubble}><MaterialCommunityIcons name="map-marker" size={18} color="#FFFFFF" /></View>
+        {recent && <View style={styles.pinBubble}><MaterialCommunityIcons name="map-marker" size={18} color="#FFFFFF" /></View>}
         <View style={{ flex: 1 }}>
-          <Text style={styles.areaName} numberOfLines={1}>{area}</Text>
-          <Text style={styles.areaDetail} numberOfLines={1}>{city.name}, {city.state}</Text>
+          <Text style={[styles.areaName,!recent && {fontSize:14,lineHeight:17}]} numberOfLines={2}>{area}</Text>
+          <Text style={styles.areaDetail} numberOfLines={1}>{recent ? city.name + ', ' + city.state : city.name}</Text>
         </View>
-        <View style={styles.arrow}>{loading ? <ActivityIndicator color="#005F5E" /> : <MaterialCommunityIcons name="arrow-right" size={20} color="#005F5E" />}</View>
+        <View style={[styles.arrow,!recent && {width:24,height:24,backgroundColor:'#FFE3A8'}]}>{loading ? <ActivityIndicator color="#005F5E" /> : <MaterialCommunityIcons name="arrow-right" size={20} color="#005F5E" />}</View>
       </View>
     </View>
   </Pressable>;
@@ -226,27 +225,11 @@ const styles = createThemedStyles((c) => ({
     fontWeight: '900',
     letterSpacing: -0.3,
   },
-  trustRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginTop: 2,
-  },
-  trustPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-  },
-  trustPillText: {
-    color: '#F0FDFA',
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
   heroCta: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFDF9A',
     borderRadius: 999,
     paddingHorizontal: 13,
     paddingVertical: 9,
@@ -265,12 +248,14 @@ const styles = createThemedStyles((c) => ({
   sectionTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionIconTeal: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#CCFBF1', alignItems: 'center', justifyContent: 'center' },
   sectionIconBlue: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#E0F2FE', alignItems: 'center', justifyContent: 'center' },
+  areaGrid: {flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'},
+  smallCard: {width:'48.5%'},
   card: { width: '100%', borderRadius: 20, marginBottom: 14, backgroundColor: c.primaryLight, borderWidth: 1, borderColor: c.cardBorder },
-  cardClip: { width: '100%', overflow: 'hidden', borderRadius: 19, aspectRatio: 2.55 },
+  cardClip: { width: '100%', overflow: 'hidden', borderRadius: 19, aspectRatio: 1.35, minHeight:108 },
   placeholder: { alignItems: 'center', justifyContent: 'center' },
   recentBadge: { position: 'absolute', top: 10, left: 10, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   recentBadgeText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5, color: '#005F5E' },
-  cardFooter: { position: 'absolute', bottom: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardFooter: { position: 'absolute', bottom: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 5 },
   pinBubble: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center' },
   areaName: { fontSize: 18, fontWeight: '800', color: '#FFFFFF', lineHeight: 22 },
   areaDetail: { fontSize: 11.5, color: 'rgba(255,255,255,0.88)', marginTop: 1 },

@@ -17,6 +17,7 @@ import type { PostStackParamList } from '../../navigation/types';
 import { useApp } from '../../context/AppContext';
 import { theme, createThemedStyles } from '../../theme';
 import { sanitizeIndianPhoneInput, toIndianPhone } from '../../utils/phoneValidation';
+import { isSubscriptionActive } from '../../utils/subscription';
 
 type Props = NativeStackScreenProps<PostStackParamList, 'CreateOffer'>;
 type DatePickerTarget = 'start' | 'expiry' | null;
@@ -269,7 +270,16 @@ export const CreateOfferScreen: React.FC<Props> = ({ route, navigation }) => {
         navigation.replace('OfferSubmitted');
       }
     } catch (error: any) {
-      if (error?.code === 'ACTIVE_OFFER_LIMIT_REACHED' || (error?.status === 409 && /maximum active offer/i.test(error?.message || ''))) {
+      if (error?.code === 'ACTIVE_PLAN_REQUIRED' || error?.status === 402 || error?.code === 'OFFER_QUOTA_REACHED' || error?.code === 'PLAN_PURCHASES_ON_HOLD') {
+        Alert.alert(
+          error?.code === 'OFFER_QUOTA_REACHED' ? 'Offer quota reached' : 'Active plan required',
+          error?.message || 'An active eligible plan is required to post offers.',
+          [
+            { text: 'View plans', onPress: () => navigation.navigate('Plans', { businessId: business._id }) },
+            { text: 'OK', style: 'cancel' },
+          ],
+        );
+      } else if (error?.code === 'ACTIVE_OFFER_LIMIT_REACHED' || (error?.status === 409 && /maximum active offer/i.test(error?.message || ''))) {
         Alert.alert(
           'Active offer limit reached',
           'Your current plan already has the maximum number of active offers. Deactivate an old offer or upgrade your plan to publish another one.',
@@ -290,6 +300,25 @@ export const CreateOfferScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const posterRatio = cardDesign.canvas && cardDesign.canvas.height > 0 ? cardDesign.canvas.width / cardDesign.canvas.height : 1;
+  const activeSubscription = business && isSubscriptionActive(business.activeSubscription) ? business.activeSubscription : null;
+  const isVerifiedBusiness = business?.verificationStatus === 'verified';
+  const quotaExhausted = Boolean(
+    activeSubscription &&
+    activeSubscription.quota.offerPostingLimit !== -1 &&
+    (activeSubscription.usage?.offersPosted ?? 0) >= activeSubscription.quota.offerPostingLimit
+  );
+  const needsPlanAction = !isEditing && Boolean(business && isVerifiedBusiness && (!activeSubscription || quotaExhausted));
+  const noteMessage = isEditing
+    ? 'Your changes will go to admin review again. Expected offer approval time: within 1 hour.'
+    : !business
+      ? 'Checking your business plan status...'
+      : !isVerifiedBusiness
+        ? 'Business profile approval is required before posting offers. Admin review usually takes up to 24 hours.'
+        : !activeSubscription
+          ? 'No active plan found for this business. Activate a plan to submit this offer.'
+          : quotaExhausted
+            ? 'Your offer posting quota for this plan has been reached. Switch plans to post more offers.'
+            : 'Your active plan lets you submit an offer. Expected offer approval time: within 1 hour.';
   const datePickerValue = activeDatePicker === 'expiry' ? expiresAt : startsAt;
   const datePickerMinimum = activeDatePicker === 'expiry' ? startsAt : new Date();
   const revealFocusedInput = () => {
@@ -458,8 +487,15 @@ export const CreateOfferScreen: React.FC<Props> = ({ route, navigation }) => {
         {isPosterUpload ? null : <Input label={`Terms & Conditions${isFieldEditable('terms') ? '' : ' (locked by template)'}`} editable={isFieldEditable('terms')} value={terms} onChangeText={setTerms} multiline textAlignVertical="top" placeholder="Usage conditions, exclusions..." onFocus={revealFocusedInput} />}
 
         <View style={styles.note}>
-          <MaterialCommunityIcons name="shield-check-outline" size={22} color={theme.colors.secondary} />
-          <Text style={styles.noteText}>{isEditing ? 'Your changes will go to admin review again. Expected offer approval time: within 1 hour.' : 'Your active plan lets you submit an offer. Expected offer approval time: within 1 hour.'}</Text>
+          <MaterialCommunityIcons name={needsPlanAction ? 'alert-circle-outline' : 'shield-check-outline'} size={22} color={needsPlanAction ? theme.colors.warning : theme.colors.secondary} />
+          <View style={styles.flex}>
+            <Text style={styles.noteText}>{noteMessage}</Text>
+            {needsPlanAction && business ? (
+              <Pressable onPress={() => navigation.navigate('Plans', { businessId: business._id })} hitSlop={6}>
+                <Text style={styles.noteLink}>View plans</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
         <Button label={isEditing ? 'Submit changes' : 'Submit offer'} onPress={submit} loading={loading} fullWidth />
         {keyboardInset > 0 ? <View style={{ height: keyboardInset }} /> : null}
@@ -490,7 +526,8 @@ const styles = createThemedStyles((c) => ({
   dateButton: { minWidth: 130, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7, borderRadius: 10, backgroundColor: c.primaryLight, paddingHorizontal: 10, paddingVertical: 9 },
   dateValue: { ...theme.typography.caption, color: c.primary, fontWeight: '800' },
   note: { flexDirection: 'row', gap: 10, backgroundColor: c.secondaryLight, borderRadius: 15, padding: 14, marginBottom: 18 },
-  noteText: { flex: 1, ...theme.typography.caption, color: c.textSecondary, lineHeight: 18 },
+  noteText: { ...theme.typography.caption, color: c.textSecondary, lineHeight: 18 },
+  noteLink: { ...theme.typography.caption, color: c.primary, fontWeight: '800', marginTop: 6 },
   disabledControl: { opacity: 0.6 },
   designReady: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.successLight || '#E9F8EF', borderRadius: 16, padding: 13, marginBottom: 17 },
   designReadyIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface },

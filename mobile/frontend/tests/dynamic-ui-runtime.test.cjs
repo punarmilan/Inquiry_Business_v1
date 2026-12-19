@@ -115,6 +115,29 @@ test('home restores saved hearts, prevents duplicate toggles and rolls back a fa
   const emptyHome = elements(h.render(Home, props));
   const campaignPanel = emptyHome.find(node => node.type === 'LinearGradient' && node.props.onLayout);
   const scroll = emptyHome.find(node => node.type === 'ScrollView' && node.props.onScroll);
+  const sticky = scroll.props.children[scroll.props.stickyHeaderIndices[0]];
+  // Native ScrollView replaces the direct sticky child's style with flex: 1.
+  const assertFilterRow = () => {
+    const feed = elements(h.render(Home, props)).find(node => node.type === 'ScrollView' && node.props.onScroll);
+    const child = feed.props.children[feed.props.stickyHeaderIndices[0]];
+    const inner = child.props.children;
+    const layout = Object.assign({}, ...[inner.props.style].flat());
+    assert.equal(layout.flexDirection, 'row');
+    assert.equal(layout.height, 46);
+    assert.equal(elements(inner).filter(node => node.type === 'Pressable').length, 4);
+  };
+  assertFilterRow();
+  const filters = elements(sticky).filter(node => node.props?.accessibilityRole === 'tab');
+  assert.equal(filters.length, 3);
+  h.slots[0] = [{ ...offer, offerPrice: 299 }, { ...offer, _id: 'budget', offerPrice: 298, discountPercentage: 15 }];
+  const shownIds = () => elements(h.render(Home, props)).filter(n => n.type === 'OfferCard').map(n => n.props.offer._id);
+  filters[2].props.onPress();
+  assert.deepEqual(shownIds(), ['budget']);
+  filters[1].props.onPress();
+  assert.deepEqual(shownIds(), ['saved-offer']);
+  filters[0].props.onPress();
+  assert.equal(shownIds().length, 2);
+  h.slots[0] = [];
   const pastCampaign = () => elements(h.render(Home, props)).find(node => node.type === 'Header').props.pastCampaign;
   const scrollTo = y => scroll.props.onScroll({ nativeEvent: {
     contentOffset: { y }, layoutMeasurement: { height: 640 }, contentSize: { height: 1800 },
@@ -124,6 +147,7 @@ test('home restores saved hearts, prevents duplicate toggles and rolls back a fa
   assert.equal(pastCampaign(), false);
   scrollTo(230);
   assert.equal(pastCampaign(), true);
+  assertFilterRow();
   scrollTo(0);
   assert.equal(pastCampaign(), false);
   const emptyBanner = emptyHome.find(node => node.props?.accessibilityLabel === 'homeMoreDealsTitle navExplore');
@@ -221,6 +245,31 @@ test('native service shortcuts use localized labels and bottom-navigation outlin
     assert.ok(icons.every(node => node.props.color === theme.theme.colors.text));
     assert.equal(buttons[0].props.accessibilityLabel, locale === 'en' ? 'Local Offers' : 'लोकल ऑफ़र');
   }
+});
+
+test('saved GPS location with no city is reconciled with the current database on focus', async () => {
+  const store = storage();
+  const city = { _id: 'live-pune', slug: 'pune', name: 'Pune' };
+  const saved = { city: null, locality: 'Nigdi', latitude: 18.6473, longitude: 73.7638, source: 'gps' };
+  await store.setItem('inquiryexperts_hyperlocal_location', JSON.stringify(saved));
+  const h = nativeScreen({ mocks: {
+    '@react-native-async-storage/async-storage': store,
+    'expo-location': {},
+    '../context/AppContext': { useApp: () => ({}) },
+    '../services/uiCampaignLocation': { setUICity() {} },
+    '../services/manualLocation': {},
+    '../services/api': {
+      listSupportedCities: async () => ({ data: [city] }),
+      getCityAvailability: async coords => {
+        assert.equal(coords.latitude, saved.latitude);
+        return { city };
+      },
+    },
+  } });
+  const hook = h.load('src/hooks/useHyperlocalLocation').useHyperlocalLocation;
+  await h.render(hook).refreshStoredLocation();
+  assert.equal(h.render(hook).location.city._id, city._id);
+  assert.equal(JSON.parse(await store.getItem('inquiryexperts_hyperlocal_location')).city._id, city._id);
 });
 
 test('manual locality uses server Places without device permission and detects only legacy city pins', async () => {
