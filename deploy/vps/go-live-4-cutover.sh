@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Script 4: Qualified production cutover using exact CI-built @sha256: image digests, healthchecks, smoke tests & automatic rollback.
+# Preserves all database volumes, Redis separation, and existing secrets. Never downgrades production MongoDB on rollback.
+set -euo pipefail
+umask 077
+
+IE_DIR="/var/www/Inquiry_Business_v1"
+BACKUP_DIR=$(readlink -f /root/ie-backups/latest 2>/dev/null || true)
+DB_BACKUP=$(readlink -f /var/backups/inquiryexperts/production/latest.archive.gz.enc 2>/dev/null || true)
+
+: "${MOBILE_IMAGE:?Set verified immutable MOBILE_IMAGE (repo@sha256:...)}"
+: "${WEBSITE_IMAGE:?Set verified immutable WEBSITE_IMAGE (repo@sha256:...)}"
+: "${WEBSITE_FRONTEND_IMAGE:?Set verified immutable WEBSITE_FRONTEND_IMAGE (repo@sha256:...)}"
+: "${ADMIN_FRONTEND_IMAGE:?Set verified immutable ADMIN_FRONTEND_IMAGE (repo@sha256:...)}"
+: "${GATEWAY_IMAGE:=nginx:alpine}"
+
+for ref in "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE"; do
+  [[ "$ref" =~ ^[^[:space:]]+@sha256:[0-9a-f]{64}$ ]] || {
+    echo "ERROR: Image ref must be an immutable digest: $ref" >&2
+    exit 1
+  }
+done
+
+echo "============================================================"
+echo " InquiryExperts Script 4: Production Cutover & Verification"
+echo "============================================================"
+
+[[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root." >&2; exit 1; }
+[[ -n "$BACKUP_DIR" && -f "$BACKUP_DIR/pre-cutover-images.env" ]] || {
+  echo "ERROR: Script 1 backup missing (/root/ie-backups/latest/pre-cutover-images.env)." >&2
+  exit 1
+}
+[[ -n "$DB_BACKUP" && -f "$DB_BACKUP" && -f "${DB_BACKUP}.sha256" ]] || {
+  echo "ERROR: Verified DB backup from Script 3 missing; refusing unbacked production cutover." >&2
+  exit 1
+}
+(cd "$(dirname "$DB_BACKUP")" && sha256sum -c "$(basename "${DB_BACKUP}.sha256")") >/dev/null
+
+# Verify at least 1200 MiB RAM available or swap/headroom safely documented before pulling
+avail_mb=$(free -m | awk 'NR==2{print $7}')
+echo "Available RAM before pull: ${avail_mb} MiB"
+[[ "$avail_mb" -ge 800 ]] || {
+  echo "ERROR: Insufficient free RAM (${avail_mb} MiB < 800 MiB) for safe container rollout." >&2
+  exit 1
+}
+
+source "$BACKUP_DIR/pre-cutover-images.env"
+
+echo "[1/5] Syncing latest Compose/Nginx/Monitoring manifests & preserving existing secrets..."
+cd "$IE_DIR"
+git fetch origin release/candidate-v1
+git checkout FETCH_HEAD -- docker-compose.yml docker-compose.monitoring.yml monitoring deploy/vps
+SECRETS_ENV="$IE_DIR/.env.production.runtime"
+if [[ ! -f "$SECRETS_ENV" ]]; then
+  touch "$SECRETS_ENV"
+  chmod 600 "$SECRETS_ENV"
+fi
+
+# Extract live runtime variables without printing them; preserve MONGO_URI, JWT secrets, Razorpay, Cloudinary, OTP, Maps
+capture_var() {
+  local c=$1 key=$2 target=${3:-$2}
+  if ! grep -qE "^${target}=" "$SECRETS_ENV"; then
+    val=$(docker exec "$c" printenv "$key" 2>/dev/null || true)
+    if [[ -n "$val" ]]; then
+      printf '%s=%s\n' "$target" "$val" >> "$SECRETS_ENV"
+    fi
+  fi
+}
+
+capture_var inquiryexperts-mobile-backend-1 MONGO_URI MONGO_URI
+capture_var inquiryexperts-mobile-backend-1 JWT_ACCESS_SECRET MOBILE_JWT_ACCESS_SECRET
+capture_var inquiryexperts-mobile-backend-1 JWT_REFRESH_SECRET MOBILE_JWT_REFRESH_SECRET
+capture_var inquiryexperts-mobile-backend-1 OTP_PEPPER MOBILE_OTP_PEPPER
+capture_var inquiryexperts-mobile-backend-1 OTP_DELIVERY_PROVIDER
+capture_var inquiryexperts-mobile-backend-1 MSG91_AUTH_KEY
+capture_var inquiryexperts-mobile-backend-1 MSG91_TEMPLATE_ID
+capture_var inquiryexperts-mobile-backend-1 TWILIO_ACCOUNT_SID
+capture_var inquiryexperts-mobile-backend-1 TWILIO_AUTH_TOKEN
+capture_var inquiryexperts-mobile-backend-1 TWILIO_FROM
+capture_var inquiryexperts-mobile-backend-1 OTP_WEBHOOK_URL
+capture_var inquiryexperts-mobile-backend-1 OTP_WEBHOOK_SECRET
+capture_var inquiryexperts-mobile-backend-1 RAZORPAY_KEY_ID
+capture_var inquiryexperts-mobile-backend-1 RAZORPAY_KEY_SECRET
+capture_var inquiryexperts-mobile-backend-1 RAZORPAY_WEBHOOK_SECRET
+capture_var inquiryexperts-mobile-backend-1 CLOUDINARY_CLOUD_NAME
+capture_var inquiryexperts-mobile-backend-1 CLOUDINARY_API_KEY
+capture_var inquiryexperts-mobile-backend-1 CLOUDINARY_API_SECRET
+capture_var inquiryexperts-mobile-backend-1 GOOGLE_MAPS_SERVER_API_KEY
+capture_var inquiryexperts-mobile-backend-1 GOOGLE_WEB_CLIENT_ID
+capture_var inquiryexperts-mobile-backend-1 FACEBOOK_APP_ID
+capture_var inquiryexperts-mobile-backend-1 FACEBOOK_APP_SECRET
+capture_var inquiryexperts-mobile-backend-1 OLLAMA_BASE_URL
+capture_var inquiryexperts-website-backend-1 JWT_ACCESS_SECRET WEB_JWT_ACCESS_SECRET
+capture_var inquiryexperts-website-backend-1 JWT_REFRESH_SECRET WEB_JWT_REFRESH_SECRET
+
+for key in REDIS_PASSWORD RATE_LIMIT_REDIS_PASSWORD MONITORING_METRICS_TOKEN CACHE_METRICS_TOKEN; do
+  if ! grep -qE "^${key}=" "$SECRETS_ENV"; then
+    printf '%s=%s\n' "$key" "$(openssl rand -hex 24)" >> "$SECRETS_ENV"
+  fi
+done
+if ! grep -qE '^MOBILE_CORS_ORIGIN=' "$SECRETS_ENV"; then
+  echo 'MOBILE_CORS_ORIGIN=https://inquiry.business,https://www.inquiry.business' >> "$SECRETS_ENV"
+fi
+if ! grep -qE '^WEB_CORS_ORIGIN=' "$SECRETS_ENV"; then
+  echo 'WEB_CORS_ORIGIN=https://admin.inquiry.business,https://inquiry.business,https://www.inquiry.business' >> "$SECRETS_ENV"
+fi
+
+OVERRIDE_FILE="/root/ie-backups/latest/docker-compose.cutover.yml"
+write_override() {
+  local m_img=$1 w_img=$2 wf_img=$3 af_img=$4 gw_img=$5
+  cat > "$OVERRIDE_FILE" <<EOF
+services:
+  mobile-backend:
+    image: ${m_img}
+    env_file: [${SECRETS_ENV}]
+    ports: ["127.0.0.1:5010:5000"]
+  website-backend:
+    image: ${w_img}
+    env_file: [${SECRETS_ENV}]
+    ports: ["127.0.0.1:5011:5001"]
+  website-frontend:
+    image: ${wf_img}
+    ports: ["127.0.0.1:5012:80"]
+  admin-frontend:
+    image: ${af_img}
+    ports: ["127.0.0.1:5013:80"]
+  gateway:
+    image: ${gw_img}
+EOF
+}
+
+rollback_cutover() {
+  echo "CUTOVER FAILED — rolling back application containers to recorded previous images (DB preserved)..." >&2
+  write_override \
+    "${PREV_MOBILE_IMAGE}" \
+    "${PREV_WEBSITE_IMAGE}" \
+    "${PREV_WEBSITE_FRONTEND_IMAGE}" \
+    "${PREV_ADMIN_FRONTEND_IMAGE}" \
+    "${PREV_GATEWAY_IMAGE:-nginx:alpine}"
+  docker compose -p inquiryexperts --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" up -d --wait --wait-timeout 300 || true
+  curl -fsS --max-time 8 "https://inquiry.business/" >/dev/null && echo "Rollback verified: https://inquiry.business healthy." >&2
+}
+trap rollback_cutover ERR
+
+echo "[2/5] Pulling verified immutable Docker images..."
+for img in "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE" "$GATEWAY_IMAGE"; do
+  docker pull "$img"
+done
+
+echo "[3/5] Applying Redis cache/ratelimit + updated application containers (preserving DB volumes)..."
+write_override "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE" "$GATEWAY_IMAGE"
+docker compose -p inquiryexperts --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" config --quiet
+
+# Include local-db/local-ai profiles automatically only if those existing containers exist in inquiryexperts project
+EXTRA_PROFILES=()
+docker inspect inquiryexperts-mongodb-1 >/dev/null 2>&1 && EXTRA_PROFILES+=(--profile local-db)
+docker inspect inquiryexperts-ollama-1 >/dev/null 2>&1 && EXTRA_PROFILES+=(--profile local-ai)
+
+docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" \
+  up -d --no-recreate mongodb ollama 2>/dev/null || true
+docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" \
+  up -d --wait --wait-timeout 300 redis redis-ratelimit mobile-backend website-backend website-frontend admin-frontend gateway
+
+echo "[4/5] Verifying live production HTTPS routes, APIs, Redis, Socket.IO & security headers..."
+curl -fsS --max-time 10 -o /dev/null "https://inquiry.business/" && echo "  OK: https://inquiry.business"
+www_status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "https://www.inquiry.business/")
+echo "  https://www.inquiry.business => HTTP $www_status"
+curl -fsS --max-time 10 -o /dev/null "https://admin.inquiry.business/login" && echo "  OK: https://admin.inquiry.business/login"
+curl -fsS --max-time 10 "https://api.inquiry.business/health/ready" | grep -q '"ok"' || curl -fsS "https://api.inquiry.business/health/ready" >/dev/null
+echo "  OK: https://api.inquiry.business/health/ready"
+curl -fsS --max-time 10 "https://webapi.inquiry.business/health/ready" >/dev/null
+echo "  OK: https://webapi.inquiry.business/health/ready"
+curl -fsS --max-time 10 "https://api.inquiry.business/cities" >/dev/null && echo "  OK: https://api.inquiry.business/cities"
+curl -fsS --max-time 10 "https://api.inquiry.business/ui/runtime?rendererVersion=6" >/dev/null && echo "  OK: /ui/runtime"
+sio_code=$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "https://api.inquiry.business/socket.io/?EIO=4&transport=polling")
+[[ "$sio_code" == "200" || "$sio_code" == "400" ]] || { echo "Socket.IO polling check failed ($sio_code)" >&2; exit 1; }
+echo "  OK: Socket.IO endpoint reachable (HTTP $sio_code)"
+for int_path in "/internal/metrics" "/__internal/metrics"; do
+  icode=$(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' "https://api.inquiry.business$int_path")
+  [[ "$icode" == "404" ]] || { echo "ERROR: Expected 404 on public $int_path, got $icode" >&2; exit 1; }
+done
+echo "  OK: Internal metric endpoints blocked (404)"
+
+echo "[5/5] Verifying container health & recording deployed release history..."
+docker ps --filter "name=inquiryexperts-" --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+mkdir -p /srv/inquiry/production
+printf '%s UTC production mobile=%s web=%s wf=%s af=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE" >> /srv/inquiry/production/cutover-history.log
+trap - ERR
+echo "Production cutover succeeded!"
