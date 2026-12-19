@@ -174,6 +174,7 @@ const gateway = read('nginx/nginx.conf')
   .replaceAll(/ [\w.]*smartdial\.online/g, '')
   .replaceAll('inquiry.business', domain)
   .replaceAll('X-Forwarded-Proto $scheme', 'X-Forwarded-Proto https')
+  .replaceAll('X-Forwarded-Proto $forwarded_proto', 'X-Forwarded-Proto https')
   .replace('ip_hash;', 'zone sockets 64k;\n        ip_hash;')
   .replace('mobile-backend:5000 max_fails', 'mobile-backend:5000 resolve max_fails')
   .replaceAll('location ^~ /internal/ { return 404; }', 'location ~* ^/(?:__)?internal(?:/|$) { return 404; }');

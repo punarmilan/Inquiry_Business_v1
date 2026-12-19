@@ -6,6 +6,7 @@ on:
       - main
       - master
       - staging
+      - 'release/*'
     tags:
       - 'v*.*.*'
   pull_request:
@@ -13,6 +14,7 @@ on:
       - main
       - master
       - staging
+      - 'release/*'
   workflow_dispatch:
     inputs:
       target:
@@ -21,6 +23,11 @@ on:
         options: [build-only, staging, production]
         default: build-only
         required: true
+      production_approval:
+        description: 'Type APPROVE when target=production to confirm staging passed & authorize cutover'
+        type: string
+        default: ''
+        required: false
 
 permissions:
   contents: read
@@ -38,6 +45,7 @@ jobs:
         image: mongo:7
         ports:
           - 27017:27017
+          - 27038:27017
         options: >-
           --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
           --health-interval 10s
@@ -58,7 +66,7 @@ jobs:
       - name: Install lockfile dependencies
         run: |
           npm ci --prefix mobile/backend
-          npm ci --prefix mobile/frontend
+          npm ci --prefix mobile/frontend --ignore-scripts
           npm ci --prefix website/backend
           npm ci --prefix website/frontend
           npm ci --prefix website/admin-frontend
@@ -81,11 +89,39 @@ jobs:
       - name: Run public website unit tests
         run: npm --prefix website/frontend test
 
-      - name: Run Phase 12 schema audit, index migration, pagination & Step 10 telemetry tests
+      - name: Run Phase 12 schema audit, index migration, pagination, concurrency & Step 10 tests
+        env:
+          STEP12B_MONGO_URI: mongodb://127.0.0.1:27017/inquiryexperts_step12b_ci_run
         run: |
           node scripts/phase12/audit-indexes.cjs
-          node --test scripts/phase12/pagination-bounds.test.cjs scripts/phase12/frontend-pagination.test.cjs scripts/phase12/index-migration.test.cjs scripts/phase12/acceptance.test.cjs
+          node scripts/phase12-step5/setup.cjs
+          node --test scripts/phase12/pagination-bounds.test.cjs scripts/phase12/frontend-pagination.test.cjs scripts/phase12/index-migration.test.cjs scripts/phase12/acceptance.test.cjs scripts/phase12/http-pagination.test.cjs
+          node --test scripts/phase12-step2/frontend.test.cjs scripts/phase12-step4/monitor.test.cjs scripts/phase12-step5b/step5b.test.cjs
           node --test scripts/phase12-step10/config.test.cjs scripts/phase12-step10/observability.test.cjs scripts/phase12-step10/app-metrics.test.cjs scripts/phase12-step10/semantic-diagnostics.test.cjs
+          node --test scripts/phase12-step12b/security-concurrency.test.cjs
+
+      - name: Start isolated ephemeral Redis for cache, rate-limit & Socket.IO adapter integration tests
+        run: |
+          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 \
+            redis:8.4.10-alpine redis-server --requirepass "ci-only-ephemeral-redis-pass-32-chars!!" --save "" --appendonly no
+          for i in $(seq 1 20); do
+            if docker exec ci-redis env REDISCLI_AUTH="ci-only-ephemeral-redis-pass-32-chars!!" redis-cli ping | grep -qx PONG; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+
+      - name: Run Redis cache, distributed rate-limit & cross-replica Socket.IO integration tests
+        env:
+          CI_REDIS_HOST: 127.0.0.1
+          CI_REDIS_PORT: '6379'
+          CI_REDIS_PASSWORD: ci-only-ephemeral-redis-pass-32-chars!!
+        run: node --test scripts/ci/redis-socket-integration.test.cjs
+
+      - name: Stop isolated CI Redis container
+        if: always()
+        run: docker rm -f ci-redis || true
 
       - name: Production dependency audit gate (CRITICAL)
         run: |
@@ -99,8 +135,8 @@ jobs:
     if: >-
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' ||
-       github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v') ||
-       github.event_name == 'workflow_dispatch')
+       github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/heads/release/') ||
+       startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     needs: quality
     environment: candidate-build
     runs-on: ubuntu-latest
@@ -253,16 +289,20 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
+          [[ -n "$VPS_SSH_KNOWN_HOSTS" ]] || { echo "VPS_SSH_KNOWN_HOSTS secret required for pinned SSH host key verification" >&2; exit 1; }
           sha256sum -c candidate-staging.sha256
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy
-          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" \
+          chmod 644 ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts "$VPS_USER@$VPS_HOST" \
             "mkdir -p /srv/inquiry/staging/releases/$GITHUB_SHA"
-          scp -i ~/.ssh/id_deploy candidate-staging.tgz candidate-staging.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/staging/releases/$GITHUB_SHA/"
-          ssh -i ~/.ssh/id_deploy "$VPS_USER@$VPS_HOST" \
+          scp -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts candidate-staging.tgz candidate-staging.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/staging/releases/$GITHUB_SHA/"
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts "$VPS_USER@$VPS_HOST" \
             "cd /srv/inquiry/staging/releases/$GITHUB_SHA && sha256sum -c candidate-staging.sha256 && tar xzf candidate-staging.tgz && sudo /usr/local/sbin/ie-release staging $GITHUB_SHA"
 
   deploy-production:
@@ -271,7 +311,9 @@ jobs:
       vars.VPS_DEPLOY_ENABLED == 'true' &&
       needs.build-and-publish.result == 'success' &&
       needs.deploy-staging.result == 'success' &&
-      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'production'))
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.target == 'production' &&
+      github.event.inputs.production_approval == 'APPROVE'
     needs: [build-and-publish, deploy-staging]
     environment: production
     runs-on: ubuntu-latest
@@ -284,14 +326,18 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
+          [[ -n "$VPS_SSH_KNOWN_HOSTS" ]] || { echo "VPS_SSH_KNOWN_HOSTS secret required for pinned SSH host key verification" >&2; exit 1; }
           sha256sum -c candidate-production.sha256
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy
-          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" \
+          chmod 644 ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts "$VPS_USER@$VPS_HOST" \
             "sudo /usr/local/sbin/ie-db-backup-restore backup production && mkdir -p /srv/inquiry/production/releases/$GITHUB_SHA"
-          scp -i ~/.ssh/id_deploy candidate-production.tgz candidate-production.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/production/releases/$GITHUB_SHA/"
-          ssh -i ~/.ssh/id_deploy "$VPS_USER@$VPS_HOST" \
+          scp -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts candidate-production.tgz candidate-production.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/production/releases/$GITHUB_SHA/"
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts "$VPS_USER@$VPS_HOST" \
             "cd /srv/inquiry/production/releases/$GITHUB_SHA && sha256sum -c candidate-production.sha256 && tar xzf candidate-production.tgz && sudo /usr/local/sbin/ie-release production $GITHUB_SHA"

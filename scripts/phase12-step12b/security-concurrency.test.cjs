@@ -85,6 +85,20 @@ let mongod = null;
 let mobileConn = null;
 let webConn = null;
 
+const validateIsolatedStep12bUri = (raw) => {
+  const url = new URL(raw);
+  if (
+    url.protocol !== 'mongodb:' ||
+    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+    url.username ||
+    url.password ||
+    !/^\/inquiryexperts_step12b_[a-zA-Z0-9_]+$/.test(url.pathname)
+  ) {
+    throw new Error('STEP12B_MONGO_URI must target an isolated loopback inquiryexperts_step12b_* database');
+  }
+  return raw;
+};
+
 test.before(async () => {
   process.env.NODE_ENV = 'test';
   process.env.REDIS_ENABLED = 'false';
@@ -93,18 +107,22 @@ test.before(async () => {
   process.env.MONITORING_ENABLED = 'false';
   process.env.DISABLE_RATE_LIMIT = 'true';
 
-  mongod = spawn(
-    mongodBin,
-    ['--bind_ip', '127.0.0.1', '--port', String(mongoPort), '--dbpath', mongoDir, '--wiredTigerCacheSizeGB', '0.25', '--quiet', '--logpath', path.join(runDir, 'mongod.log'), '--logappend'],
-    { cwd: root, windowsHide: true, stdio: 'ignore' }
-  );
-  for (let i = 0; i < 60; i++) {
-    if (await isPortOpen(mongoPort)) break;
-    await sleep(250);
+  let dbUri = `mongodb://127.0.0.1:${mongoPort}/inquiryexperts_step12b_sec`;
+  if (process.env.STEP12B_MONGO_URI) {
+    dbUri = validateIsolatedStep12bUri(process.env.STEP12B_MONGO_URI);
+  } else {
+    mongod = spawn(
+      mongodBin,
+      ['--bind_ip', '127.0.0.1', '--port', String(mongoPort), '--dbpath', mongoDir, '--wiredTigerCacheSizeGB', '0.25', '--quiet', '--logpath', path.join(runDir, 'mongod.log'), '--logappend'],
+      { cwd: root, windowsHide: true, stdio: 'ignore' }
+    );
+    for (let i = 0; i < 60; i++) {
+      if (await isPortOpen(mongoPort)) break;
+      await sleep(250);
+    }
+    assert.ok(await isPortOpen(mongoPort), 'Isolated C: mongod on 27046 must start');
   }
-  assert.ok(await isPortOpen(mongoPort), 'Isolated C: mongod on 27046 must start');
 
-  const dbUri = `mongodb://127.0.0.1:${mongoPort}/inquiryexperts_step12b_sec`;
   const mobileMongoose = require('../../mobile/backend/node_modules/mongoose');
   const webMongoose = require('../../website/backend/node_modules/mongoose');
   mobileConn = await mobileMongoose.connect(dbUri, { autoIndex: true });
