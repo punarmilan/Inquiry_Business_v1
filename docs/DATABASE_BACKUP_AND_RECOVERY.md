@@ -28,6 +28,15 @@ Implemented in [`deploy/vps/db-backup-restore.sh`](../deploy/vps/db-backup-resto
 
 `deploy/vps/db-backup-restore.sh verify-restore production` enforces a hard URI guard refusing any non-loopback or production URI (`^mongodb://127\.0\.0\.1:[0-9]+/inquiryexperts_restore_verify_[a-zA-Z0-9_]+$`), validates the archive SHA-256 checksum, decrypts in memory/protected scratch, and restores into an isolated local verification database via `mongorestore --drop`.
 
-### Required Owner Actions
-1. Confirm MongoDB Atlas backup tier/snapshots and provide least-privilege read-only backup user credentials in `/etc/ie-backup/production.env` on VPS (never in git).
-2. Configure off-host `restic` repository credentials (`RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`) and run the first live backup + `verify-restore` test before production cutover.
+### Minimum Database RBAC Permission Matrix (Least Privilege)
+
+| Principal / Role | Scope | Required Permissions | Prohibited Permissions |
+| --- | --- | --- | --- |
+| Application runtime (`mobile/backend`, `website/backend`) | Production DB only (separate staging user on `inquiry_staging`) | `readWrite` on application database (`find`, `insert`, `update`, `remove`) | `dbAdmin`, `userAdmin`, `clusterMonitor`, `restore`, cross-DB access |
+| Automated backup (`ie-db-backup-restore backup`) | Production DB | `backup` built-in role (or `read` + collection snapshot privileges in Atlas UI/API) | Write/drop permissions (`readWrite`, `dropDatabase`) |
+| Restore verification (`ie-db-backup-restore verify-restore`) | Isolated local/sandbox DB **only** (`inquiryexperts_restore_verify_*`) | `readWrite` + `dbAdmin` on the isolated verification DB | Any access to production Atlas URI or DB |
+| Approved schema index migration (`scripts/phase12/migrate-indexes.cjs`) | Target DB | `createIndex` / `collMod` scoped per release window | `dropCollection` / `dropDatabase` |
+
+### Required Owner Actions (`BLOCKED` Until Executed)
+1. Confirm MongoDB Atlas backup tier/PITR snapshots and provide least-privilege `backup`-role credentials in `/etc/ie-backup/production.env` on VPS (never in git), or grant Atlas backup console access.
+2. Configure off-host `restic` repository credentials (`RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`) and run the first live backup + isolated `verify-restore` test before production cutover. Production deployment remains **BLOCKED** until restore verification succeeds.

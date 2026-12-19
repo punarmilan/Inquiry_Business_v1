@@ -33,8 +33,9 @@ Legacy hyphenated hostnames (`app-api.inquiry.business`, `web-api.inquiry.busine
   - `redis-ratelimit` (security rate-limit counters): Separate `redis:8.4.10-alpine` pinned `@sha256:`, `noeviction`, `64mb` maxmemory / `96m` limit, internal-only `cache-internal` network, dedicated `RATE_LIMIT_REDIS_PASSWORD`.
   - Optional `mongodb` (`profiles: ["local-db"]`) and `ollama`/`ollama-model` (`profiles: ["local-ai"]`) are disabled by default for production Atlas + external/isolated AI deployments, preventing 5 GB OOM risk on the 8 GB VPS.
 - **VPS Renderer ([`deploy/vps/render.cjs`](../deploy/vps/render.cjs)):**
-  - Verified locally (`RENDER_EXIT=0`): merges `docker-compose.yml`, `docker-compose.monitoring.yml`, `nginx/nginx.conf`, and `monitoring/*` into standalone `compose.vps.json`, `gateway.vps.conf`, `prometheus.vps.yml`, `alertmanager.vps.yml`, and `collector.vps.cjs`.
+  - Verified locally for both `staging` and `production` (`ALL_YAML_VALID=true`): merges `docker-compose.yml`, `docker-compose.monitoring.yml`, `nginx/nginx.conf`, and `monitoring/*` into standalone `compose.vps.json`, `gateway.vps.conf`, plus monitoring configs when enabled.
   - Excludes local `mongodb` and `ollama` by default on `2 vCPU / 8 GB RAM` VPS (`OLLAMA_PRESENT=False`), keeps `monitoring-private` internal, binds Grafana strictly to `127.0.0.1:3005`, and routes `website-backend` Alertmanager queries over `http://alertmanager:9093`.
+  - **Lightweight Staging Budget (`1,248 MiB` total):** In `staging` (`ENABLE_STAGING_MONITORING` unset/`false`), disables duplicate `prometheus`, `grafana`, `alertmanager`, and `metrics-collector` containers and sets compact limits (`mobile-backend` `384m` x1, `website-backend` `384m` x1, `gateway` `128m`, `website-frontend` `64m`, `admin-frontend` `64m`, `redis` `128m`, `redis-ratelimit` `96m`) so staging fits safely inside the VPS's `~2.8 GB` observed free headroom alongside production without starving unrelated containers. `website/admin-frontend/src/api/client.ts` resolves `https://webapi.staging.inquiry.business` automatically when served on `admin.staging.inquiry.business`, enabling single-build artifact promotion.
 
 ---
 

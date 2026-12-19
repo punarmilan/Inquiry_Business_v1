@@ -10,6 +10,7 @@ if (!['staging', 'production'].includes(stage)) throw Error('Specify staging or 
 const domain = stage === 'staging' ? 'staging.inquiry.business' : 'inquiry.business';
 const project = 'ie-' + stage;
 const enableOllama = process.env.ENABLE_OLLAMA === 'true';
+const enableMonitoring = stage === 'production' || process.env.ENABLE_STAGING_MONITORING === 'true';
 const mobileReplicas = Number(process.env.MOBILE_REPLICAS || (stage === 'staging' ? 1 : 2));
 const webReplicas = Number(process.env.WEB_REPLICAS || 1);
 
@@ -27,26 +28,31 @@ if (!enableOllama) {
   delete base.volumes['ollama-data'];
 }
 
-Object.assign(base.volumes, mon.volumes);
-Object.assign(base.networks, mon.networks);
-delete base.networks['monitoring-private'].name;
+if (enableMonitoring) {
+  Object.assign(base.volumes, mon.volumes);
+  Object.assign(base.networks, mon.networks);
+  delete base.networks['monitoring-private'].name;
+}
 base.name = project;
 write('environment', stage + '\n');
 
 for (const [name, extra] of Object.entries(mon.services)) {
+  if (!enableMonitoring && !s[name]) continue;
   if (!s[name]) s[name] = extra;
   else {
     const app = s[name];
-    app.networks.push(...extra.networks);
-    if (extra.volumes) app.volumes = extra.volumes;
+    if (enableMonitoring) {
+      app.networks.push(...extra.networks);
+      if (extra.volumes) app.volumes = extra.volumes;
+    }
     if (extra.environment) {
       app.environment = Object.fromEntries(app.environment.map(line => {
         const i = line.indexOf('=');
         return [line.slice(0, i), line.slice(i + 1)];
       }));
-      Object.assign(app.environment, extra.environment, {
-        MONITORING_ENABLED: 'true',
-        MONITORING_METRICS_TOKEN: required('MONITORING_METRICS_TOKEN'),
+      Object.assign(app.environment, {
+        MONITORING_ENABLED: enableMonitoring ? 'true' : 'false',
+        ...(enableMonitoring ? { MONITORING_METRICS_TOKEN: required('MONITORING_METRICS_TOKEN') } : {}),
         REDIS_PASSWORD: required('REDIS_PASSWORD'),
         RATE_LIMIT_REDIS_PASSWORD: required('RATE_LIMIT_REDIS_PASSWORD'),
         TRUST_PROXY: '1',
@@ -55,6 +61,12 @@ for (const [name, extra] of Object.entries(mon.services)) {
         SOCKET_REDIS_ENABLED: 'true',
         CORS_ORIGIN: required(name === 'mobile-backend' ? 'MOBILE_CORS_ORIGIN' : 'WEB_CORS_ORIGIN'),
       });
+      if (enableMonitoring && extra.environment.MONITORING_PROMETHEUS_URL) {
+        Object.assign(app.environment, extra.environment, {
+          MONITORING_ENABLED: 'true',
+          MONITORING_METRICS_TOKEN: required('MONITORING_METRICS_TOKEN'),
+        });
+      }
       if (name === 'mobile-backend' && !enableOllama) {
         app.environment.OLLAMA_BASE_URL = required('OLLAMA_BASE_URL');
       }
@@ -62,7 +74,9 @@ for (const [name, extra] of Object.entries(mon.services)) {
   }
 }
 
-s['website-backend'].environment.MONITORING_ALERTMANAGER_URL = 'http://alertmanager:9093';
+if (enableMonitoring) {
+  s['website-backend'].environment.MONITORING_ALERTMANAGER_URL = 'http://alertmanager:9093';
+}
 s.redis.environment = { REDIS_PASSWORD: required('REDIS_PASSWORD') };
 s['redis-ratelimit'].environment = { REDIS_PASSWORD: required('RATE_LIMIT_REDIS_PASSWORD') };
 for (const name of ['mobile-backend', 'website-backend', 'website-frontend', 'admin-frontend']) {
@@ -70,15 +84,23 @@ for (const name of ['mobile-backend', 'website-backend', 'website-frontend', 'ad
   delete app.build;
   delete app.profiles;
   app.image = required(name.toUpperCase().replaceAll('-', '_') + '_IMAGE');
+  if (name.endsWith('backend') && stage === 'staging') {
+    app.mem_limit = '384m';
+  }
   if (name.endsWith('frontend')) {
-    app.mem_limit = '128m';
+    app.mem_limit = stage === 'staging' ? '64m' : '128m';
     app.cpus = 0.25;
     app.healthcheck = { test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/'], interval: '15s', timeout: '5s', retries: 3 };
   }
 }
 
+if (stage === 'staging') {
+  s.redis.mem_limit = '128m';
+  s['redis-ratelimit'].mem_limit = '96m';
+}
+
 s.gateway.image = required('GATEWAY_IMAGE');
-s.gateway.mem_limit = '256m';
+s.gateway.mem_limit = stage === 'staging' ? '128m' : '256m';
 s.gateway.cpus = 0.5;
 s.gateway.volumes = ['./gateway.vps.conf:/etc/nginx/nginx.conf:ro'];
 s.gateway.healthcheck = { test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8082/nginx_status'], interval: '15s', timeout: '5s', retries: 3 };
@@ -89,15 +111,16 @@ if (enableOllama) {
   delete s['ollama-model'].profiles;
 }
 
-s.prometheus.mem_limit = '512m';
-s.grafana.mem_limit = '256m';
-if (stage === 'production') {
-  s.grafana.environment.GF_SERVER_ROOT_URL = 'https://monitor.inquiry.business';
+if (enableMonitoring) {
+  s.prometheus.mem_limit = '512m';
+  s.grafana.mem_limit = '256m';
+  if (stage === 'production') {
+    s.grafana.environment.GF_SERVER_ROOT_URL = 'https://monitor.inquiry.business';
+  }
+  s['metrics-collector'].image = s['mobile-backend'].image;
+  s['metrics-collector'].volumes.push(privateDir + '/ratelimit-password:/run/secrets/ratelimit-password:ro');
+  s.alertmanager.volumes.push(privateDir + '/notify-url:/run/secrets/notify-url:ro');
 }
-
-s['metrics-collector'].image = s['mobile-backend'].image;
-s['metrics-collector'].volumes.push(privateDir + '/ratelimit-password:/run/secrets/ratelimit-password:ro');
-s.alertmanager.volumes.push(privateDir + '/notify-url:/run/secrets/notify-url:ro');
 
 for (const [name, app] of Object.entries(s)) {
   delete app.profiles;
@@ -113,34 +136,39 @@ for (const [name, app] of Object.entries(s)) {
 
 s.gateway.ports = [stage === 'staging' ? '127.0.0.1:8089:80' : '127.0.0.1:8088:80'];
 
-const prom = JSON.parse(read('monitoring/prometheus.yml'));
-prom.alerting.alertmanagers[0].basic_auth.username = 'monitoring-alert';
-prom.scrape_configs.find(j => j.job_name === 'prometheus').basic_auth.username = 'monitoring-prom';
-const job = prom.scrape_configs.find(j => j.job_name === 'backends');
-delete job.file_sd_configs;
-job.static_configs = [];
-
-for (const [service, count, port] of [['mobile-backend', mobileReplicas, 5000], ['website-backend', webReplicas, 5001]]) {
+for (const [service, count] of [['mobile-backend', mobileReplicas], ['website-backend', webReplicas]]) {
   s[service].deploy = { replicas: count };
-  for (let i = 1; i <= count; i++) {
-    const instance = service + '-' + i;
-    job.static_configs.push({ targets: [project + '-' + instance + ':' + port], labels: { service, instance, platform: 'linux_container' } });
-  }
 }
 
-write('prometheus.vps.yml', prom);
-s.prometheus.volumes[0] = './prometheus.vps.yml:/etc/prometheus/prometheus.yml:ro';
+if (enableMonitoring) {
+  const prom = JSON.parse(read('monitoring/prometheus.yml'));
+  prom.alerting.alertmanagers[0].basic_auth.username = 'monitoring-alert';
+  prom.scrape_configs.find(j => j.job_name === 'prometheus').basic_auth.username = 'monitoring-prom';
+  const job = prom.scrape_configs.find(j => j.job_name === 'backends');
+  delete job.file_sd_configs;
+  job.static_configs = [];
 
-const am = JSON.parse(read('monitoring/alertmanager.yml'));
-am.route.receiver = 'oncall';
-am.receivers = [{ name: 'oncall', webhook_configs: [{ url_file: '/run/secrets/notify-url', send_resolved: true }] }];
-write('alertmanager.vps.yml', am);
-s.alertmanager.volumes[0] = './alertmanager.vps.yml:/etc/alertmanager/alertmanager.yml:ro';
+  for (const [service, count, port] of [['mobile-backend', mobileReplicas, 5000], ['website-backend', webReplicas, 5001]]) {
+    for (let i = 1; i <= count; i++) {
+      const instance = service + '-' + i;
+      job.static_configs.push({ targets: [project + '-' + instance + ':' + port], labels: { service, instance, platform: 'linux_container' } });
+    }
+  }
 
-const collector = read('monitoring/collector-server.cjs').replace("const secretFile='/run/secrets/redis-password'", "const secretFile=role==='ratelimit'?'/run/secrets/ratelimit-password':'/run/secrets/redis-password'");
-if (!collector.includes('/run/secrets/ratelimit-password')) throw Error('Collector contract changed');
-write('collector.vps.cjs', collector);
-s['metrics-collector'].volumes[0] = './collector.vps.cjs:/source/monitoring/collector-server.cjs:ro';
+  write('prometheus.vps.yml', prom);
+  s.prometheus.volumes[0] = './prometheus.vps.yml:/etc/prometheus/prometheus.yml:ro';
+
+  const am = JSON.parse(read('monitoring/alertmanager.yml'));
+  am.route.receiver = 'oncall';
+  am.receivers = [{ name: 'oncall', webhook_configs: [{ url_file: '/run/secrets/notify-url', send_resolved: true }] }];
+  write('alertmanager.vps.yml', am);
+  s.alertmanager.volumes[0] = './alertmanager.vps.yml:/etc/alertmanager/alertmanager.yml:ro';
+
+  const collector = read('monitoring/collector-server.cjs').replace("const secretFile='/run/secrets/redis-password'", "const secretFile=role==='ratelimit'?'/run/secrets/ratelimit-password':'/run/secrets/redis-password'");
+  if (!collector.includes('/run/secrets/ratelimit-password')) throw Error('Collector contract changed');
+  write('collector.vps.cjs', collector);
+  s['metrics-collector'].volumes[0] = './collector.vps.cjs:/source/monitoring/collector-server.cjs:ro';
+}
 
 const gateway = read('nginx/nginx.conf')
   .replaceAll(/ [\w.]*smartdial\.online/g, '')

@@ -39,7 +39,7 @@
     "json2csv": "^6.0.0-alpha.2",
     "jsonwebtoken": "^9.0.2",
     "jszip": "3.10.2",
-    "mongoose": "^8.9.5",
+    "mongoose": "^9.13.6",
     "morgan": "^1.10.0",
     "multer": "^2.5.0",
     "redis": "6.4.0",

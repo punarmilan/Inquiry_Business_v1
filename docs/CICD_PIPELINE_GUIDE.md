@@ -26,15 +26,17 @@ Runs on `ubuntu-latest` with an isolated `mongo:7` service container (`127.0.0.1
 6. Production dependency vulnerability audit (`npm audit --omit=dev --audit-level=critical`).
 
 ### Job 2: `build-and-publish` (Build Once, Scan & Sign Artifacts)
-- Gated on `quality` success (`environment: candidate-build`, least-privilege `contents: read`).
-- Builds `linux/amd64` Docker images for `mobile-backend`, `website-backend`, `website-frontend`, and `admin-frontend` (`VITE_API_BASE_URL=https://webapi.inquiry.business` for production or `https://webapi.staging.inquiry.business` for staging).
-- Scans backend images with **Trivy** (`aquasecurity/trivy-action@0.30.0`, `CRITICAL,HIGH`).
+- Gated on `quality` success (`environment: candidate-build`, least-privilege `contents: read`, plus enforcing `npm audit --omit=dev --audit-level=critical` across all 5 packages).
+- Builds `linux/amd64` Docker images **once** for `mobile-backend`, `website-backend`, `website-frontend`, and `admin-frontend` (staging admin runtime switches API origin at runtime via `client.ts`).
+- Scans all 4 built images with **Trivy** (`aquasecurity/trivy-action@0.30.0`, `CRITICAL`, `ignore-unfixed: true`, `exit-code: '1'`).
 - Verifies pushed immutable `@sha256:` digests via `docker buildx imagetools inspect`.
-- Generates standalone `compose.vps.json`, `gateway.vps.conf`, `prometheus.vps.yml`, `alertmanager.vps.yml`, `collector.vps.cjs` via [`deploy/vps/render.cjs`](../deploy/vps/render.cjs), packages `candidate.tgz` + `candidate.sha256`, and uploads release artifacts (`release-bundle-${{ github.sha }}`).
+- Renders standalone `staging` & `production` Compose/gateway bundles from the same `images.env` via [`deploy/vps/render.cjs`](../deploy/vps/render.cjs), packages `candidate-staging.tgz` and `candidate-production.tgz` with `.sha256` checksums, and uploads `release-bundle-${{ github.sha }}`.
 
 ### Job 3 & Job 4: `deploy-staging` & `deploy-production`
 - Requires repository variable `VPS_DEPLOY_ENABLED=true` and environment secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`.
-- Downloads and SHA-256 checks `candidate.tgz`, transfers to `/srv/inquiry/<stage>/releases/<sha>`, triggers pre-deploy backup (`ie-db-backup-restore backup production` for prod), and invokes root-owned `/usr/local/sbin/ie-release <stage> <sha>`.
+- `deploy-staging` runs before production (`workflow_dispatch`, `staging` branch, or `v*.*.*` tags) and runs live gateway smoke checks.
+- `deploy-production` sets `needs: [build-and-publish, deploy-staging]` (`needs.deploy-staging.result == 'success'` required — failed staging deployment **cannot** trigger production deployment) and pauses for **manual approval** in GitHub's `production` environment.
+- Transfers and SHA-256 checks `candidate-<stage>.tgz`, triggers pre-deploy backup (`ie-db-backup-restore backup production` for prod), and invokes root-owned `/usr/local/sbin/ie-release <stage> <sha>`.
 - [`deploy/vps/release.sh`](../deploy/vps/release.sh) runs container health waits (`--wait-timeout 600`), `gateway nginx -t`, and live HTTP `200` checks across all routes; any failure automatically calls `rollback_app()` without touching the database.
 
 ---

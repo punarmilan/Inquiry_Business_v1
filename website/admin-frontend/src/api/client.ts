@@ -5,7 +5,15 @@ type RefreshResponse = {
   refreshToken: string;
 };
 
-const client = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL });
+const resolveApiBaseUrl = () => {
+  if (typeof window !== 'undefined' && window.location.hostname === 'admin.staging.inquiry.business') {
+    return 'https://webapi.staging.inquiry.business';
+  }
+  return import.meta.env.VITE_API_BASE_URL;
+};
+
+const apiBaseUrl = resolveApiBaseUrl();
+const client = axios.create({ baseURL: apiBaseUrl });
 
 let accessToken: string | null = null;
 let refreshInFlight: Promise<RefreshResponse> | null = null;
@@ -16,7 +24,7 @@ export const setAccessToken = (token: string | null) => {
 const refreshAccessToken = async (refreshToken: string): Promise<RefreshResponse> => {
   if (!refreshInFlight) {
     refreshInFlight = axios
-      .post<{ success: true } & RefreshResponse>(`${import.meta.env.VITE_API_BASE_URL}/auth/refresh`, {
+      .post<{ success: true } & RefreshResponse>(`${apiBaseUrl}/auth/refresh`, {
         refreshToken,
       }, { timeout: 15000 })
       .then(({ data }) => {

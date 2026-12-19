@@ -87,11 +87,11 @@ jobs:
           node --test scripts/phase12/pagination-bounds.test.cjs scripts/phase12/frontend-pagination.test.cjs scripts/phase12/index-migration.test.cjs scripts/phase12/acceptance.test.cjs
           node --test scripts/phase12-step10/config.test.cjs scripts/phase12-step10/observability.test.cjs scripts/phase12-step10/app-metrics.test.cjs scripts/phase12-step10/semantic-diagnostics.test.cjs
 
-      - name: Production dependency audit summary
+      - name: Production dependency audit gate (CRITICAL)
         run: |
           for pkg in mobile/backend website/backend website/frontend website/admin-frontend mobile/frontend; do
             echo "=== npm audit ($pkg) ==="
-            npm --prefix "$pkg" audit --omit=dev --audit-level=critical || true
+            npm --prefix "$pkg" audit --omit=dev --audit-level=critical
           done
 
   build-and-publish:
@@ -142,9 +142,6 @@ jobs:
           set -euo pipefail
           stage="${{ steps.meta.outputs.stage }}"
           web_api="https://webapi.inquiry.business"
-          if [[ "$stage" == "staging" ]]; then
-            web_api="https://webapi.staging.inquiry.business"
-          fi
           release_tag="${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::12}"
 
           printf 'GATEWAY_IMAGE=%s\n' "${GATEWAY_IMAGE:-nginx:alpine}" > images.env
@@ -177,37 +174,63 @@ jobs:
           build_one website-frontend website/frontend website/frontend
           build_one admin-frontend website/admin-frontend .
 
-      - name: Vulnerability scan built images with Trivy
+      - name: Trivy scan mobile-backend
         uses: aquasecurity/trivy-action@0.30.0
         with:
           image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-mobile-backend:candidate-${{ github.sha }}'
           format: 'table'
-          exit-code: '0'
-          severity: 'CRITICAL,HIGH'
-
-      - name: Vulnerability scan website backend image with Trivy
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL'
+      - name: Trivy scan website-backend
         uses: aquasecurity/trivy-action@0.30.0
         with:
           image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-website-backend:candidate-${{ github.sha }}'
           format: 'table'
-          exit-code: '0'
-          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL'
+      - name: Trivy scan website-frontend
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-website-frontend:candidate-${{ github.sha }}'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL'
+      - name: Trivy scan admin-frontend
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-admin-frontend:candidate-${{ github.sha }}'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL'
 
-      - name: Render deployment manifest bundle & candidate-images.env
+      - name: Render staging & production bundles from identical immutable digests
         run: |
           set -euo pipefail
           npm ci --prefix mobile/frontend --ignore-scripts
-          node deploy/vps/render.cjs "${{ steps.meta.outputs.stage }}"
           grep -E '^(MOBILE_BACKEND|WEBSITE_BACKEND)_IMAGE=' images.env | sed -E 's/_BACKEND_IMAGE=/_IMAGE=/' > candidate-images.env
-          tar czf candidate.tgz images.env environment compose.vps.json gateway.vps.conf prometheus.vps.yml alertmanager.vps.yml collector.vps.cjs monitoring/alerts.yml monitoring/grafana deploy/vps
-          sha256sum candidate.tgz > candidate.sha256
+          for target_stage in staging production; do
+            node deploy/vps/render.cjs "$target_stage"
+            files=(images.env environment compose.vps.json gateway.vps.conf deploy/vps)
+            if [[ -f prometheus.vps.yml ]]; then
+              files+=(prometheus.vps.yml alertmanager.vps.yml collector.vps.cjs monitoring/alerts.yml monitoring/grafana)
+            fi
+            tar czf "candidate-$target_stage.tgz" "${files[@]}"
+            sha256sum "candidate-$target_stage.tgz" > "candidate-$target_stage.sha256"
+            rm -f environment compose.vps.json gateway.vps.conf prometheus.vps.yml alertmanager.vps.yml collector.vps.cjs
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-bundle-${{ github.sha }}
           path: |
-            candidate.tgz
-            candidate.sha256
+            candidate-staging.tgz
+            candidate-staging.sha256
+            candidate-production.tgz
+            candidate-production.sha256
             candidate-images.env
             candidate-digests.txt
           if-no-files-found: error
@@ -216,7 +239,8 @@ jobs:
     name: Deploy to Staging (Automatic Integration)
     if: >-
       vars.VPS_DEPLOY_ENABLED == 'true' &&
-      (github.ref == 'refs/heads/staging' || (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'staging'))
+      (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v') ||
+       (github.event_name == 'workflow_dispatch' && github.event.inputs.target != 'build-only'))
     needs: build-and-publish
     environment: staging
     runs-on: ubuntu-latest
@@ -231,22 +255,24 @@ jobs:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
           set -euo pipefail
-          sha256sum -c candidate.sha256
+          sha256sum -c candidate-staging.sha256
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
           ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" \
             "mkdir -p /srv/inquiry/staging/releases/$GITHUB_SHA"
-          scp -i ~/.ssh/id_deploy candidate.tgz candidate.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/staging/releases/$GITHUB_SHA/"
+          scp -i ~/.ssh/id_deploy candidate-staging.tgz candidate-staging.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/staging/releases/$GITHUB_SHA/"
           ssh -i ~/.ssh/id_deploy "$VPS_USER@$VPS_HOST" \
-            "cd /srv/inquiry/staging/releases/$GITHUB_SHA && sha256sum -c candidate.sha256 && tar xzf candidate.tgz && sudo /usr/local/sbin/ie-release staging $GITHUB_SHA"
+            "cd /srv/inquiry/staging/releases/$GITHUB_SHA && sha256sum -c candidate-staging.sha256 && tar xzf candidate-staging.tgz && sudo /usr/local/sbin/ie-release staging $GITHUB_SHA"
 
   deploy-production:
     name: Deploy to Production (Manual Approval Gate)
     if: >-
       vars.VPS_DEPLOY_ENABLED == 'true' &&
+      needs.build-and-publish.result == 'success' &&
+      needs.deploy-staging.result == 'success' &&
       (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'production'))
-    needs: build-and-publish
+    needs: [build-and-publish, deploy-staging]
     environment: production
     runs-on: ubuntu-latest
     steps:
@@ -260,12 +286,12 @@ jobs:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
           set -euo pipefail
-          sha256sum -c candidate.sha256
+          sha256sum -c candidate-production.sha256
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
           ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" \
             "sudo /usr/local/sbin/ie-db-backup-restore backup production && mkdir -p /srv/inquiry/production/releases/$GITHUB_SHA"
-          scp -i ~/.ssh/id_deploy candidate.tgz candidate.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/production/releases/$GITHUB_SHA/"
+          scp -i ~/.ssh/id_deploy candidate-production.tgz candidate-production.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/production/releases/$GITHUB_SHA/"
           ssh -i ~/.ssh/id_deploy "$VPS_USER@$VPS_HOST" \
-            "cd /srv/inquiry/production/releases/$GITHUB_SHA && sha256sum -c candidate.sha256 && tar xzf candidate.tgz && sudo /usr/local/sbin/ie-release production $GITHUB_SHA"
+            "cd /srv/inquiry/production/releases/$GITHUB_SHA && sha256sum -c candidate-production.sha256 && tar xzf candidate-production.tgz && sudo /usr/local/sbin/ie-release production $GITHUB_SHA"

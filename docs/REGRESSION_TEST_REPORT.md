@@ -9,16 +9,16 @@
 
 | Suite / Command | Scope & Conditions | Total | Passed | Failed | Skipped | Status |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| `scripts/quality-check.ps1` (incl. `mobile/backend/tests/*.test.js`, `tsc`, `website/frontend` build, `website/admin-frontend` build & lint) | Standard sandbox; secret check, JS syntax parse, unit/security/env-precedence tests | 154 | 154 | 0 | 0 | `VERIFIED` (`QC_EXIT=0`; 5 pre-existing admin lint warnings) |
-| `website/backend/tests/*.test.js` | Isolated `mongod.exe` on `127.0.0.1:27038` with `PHASE8_TEST_MONGO` set (`ui-campaign.integration.test.js` executed, NOT skipped) | 128 | 128 | 0 | 0 | `VERIFIED` (`WB_EXIT=0`) |
+| `scripts/quality-check.ps1` (incl. `mobile/backend/tests/*.test.js`, `tsc`, `website/frontend` build, `website/admin-frontend` build & lint) | Standard sandbox; secret check, JS syntax parse, unit/security/env-precedence tests (with `mongoose@^9.13.6` & `zod@^4.6.7`) | 154 | 154 | 0 | 0 | `VERIFIED` (`QC_EXIT=0`; 5 pre-existing admin lint warnings) |
+| `website/backend/tests/*.test.js` | Isolated `mongod.exe` on `127.0.0.1:27038` with `PHASE8_TEST_MONGO` set (`ui-campaign.integration.test.js` executed + `loadExcelWorkbook` ZIP traversal test, `mongoose@^9.13.6`) | 129 | 129 | 0 | 0 | `VERIFIED` (`WB_EXIT=0`) |
 | `mobile/frontend/tests/*.cjs` | Unit/component tests incl. `scroll-and-location-fixes.test.cjs` & `dynamic-ui-runtime.test.cjs` (`api.inquiry.business`) | 113 | 113 | 0 | 0 | `VERIFIED` (`MF_TESTS_EXIT=0`) |
-| `website/admin-frontend` tests (`offerTemplateJsonTools.test.ts` + `scripts/dynamic-ui.test.cjs`) | Template JSON tools + dynamic UI editor merge/compatibility suites | 29 | 29 | 0 | 0 | `VERIFIED` (`5/5` + `24/24`) |
-| `website/frontend` Vitest (`npm test`) | Installed lockfile deps via `npm ci`; jsdom route/animation/scroll tests | 13 | 13 | 0 | 0 | `VERIFIED` (`WF_TEST=0`) |
-| `scripts/phase12` isolated MongoDB (`index-migration`, `acceptance`, `http-pagination`) | Isolated `127.0.0.1:27038` cursor pagination + index conflict/repeatability | 4 | 4 | 0 | 0 | `VERIFIED` (`PHASE12_MONGO_EXIT=0`, `audit-indexes.cjs` `conflicts: 0`) |
-| Phase 12 static + Step 10 telemetry/config (`pagination-bounds`, `frontend-pagination`, `step2/frontend`, `step4/monitor`, `step10/{config,observability,app-metrics,semantic-diagnostics}`) | Standard sandbox after LF normalization via `.gitattributes` | 32 | 32 | 0 | 0 | `VERIFIED` (`SHARED_PASSING_EXIT=0`) |
-| `scripts/phase12-step12b/security-concurrency.test.cjs` | Isolated `.local-mongo` on `127.0.0.1:27046` (OTP race, Razorpay unique payment/wallet race, JWT refresh reuse/RBAC) | 3 | 3 | 0 | 0 | `VERIFIED` (`STEP12B_EXIT=0`) |
-| **Executable Suite Totals (Deduplicated)** | — | **476** | **476** | **0** | **0** | `VERIFIED` |
-| `scripts/phase12-step3/stability.test.cjs` | Isolated `.local-mongo` (`27041` / `27042`) | 5 | 4 | **1** | 0 | `FAILED` (`Task 3, 4, 5 & 7` hit `MongoWaitQueueTimeoutError` on `slowOp` at `stability.test.cjs:167` under `maxPoolSize=1` + `120ms` wait queue contention) |
+| `website/admin-frontend` tests (`offerTemplateJsonTools.test.ts` + `scripts/dynamic-ui.test.cjs`) | Template JSON tools + dynamic UI editor merge/compatibility suites (`zod@^4.6.7`) | 29 | 29 | 0 | 0 | `VERIFIED` (`5/5` + `24/24`) |
+| `website/frontend` Vitest (`npm test`) | Installed lockfile deps; jsdom route/animation/scroll tests (`0` vulns) | 13 | 13 | 0 | 0 | `VERIFIED` (`WF_TEST=0`) |
+| `scripts/phase12` isolated MongoDB (`index-migration`, `acceptance`, `http-pagination`) | Isolated `127.0.0.1:27038` cursor pagination + index conflict/repeatability | 4 | 4 | 0 | 0 | `VERIFIED` (`audit-indexes.cjs` `conflicts: 0`) |
+| Phase 12 static + Step 2/4/10 telemetry & config (`pagination-bounds`, `frontend-pagination`, `step2/frontend`, `step4/monitor`, `step10/{config,observability,app-metrics,semantic-diagnostics}`) | Standard sandbox after LF normalization via `.gitattributes` | 32 | 32 | 0 | 0 | `VERIFIED` (combined Phase 12 + Step 2/4/10 runner: `36/36`) |
+| `scripts/phase12-step12b/security-concurrency.test.cjs` | Isolated `.local-mongo` (`STEP12B_TEST_DIR`, OTP race, Razorpay unique payment/wallet race, JWT refresh reuse/RBAC) | 3 | 3 | 0 | 0 | `VERIFIED` |
+| `scripts/phase12-step3/stability.test.cjs` | Isolated `.local-mongo` — fixed `db.js` `autoCreate: false` (eliminated 29 startup `createCollection` checkouts saturating `maxPoolSize=1`) & `stability.test.cjs:238` `.limit(1)` | 5 | 5 | 0 | 0 | `VERIFIED` (`3/3` consecutive runs + final run `5/5`, `0` fail) |
+| **Executable Suite Totals (Observed Post-Edit)** | — | **482** | **482** | **0** | **0** | `VERIFIED` |
 
 ---
 

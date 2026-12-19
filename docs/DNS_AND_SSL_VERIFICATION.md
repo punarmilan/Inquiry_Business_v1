@@ -31,8 +31,8 @@
 
 ## 3. Required Remediation on VPS (Pending Owner Approval)
 
-1. Preserve existing VPS Nginx configuration via timestamped backup before edits; do not alter any `lovenzea.*` vhosts.
-2. Expand the production Let's Encrypt certificate (`certbot certonly --nginx` / `--webroot`) to include SANs: `inquiry.business`, `www.inquiry.business`, `api.inquiry.business`, `admin.inquiry.business`, `webapi.inquiry.business`, `monitor.inquiry.business`.
-3. Provision a separate Let's Encrypt certificate (`ie-staging`) for `staging.inquiry.business` (and `api.staging.inquiry.business`, `webapi.staging.inquiry.business`, `admin.staging.inquiry.business` if DNS subdomains are added).
-4. Install approved host vhosts from [`deploy/vps/edge.production.conf`](../deploy/vps/edge.production.conf) and [`deploy/vps/edge.staging.conf`](../deploy/vps/edge.staging.conf), validate with `nginx -t`, and reload Nginx without downtime.
-5. Verify HTTP->HTTPS redirects, canonical `www.inquiry.business` 301 redirect, valid TLS chain, and HTTP `200` on `api.inquiry.business/health/ready` and `webapi.inquiry.business/health/ready`.
+1. **Detect Reverse Proxy Owner First (Read-Only):** Confirm on `187.127.132.81` whether host `nginx` or a co-hosted Docker edge proxy (such as `lovenzea-gateway`) binds ports `80/443`, and preserve all co-hosted sites/certs (`lovenzea.*`, etc.) via timestamped `/etc/nginx` backup before any edit.
+2. **Certificate SANs vs DNS Alignment:** Expand the production Let's Encrypt certificate (`certbot certonly`) to include SANs: `inquiry.business`, `www.inquiry.business`, `api.inquiry.business`, `admin.inquiry.business`, `webapi.inquiry.business`, `monitor.inquiry.business`.
+3. **Separate Staging Cert (`ie-staging`):** Request Let's Encrypt cert for `staging.inquiry.business` (and add DNS `A` records for `admin.staging.inquiry.business`, `api.staging.inquiry.business`, `webapi.staging.inquiry.business` before requesting SANs for those subdomains, or test staging subdomains via SSH loopback / `--resolve`).
+4. **Install Approved Host Vhosts & Rollback Ready:** Install [`deploy/vps/edge.production.conf`](../deploy/vps/edge.production.conf) and [`deploy/vps/edge.staging.conf`](../deploy/vps/edge.staging.conf), validate strictly with `sudo nginx -t` before `sudo systemctl reload nginx` (restoring backup + `nginx -t && systemctl reload nginx` on any failure).
+5. **Post-Reload Verification:** Confirm HTTP->HTTPS redirects, canonical `www.inquiry.business` 301 redirect, valid TLS chain, `401` Basic Auth gate on `monitor.inquiry.business` & `staging.inquiry.business`, and HTTP `200` on `api.inquiry.business/health/ready` and `webapi.inquiry.business/health/ready`.
