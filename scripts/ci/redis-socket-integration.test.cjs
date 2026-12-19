@@ -79,8 +79,8 @@ test('Live Redis cache coalescing, distributed rate limit across replicas, and c
       REDIS_HOST: redisHost,
       REDIS_PORT: String(redisPort),
       REDIS_PASSWORD: redisPassword,
-      REDIS_DATABASE: '0',
-      CACHE_NAMESPACE: ns + ':cache',
+      REDIS_DB: '0',
+      CACHE_NAMESPACE: ns + '-cache',
     }),
   });
   const cacheB = core.createCache({
@@ -90,8 +90,8 @@ test('Live Redis cache coalescing, distributed rate limit across replicas, and c
       REDIS_HOST: redisHost,
       REDIS_PORT: String(redisPort),
       REDIS_PASSWORD: redisPassword,
-      REDIS_DATABASE: '0',
-      CACHE_NAMESPACE: ns + ':cache',
+      REDIS_DB: '0',
+      CACHE_NAMESPACE: ns + '-cache',
     }),
   });
   const rlA = core.createRateLimitService({
@@ -128,9 +128,14 @@ test('Live Redis cache coalescing, distributed rate limit across replicas, and c
 
   // 1. Distributed cache coalescing & hit sharing across independent replicas
   let dbLoads = 0;
+  const loadCity = async () => {
+    dbLoads += 1;
+    await new Promise((r) => setTimeout(r, 25));
+    return [{ name: 'Pune' }];
+  };
   const [resA, resB] = await Promise.all([
-    cacheA.remember({ scope: 'cities', dimensions: { v: 1 }, ttlMs: 10000, load: async () => (++dbLoads, [{ name: 'Pune' }]) }),
-    cacheB.remember({ scope: 'cities', dimensions: { v: 1 }, ttlMs: 10000, load: async () => (++dbLoads, [{ name: 'Pune' }]) }),
+    cacheA.remember({ scope: 'cities', dimensions: { v: 1 }, ttlMs: 10000, load: loadCity }),
+    cacheB.remember({ scope: 'cities', dimensions: { v: 1 }, ttlMs: 10000, load: loadCity }),
   ]);
   assert.equal(dbLoads, 1);
   assert.deepEqual(resA, [{ name: 'Pune' }]);
@@ -189,16 +194,22 @@ test('Live Redis cache coalescing, distributed rate limit across replicas, and c
   ]);
   const port2 = srv2.address().port;
 
-  io2.on('connection', (sock) => {
-    sock.join('room:alpha');
+  let resolveJoined;
+  const joined = new Promise((resolve) => { resolveJoined = resolve; });
+  io2.on('connection', async (sock) => {
+    await sock.join('room:alpha');
+    resolveJoined();
   });
 
   clientSock = ioClient(`http://127.0.0.1:${port2}`, { transports: ['websocket'], reconnection: false });
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Socket client connect timeout')), 5000);
-    clientSock.once('connect', () => { clearTimeout(timer); resolve(); });
-    clientSock.once('connect_error', (err) => { clearTimeout(timer); reject(err); });
-  });
+  await Promise.all([
+    joined,
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Socket client connect timeout')), 5000);
+      clientSock.once('connect', () => { clearTimeout(timer); resolve(); });
+      clientSock.once('connect_error', (err) => { clearTimeout(timer); reject(err); });
+    }),
+  ]);
 
   // Give adapter subscription join 150ms to propagate through Redis
   await new Promise((r) => setTimeout(r, 150));
