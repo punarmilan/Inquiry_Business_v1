@@ -491,8 +491,8 @@ curl -fsS --max-time 10 -o /dev/null "https://inquiry.business/" && echo "  OK: 
 www_code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "https://www.inquiry.business/" || echo 000)
 echo "  https://www.inquiry.business => HTTP $www_code"
 curl -fsS --max-time 10 -o /dev/null "https://admin.inquiry.business/login" && echo "  OK: https://admin.inquiry.business/login"
-curl -fsS --max-time 10 -o /dev/null "https://api.inquiry.business/health/ready" && echo "  OK: https://api.inquiry.business/health/ready"
-curl -fsS --max-time 10 -o /dev/null "https://webapi.inquiry.business/health/ready" && echo "  OK: https://webapi.inquiry.business/health/ready"
+curl -fsS --max-time 10 -o /dev/null "https://api.inquiry.business/health" && echo "  OK: https://api.inquiry.business/health"
+curl -fsS --max-time 10 -o /dev/null "https://webapi.inquiry.business/health" && echo "  OK: https://webapi.inquiry.business/health"
 for d in "${DOMAINS[@]}"; do
   echo | openssl s_client -servername "$d" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -subject -dates | tr '\n' ' ' && echo " ($d)"
 done

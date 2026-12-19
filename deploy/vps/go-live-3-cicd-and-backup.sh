@@ -18,10 +18,11 @@ for bin in docker curl openssl sha256sum visudo; do
 done
 
 echo "[1/5] Syncing verified ops manifests from release/candidate-v1 & installing root wrappers..."
+[[ -d "$IE_DIR/.git" ]] || { echo "ERROR: Missing git checkout at $IE_DIR." >&2; exit 1; }
 (
   cd "$IE_DIR"
-  git fetch origin release/candidate-v1
-  git checkout FETCH_HEAD -- deploy/vps docker-compose.yml docker-compose.monitoring.yml monitoring
+  git -c safe.directory="$IE_DIR" fetch origin release/candidate-v1
+  git -c safe.directory="$IE_DIR" checkout FETCH_HEAD -- deploy/vps docker-compose.yml docker-compose.monitoring.yml monitoring
 )
 for pair in \
   "deploy/vps/release.sh:/usr/local/sbin/ie-release" \
@@ -45,10 +46,11 @@ install -d -m 755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /srv/inquiry/staging/relea
 KEY_FILE="/root/ie-backups/iedeploy_ed25519"
 if [[ ! -f "$KEY_FILE" ]]; then
   ssh-keygen -t ed25519 -N "" -C "github-actions-iedeploy" -f "$KEY_FILE" >/dev/null
-  cat "${KEY_FILE}.pub" >> "/home/$DEPLOY_USER/.ssh/authorized_keys"
-  chmod 600 "$KEY_FILE" "/home/$DEPLOY_USER/.ssh/authorized_keys"
-  chown "$DEPLOY_USER:$DEPLOY_USER" "/home/$DEPLOY_USER/.ssh/authorized_keys"
 fi
+touch "/home/$DEPLOY_USER/.ssh/authorized_keys"
+grep -qxFf "${KEY_FILE}.pub" "/home/$DEPLOY_USER/.ssh/authorized_keys" || cat "${KEY_FILE}.pub" >> "/home/$DEPLOY_USER/.ssh/authorized_keys"
+chmod 600 "$KEY_FILE" "/home/$DEPLOY_USER/.ssh/authorized_keys"
+chown "$DEPLOY_USER:$DEPLOY_USER" "/home/$DEPLOY_USER/.ssh/authorized_keys"
 
 cat > /etc/sudoers.d/iedeploy <<EOF
 $DEPLOY_USER ALL=(root) NOPASSWD: /usr/local/sbin/ie-release *, /usr/local/sbin/ie-db-backup-restore *

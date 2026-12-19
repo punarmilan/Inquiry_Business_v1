@@ -47,9 +47,10 @@ echo "Available RAM before pull: ${avail_mb} MiB"
 source "$BACKUP_DIR/pre-cutover-images.env"
 
 echo "[1/5] Syncing latest Compose/Nginx/Monitoring manifests & preserving existing secrets..."
+[[ -d "$IE_DIR/.git" ]] || { echo "ERROR: Missing git checkout at $IE_DIR." >&2; exit 1; }
 cd "$IE_DIR"
-git fetch origin release/candidate-v1
-git checkout FETCH_HEAD -- docker-compose.yml docker-compose.monitoring.yml monitoring deploy/vps
+git -c safe.directory="$IE_DIR" fetch origin release/candidate-v1
+git -c safe.directory="$IE_DIR" checkout FETCH_HEAD -- docker-compose.yml docker-compose.monitoring.yml monitoring deploy/vps
 SECRETS_ENV="$IE_DIR/.env.production.runtime"
 if [[ ! -f "$SECRETS_ENV" ]]; then
   touch "$SECRETS_ENV"
@@ -130,17 +131,13 @@ services:
   mobile-backend:
     image: ${m_img}
     env_file: [${SECRETS_ENV}]
-    ports: ["127.0.0.1:5010:5000"]
   website-backend:
     image: ${w_img}
     env_file: [${SECRETS_ENV}]
-    ports: ["127.0.0.1:5011:5001"]
   website-frontend:
     image: ${wf_img}
-    ports: ["127.0.0.1:5012:80"]
   admin-frontend:
     image: ${af_img}
-    ports: ["127.0.0.1:5013:80"]
   gateway:
     image: ${gw_img}
 EOF
@@ -148,6 +145,7 @@ EOF
 
 rollback_cutover() {
   echo "CUTOVER FAILED — rolling back application containers to recorded previous images (DB preserved)..." >&2
+  docker stop inquiryexperts-redis-1 inquiryexperts-redis-ratelimit-1 >/dev/null 2>&1 || true
   [[ -f "$BACKUP_DIR/docker-compose.yml.bak" ]] && cp -a "$BACKUP_DIR/docker-compose.yml.bak" "$IE_DIR/docker-compose.yml"
   write_override \
     "${PREV_MOBILE_IMAGE}" \
