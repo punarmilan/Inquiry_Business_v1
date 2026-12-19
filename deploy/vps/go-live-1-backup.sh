@@ -99,8 +99,12 @@ for c in inquiryexperts-mobile-backend-1 inquiryexperts-website-backend-1; do
   redacted=$(echo "$raw_uri" | sed -E 's|^([a-zA-Z0-9+.-]+://)[^/@]+@|\1<redacted>@|; s|\?.*$||')
   echo "$c MONGO_URI => ${redacted:-UNSET}"
 done
-echo "Environment variable KEY names only inside mobile/website backends:"
-docker exec inquiryexperts-mobile-backend-1 env 2>/dev/null | cut -d= -f1 | sort | tr '\n' ' ' && echo
+echo "Environment variable presence check on live mobile-backend (NO VALUES PRINTED):"
+for k in MONGO_URI JWT_ACCESS_SECRET JWT_REFRESH_SECRET OTP_PEPPER OTP_DELIVERY_PROVIDER MSG91_AUTH_KEY TWILIO_ACCOUNT_SID OTP_WEBHOOK_URL RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET CLOUDINARY_CLOUD_NAME CORS_ORIGIN REDIS_ENABLED REDIS_PASSWORD; do
+  len=$(docker exec inquiryexperts-mobile-backend-1 sh -c 'eval "v=\${$1:-}"; printf %s "${#v}"' _ "$k" 2>/dev/null || echo 0)
+  printf '  %-25s => %s\n' "$k" "$([[ "$len" -gt 0 ]] && echo "SET (len=$len)" || echo "MISSING")"
+done
+echo "Website-backend env KEY names only:"
 docker exec inquiryexperts-website-backend-1 env 2>/dev/null | cut -d= -f1 | sort | tr '\n' ' ' && echo
 
 echo "[5/6] Checking current upstream health, nginx syntax, and ACME webroot reachability..."

@@ -105,6 +105,23 @@ if ! grep -qE '^WEB_CORS_ORIGIN=' "$SECRETS_ENV"; then
   echo 'WEB_CORS_ORIGIN=https://admin.inquiry.business,https://inquiry.business,https://www.inquiry.business' >> "$SECRETS_ENV"
 fi
 
+# Preflight fail-closed check matching mobile/backend/src/config/env.js assertProductionReadiness
+set -a
+# shellcheck source=/dev/null
+source "$SECRETS_ENV"
+set +a
+for req in MONGO_URI MOBILE_JWT_ACCESS_SECRET MOBILE_JWT_REFRESH_SECRET MOBILE_OTP_PEPPER WEB_JWT_ACCESS_SECRET WEB_JWT_REFRESH_SECRET RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET OTP_DELIVERY_PROVIDER; do
+  val="${!req:-}"
+  if [[ -z "$val" ]]; then
+    echo "BLOCKED: Missing mandatory production variable '$req' in $SECRETS_ENV. Populate it cleanly (chmod 600) and re-run Script 4." >&2
+    exit 2
+  fi
+done
+for s in MOBILE_JWT_ACCESS_SECRET MOBILE_JWT_REFRESH_SECRET MOBILE_OTP_PEPPER WEB_JWT_ACCESS_SECRET WEB_JWT_REFRESH_SECRET; do
+  sval="${!s:-}"
+  [[ ${#sval} -ge 32 ]] || { echo "BLOCKED: $s must be >= 32 characters for production." >&2; exit 2; }
+done
+
 OVERRIDE_FILE="/root/ie-backups/latest/docker-compose.cutover.yml"
 write_override() {
   local m_img=$1 w_img=$2 wf_img=$3 af_img=$4 gw_img=$5
@@ -131,6 +148,7 @@ EOF
 
 rollback_cutover() {
   echo "CUTOVER FAILED — rolling back application containers to recorded previous images (DB preserved)..." >&2
+  [[ -f "$BACKUP_DIR/docker-compose.yml.bak" ]] && cp -a "$BACKUP_DIR/docker-compose.yml.bak" "$IE_DIR/docker-compose.yml"
   write_override \
     "${PREV_MOBILE_IMAGE}" \
     "${PREV_WEBSITE_IMAGE}" \
