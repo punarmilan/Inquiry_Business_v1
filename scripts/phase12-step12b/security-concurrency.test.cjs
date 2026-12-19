@@ -5,16 +5,26 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { Readable } = require('node:stream');
 
 const root = path.resolve(__dirname, '../..');
-const runDir = `C:/InquiryExperts-TestWorkspace/step12b-sec-${Date.now()}`;
+const defaultWorkspaceBase = fs.existsSync('C:/InquiryExperts-TestWorkspace') ? 'C:/InquiryExperts-TestWorkspace' : os.tmpdir();
+const runDir = process.env.STEP12B_TEST_DIR || path.join(defaultWorkspaceBase, `step12b-sec-${Date.now()}`);
 const mongoDir = path.join(runDir, 'mongo');
 fs.mkdirSync(mongoDir, { recursive: true });
-const mongodBin = 'C:/Program Files/MongoDB/Server/8.3/bin/mongod.exe';
-const mongoPort = 27046;
+const resolveMongodBin = () => {
+  const candidates = [
+    process.env.MONGOD_BIN,
+    path.join(root, '.local-mongo', 'bin', process.platform === 'win32' ? 'mongod.exe' : 'mongod'),
+    'C:/Program Files/MongoDB/Server/8.3/bin/mongod.exe',
+  ].filter(Boolean);
+  return candidates.find((candidate) => fs.existsSync(candidate)) || 'mongod';
+};
+const mongodBin = resolveMongodBin();
+const mongoPort = Number(process.env.STEP12B_MONGO_PORT || 27046);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isPortOpen = (port) =>

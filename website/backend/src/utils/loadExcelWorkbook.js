@@ -4,6 +4,8 @@ const { SaxesParser } = require('saxes');
 
 const SPREADSHEET_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const SPREADSHEET_PART = /^xl\/(?:workbook|styles|sharedStrings|comments\d+|worksheets\/[^/]+|tables\/[^/]+)\.xml$/;
+const MAX_ZIP_ENTRIES = 512;
+const MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 const escapeText = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#13;');
 const escapeAttribute = (value) => escapeText(value).replace(/"/g, '&quot;').replace(/\n/g, '&#10;').replace(/\t/g, '&#9;');
 
@@ -42,11 +44,38 @@ const normaliseSpreadsheetXml = (xml) => {
 };
 
 const loadExcelWorkbook = async (buffer) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
+    throw new Error('Invalid XLSX archive signature');
+  }
   const zip = await JSZip.loadAsync(buffer);
+  const entries = Object.values(zip.files);
+  if (entries.length > MAX_ZIP_ENTRIES) {
+    throw new Error('XLSX archive contains too many entries');
+  }
+  let totalUncompressed = 0;
   let changed = false;
-  for (const entry of Object.values(zip.files)) {
+  for (const entry of entries) {
+    if (
+      !entry.name ||
+      entry.name.startsWith('/') ||
+      entry.name.includes('\\') ||
+      entry.name.split('/').includes('..') ||
+      /\0/.test(entry.name)
+    ) {
+      throw new Error('Unsafe XLSX entry path');
+    }
+    const declaredSize = entry._data?.uncompressedSize;
+    if (typeof declaredSize === 'number' && declaredSize > 0) {
+      totalUncompressed += declaredSize;
+      if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
+        throw new Error('XLSX archive exceeds decompressed size limit');
+      }
+    }
     if (entry.dir || !SPREADSHEET_PART.test(entry.name)) continue;
     const xml = await entry.async('string');
+    if (Buffer.byteLength(xml, 'utf8') > MAX_UNCOMPRESSED_BYTES) {
+      throw new Error('XLSX worksheet exceeds size limit');
+    }
     if (!/<[A-Za-z_][\w.-]*:/.test(xml)) continue;
     const normalised = normaliseSpreadsheetXml(xml);
     if (normalised === null) continue;
@@ -54,8 +83,7 @@ const loadExcelWorkbook = async (buffer) => {
     changed = true;
   }
   const compatibleBuffer = changed ? await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }) : buffer;
-  // Imports use cell values. Skip table links, whose valid absolute targets
-  // ExcelJS cannot reconcile; the original table and workbook stay untouched.
+  // Imports use cell values in memory (xlsx.load -> JSZip, never unzipper filesystem extraction).
   return new ExcelJS.Workbook().xlsx.load(compatibleBuffer, { ignoreNodes: ['tableParts'] });
 };
 

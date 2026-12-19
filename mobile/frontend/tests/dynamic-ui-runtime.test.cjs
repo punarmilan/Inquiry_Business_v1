@@ -706,7 +706,7 @@ test('runtime parser matches Phase 2 defaults and rejects incompatible/unsafe co
 
 test('production API selection ignores Metro metadata and unsafe explicit origins', () => {
   const api = (expoConfig, dev = false) => loader({ dev, mocks: { 'expo-constants': { expoConfig } } }).load('src/services/api');
-  const production = 'https://app-api.inquiry.business';
+  const production = 'https://api.inquiry.business';
   assert.equal(api({ hostUri: '192.0.2.8:8081' }).API_BASE_URL, production);
   for (const apiBaseUrl of ['http://192.0.2.8:5000', 'http://localhost:5000', 'https://127.0.0.1', 'https://192.168.1.9', 'https://user:password@example.test', 'invalid']) {
     assert.equal(api({ extra: { apiBaseUrl } }).API_BASE_URL, production);

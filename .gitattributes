@@ -1,0 +1,5 @@
+*.sh text eol=lf
+packages/cache-core/* text eol=lf
+deploy/vps/* text eol=lf
+.github/workflows/* text eol=lf
+nginx/* text eol=lf

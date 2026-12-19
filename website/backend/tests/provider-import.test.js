@@ -416,3 +416,14 @@ test('template and upload routes remain behind admin authentication', () => {
     assert.ok(router.stack.findIndex((layer) => layer.route?.path === path && layer.route.methods[method]) > authIndex);
   }
 });
+
+test('xlsx loader rejects zip archives containing path traversal entries', async () => {
+  const zip = new JSZip();
+  zip.file('../outside.txt', 'malicious');
+  zip.file('xl/workbook.xml', '<workbook/>');
+  const badZip = await zip.generateAsync({ type: 'nodebuffer' });
+  await assert.rejects(
+    readProviderWorkbook(badZip),
+    (error) => error.statusCode === 422 && error.code === 'IMPORT_FILE_INVALID'
+  );
+});

@@ -41,9 +41,12 @@ jobs:
       - run: |
           set -euo pipefail
           node deploy/vps/render.cjs "$TARGET"
-          api=https://web-api.inquiry.business
-          if [[ $TARGET == staging ]]; then api=https://web-api.staging.inquiry.business; fi
-          printf 'GATEWAY_IMAGE=%s\nOLLAMA_IMAGE=%s\n' "$GATEWAY_IMAGE" "$OLLAMA_IMAGE" > images.env
+          api=https://webapi.inquiry.business
+          if [[ $TARGET == staging ]]; then api=https://webapi.staging.inquiry.business; fi
+          printf 'GATEWAY_IMAGE=%s\n' "$GATEWAY_IMAGE" > images.env
+          if [[ -n "${OLLAMA_IMAGE:-}" ]]; then
+            printf 'OLLAMA_IMAGE=%s\n' "$OLLAMA_IMAGE" >> images.env
+          fi
           for path in mobile/backend website/backend website/frontend website/admin-frontend; do
             name=${path/\//-}
             if [[ $path == website/admin-frontend ]]; then name=admin-frontend; fi

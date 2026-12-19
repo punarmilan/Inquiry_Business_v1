@@ -61,6 +61,7 @@ const connectDB = async ({ uri = env.mongoUri, pool = env.mongoPool } = {}) => {
 
   const options = {
     autoIndex: false,
+    autoCreate: false,
     ...(observability.enabled ? { monitorCommands: true } : {}),
     maxPoolSize: pool.maxPoolSize,
     minPoolSize: pool.minPoolSize,

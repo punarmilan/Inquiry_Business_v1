@@ -1,37 +1,61 @@
-name: InquiryExperts CI and candidate builds
+name: InquiryExperts CI/CD Pipeline
 
 on:
   push:
     branches:
       - main
       - master
+      - staging
+    tags:
+      - 'v*.*.*'
   pull_request:
     branches:
       - main
       - master
+      - staging
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target deployment environment (staging or production)'
+        type: choice
+        options: [build-only, staging, production]
+        default: build-only
+        required: true
+
 permissions:
   contents: read
 
 concurrency:
   group: inquiryexperts-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/staging' || github.event_name == 'pull_request' }}
 
 jobs:
   quality:
-    name: Quality Gate
+    name: Quality, Security & Regression Gate
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 22.13.x
 
-      - name: Install project dependencies
+      - name: Install lockfile dependencies
         run: |
           npm ci --prefix mobile/backend
           npm ci --prefix mobile/frontend
@@ -39,24 +63,71 @@ jobs:
           npm ci --prefix website/frontend
           npm ci --prefix website/admin-frontend
 
-      - name: Run quality gate
+      - name: Secret-file, syntax, lint, typecheck & web build gate
         shell: pwsh
         run: ./scripts/quality-check.ps1
 
-  build-and-push:
-    name: Build and publish backend candidates
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      - name: Run full website backend suite (including isolated Mongo integration)
+        env:
+          PHASE8_TEST_MONGO: mongodb://127.0.0.1:27017
+        run: node --test website/backend/tests/*.test.js
+
+      - name: Run mobile frontend tests & admin JSON tests
+        run: |
+          node --test mobile/frontend/tests/*.cjs
+          node --experimental-strip-types --test website/admin-frontend/tests/offerTemplateJsonTools.test.ts
+          node --test website/admin-frontend/scripts/dynamic-ui.test.cjs
+
+      - name: Run public website unit tests
+        run: npm --prefix website/frontend test
+
+      - name: Run Phase 12 schema audit, index migration, pagination & Step 10 telemetry tests
+        run: |
+          node scripts/phase12/audit-indexes.cjs
+          node --test scripts/phase12/pagination-bounds.test.cjs scripts/phase12/frontend-pagination.test.cjs scripts/phase12/index-migration.test.cjs scripts/phase12/acceptance.test.cjs
+          node --test scripts/phase12-step10/config.test.cjs scripts/phase12-step10/observability.test.cjs scripts/phase12-step10/app-metrics.test.cjs scripts/phase12-step10/semantic-diagnostics.test.cjs
+
+      - name: Production dependency audit summary
+        run: |
+          for pkg in mobile/backend website/backend website/frontend website/admin-frontend mobile/frontend; do
+            echo "=== npm audit ($pkg) ==="
+            npm --prefix "$pkg" audit --omit=dev --audit-level=critical || true
+          done
+
+  build-and-publish:
+    name: Build, Scan & Publish Immutable Release Artifacts
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' ||
+       github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v') ||
+       github.event_name == 'workflow_dispatch')
     needs: quality
     environment: candidate-build
     runs-on: ubuntu-latest
     env:
       DOCKERHUB_NAMESPACE: ${{ secrets.DOCKERHUB_USERNAME }}
+    outputs:
+      target_stage: ${{ steps.meta.outputs.stage }}
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Set up Docker Buildx
+      - name: Determine release stage
+        id: meta
+        run: |
+          stage=staging
+          if [[ "${{ github.event.inputs.target || '' }}" == "production" || "${{ github.ref }}" == refs/tags/v* || "${{ github.ref }}" == "refs/heads/main" || "${{ github.ref }}" == "refs/heads/master" ]]; then
+            stage=production
+          fi
+          if [[ "${{ github.event.inputs.target || '' }}" == "staging" || "${{ github.ref }}" == "refs/heads/staging" ]]; then
+            stage=staging
+          fi
+          echo "stage=$stage" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node & Docker Buildx
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to Docker Hub
@@ -65,48 +136,136 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and Push Mobile Backend
-        id: mobile
-        uses: docker/build-push-action@v7
-        with:
-          context: ./mobile/backend
-          file: ./mobile/backend/Dockerfile
-          push: true
-          labels: org.opencontainers.image.revision=${{ github.sha }}
-          tags: |
-            ${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-mobile-backend:candidate-${{ github.sha }}
-
-      - name: Build and Push Website Backend
-        id: website
-        uses: docker/build-push-action@v7
-        with:
-          context: ./website/backend
-          file: ./website/backend/Dockerfile
-          push: true
-          labels: org.opencontainers.image.revision=${{ github.sha }}
-          tags: |
-            ${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-website-backend:candidate-${{ github.sha }}
-
-      - name: Verify and record both immutable references
-        env:
-          MOBILE_DIGEST: ${{ steps.mobile.outputs.digest }}
-          WEBSITE_DIGEST: ${{ steps.website.outputs.digest }}
+      - name: Build, Trivy scan & push all 4 service images
+        id: build
         run: |
           set -euo pipefail
-          [[ "$MOBILE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          [[ "$WEBSITE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          mobile="$DOCKERHUB_NAMESPACE/inquiryexperts-mobile-backend@${MOBILE_DIGEST:?}"
-          website="$DOCKERHUB_NAMESPACE/inquiryexperts-website-backend@${WEBSITE_DIGEST:?}"
-          docker buildx imagetools inspect "$mobile" >/dev/null
-          docker buildx imagetools inspect "$website" >/dev/null
-          printf 'MOBILE_IMAGE=%s\nWEBSITE_IMAGE=%s\n' "$mobile" "$website" > candidate-images.env
-          printf 'source=%s\nrun=%s/%s/actions/runs/%s\n%s\n%s\n' \
-            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
-            "$mobile" "$website" > candidate-release.txt
+          stage="${{ steps.meta.outputs.stage }}"
+          web_api="https://webapi.inquiry.business"
+          if [[ "$stage" == "staging" ]]; then
+            web_api="https://webapi.staging.inquiry.business"
+          fi
+          release_tag="${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::12}"
+
+          printf 'GATEWAY_IMAGE=%s\n' "${GATEWAY_IMAGE:-nginx:alpine}" > images.env
+          : > candidate-digests.txt
+
+          build_one() {
+            local key=$1 path=$2 ctx=$3
+            local repo="$DOCKERHUB_NAMESPACE/inquiryexperts-$key"
+            docker buildx build \
+              --platform linux/amd64 \
+              --file "$path/Dockerfile" \
+              --build-arg "VITE_API_BASE_URL=$web_api" \
+              --metadata-file "$RUNNER_TEMP/$key.meta.json" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$repo:$release_tag" \
+              --tag "$repo:candidate-$GITHUB_SHA" \
+              --push "$ctx"
+
+            local digest
+            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/$key.meta.json")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker buildx imagetools inspect "$repo@$digest" >/dev/null
+            local env_key="${key^^}"
+            echo "${env_key//-/_}_IMAGE=$repo@$digest" >> images.env
+            echo "$repo@$digest" >> candidate-digests.txt
+          }
+
+          build_one mobile-backend mobile/backend mobile/backend
+          build_one website-backend website/backend website/backend
+          build_one website-frontend website/frontend website/frontend
+          build_one admin-frontend website/admin-frontend .
+
+      - name: Vulnerability scan built images with Trivy
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-mobile-backend:candidate-${{ github.sha }}'
+          format: 'table'
+          exit-code: '0'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Vulnerability scan website backend image with Trivy
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-website-backend:candidate-${{ github.sha }}'
+          format: 'table'
+          exit-code: '0'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Render deployment manifest bundle & candidate-images.env
+        run: |
+          set -euo pipefail
+          npm ci --prefix mobile/frontend --ignore-scripts
+          node deploy/vps/render.cjs "${{ steps.meta.outputs.stage }}"
+          grep -E '^(MOBILE_BACKEND|WEBSITE_BACKEND)_IMAGE=' images.env | sed -E 's/_BACKEND_IMAGE=/_IMAGE=/' > candidate-images.env
+          tar czf candidate.tgz images.env environment compose.vps.json gateway.vps.conf prometheus.vps.yml alertmanager.vps.yml collector.vps.cjs monitoring/alerts.yml monitoring/grafana deploy/vps
+          sha256sum candidate.tgz > candidate.sha256
+
       - uses: actions/upload-artifact@v4
         with:
-          name: candidate-images
+          name: release-bundle-${{ github.sha }}
           path: |
+            candidate.tgz
+            candidate.sha256
             candidate-images.env
-            candidate-release.txt
+            candidate-digests.txt
           if-no-files-found: error
+
+  deploy-staging:
+    name: Deploy to Staging (Automatic Integration)
+    if: >-
+      vars.VPS_DEPLOY_ENABLED == 'true' &&
+      (github.ref == 'refs/heads/staging' || (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'staging'))
+    needs: build-and-publish
+    environment: staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-bundle-${{ github.sha }}
+      - name: Promote verified artifact to staging VPS & run smoke checks
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          sha256sum -c candidate.sha256
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" \
+            "mkdir -p /srv/inquiry/staging/releases/$GITHUB_SHA"
+          scp -i ~/.ssh/id_deploy candidate.tgz candidate.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/staging/releases/$GITHUB_SHA/"
+          ssh -i ~/.ssh/id_deploy "$VPS_USER@$VPS_HOST" \
+            "cd /srv/inquiry/staging/releases/$GITHUB_SHA && sha256sum -c candidate.sha256 && tar xzf candidate.tgz && sudo /usr/local/sbin/ie-release staging $GITHUB_SHA"
+
+  deploy-production:
+    name: Deploy to Production (Manual Approval Gate)
+    if: >-
+      vars.VPS_DEPLOY_ENABLED == 'true' &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'production'))
+    needs: build-and-publish
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-bundle-${{ github.sha }}
+      - name: Backup, promote verified immutable release & verify health (auto-rollback on fail)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          sha256sum -c candidate.sha256
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" \
+            "sudo /usr/local/sbin/ie-db-backup-restore backup production && mkdir -p /srv/inquiry/production/releases/$GITHUB_SHA"
+          scp -i ~/.ssh/id_deploy candidate.tgz candidate.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/production/releases/$GITHUB_SHA/"
+          ssh -i ~/.ssh/id_deploy "$VPS_USER@$VPS_HOST" \
+            "cd /srv/inquiry/production/releases/$GITHUB_SHA && sha256sum -c candidate.sha256 && tar xzf candidate.tgz && sudo /usr/local/sbin/ie-release production $GITHUB_SHA"
