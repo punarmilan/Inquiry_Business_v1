@@ -75,6 +75,12 @@ function findMongod() {
     return process.env.MONGOD_BIN;
   }
 
+  const localBinary = path.join(repoRoot, '.local-mongo', 'bin',
+    process.platform === 'win32' ? 'mongod.exe' : 'mongod');
+  if (fs.existsSync(localBinary)) {
+    return localBinary;
+  }
+
   const installRoot = 'C:\\Program Files\\MongoDB\\Server';
   if (process.platform === 'win32' && fs.existsSync(installRoot)) {
     const versions = fs
@@ -125,10 +131,25 @@ async function main() {
     'diagnosticDataCollectionEnabled=false',
   ];
 
-  const child = spawn(mongod, args, {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
+  const child = await new Promise((resolve, reject) => {
+    const mongoProcess = spawn(mongod, args, {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    mongoProcess.once('error', (error) => {
+      if (error.code === 'ENOENT') {
+        reject(new Error(
+          'MongoDB Server executable was not found. Install MongoDB Community Server ' +
+          '(Windows: winget install --id MongoDB.Server --exact), or set MONGOD_BIN ' +
+          'to the full path of mongod.exe before running npm start. ' +
+          'For a hosted database, configure MONGO_URI in the backend .env file.'
+        ));
+        return;
+      }
+      reject(error);
+    });
+    mongoProcess.once('spawn', () => resolve(mongoProcess));
   });
   child.unref();
 

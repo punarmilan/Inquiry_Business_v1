@@ -30,17 +30,37 @@ const dynamicPlugins = [
   ],
 ].filter(Boolean);
 
-module.exports = ({ config }) => ({
+const resolveExtraApiBaseUrl = () => {
+  const raw = process.env.EXPO_PUBLIC_API_BASE_URL;
+  if (!raw) return undefined;
+  if (process.env.EAS_BUILD_PROFILE === 'production') {
+    try {
+      const parsed = new URL(raw);
+      const isPrivate = /^(?:localhost|127\.|0\.0\.0\.0$|\[?::1\]?$|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(parsed.hostname);
+      if (parsed.protocol !== 'https:' || isPrivate) {
+        return 'https://api.inquiry.business';
+      }
+    } catch {
+      return 'https://api.inquiry.business';
+    }
+  }
+  return raw;
+};
+
+module.exports = ({ config }) => {
+  const apiBaseUrl = resolveExtraApiBaseUrl();
+  return {
   ...config,
     extra: {
       ...config.extra,
       googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID || '',
-      ...(process.env.EXPO_PUBLIC_API_BASE_URL
-        ? { apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL }
+      ...(apiBaseUrl
+        ? { apiBaseUrl }
         : {}),
       ...(process.env.EAS_PROJECT_ID
         ? { eas: { projectId: process.env.EAS_PROJECT_ID } }
         : {}),
     },
     plugins: [...(config.plugins || []), ...dynamicPlugins],
-});
+  };
+};

@@ -25,6 +25,7 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
   const appearance = useUIPage('plans');
   const { accessToken, refreshBusinesses } = useApp();
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [purchasesOnHold, setPurchasesOnHold] = useState(false);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [selectedBusiness, setSelectedBusiness] = useState(route.params?.businessId || '');
   const [loading, setLoading] = useState(true);
@@ -43,6 +44,7 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
         accessToken ? listMyBusinesses(accessToken) : Promise.resolve({ data: [] } as any),
       ]);
       setPlans(plansResponse.data);
+      setPurchasesOnHold(Boolean(plansResponse.purchasesOnHold));
       setBusinesses(businessResponse.data);
       setSelectedBusiness((current: string) => current || businessResponse.data[0]?._id || '');
     } catch (loadError: any) {
@@ -86,8 +88,21 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
       <ScrollView contentContainerStyle={[styles.content, appearance.content]}>
         <DynamicRenderer pageKey="plans" slot="beforeContent" />
         {!!appearance.copy('promotionalLabel', '') && <Text accessibilityLabel="Promotion" style={styles.popular}>{appearance.copy('promotionalLabel', '')}</Text>}
-        <Text style={styles.heading}>Choose the right plan</Text>
-        <Text style={styles.subheading}>Prices and quotas are managed by InquiryExperts Admin.</Text>
+        <Text style={styles.heading}>{purchasesOnHold ? 'Choose a free plan' : 'Choose the right plan'}</Text>
+        <Text style={styles.subheading}>
+          {purchasesOnHold
+            ? 'Paid plan purchases are currently on hold. Activate an available free plan below to start posting offers.'
+            : 'Prices and quotas are managed by InquiryExperts Admin.'}
+        </Text>
+
+        {purchasesOnHold ? (
+          <View style={styles.holdBanner}>
+            <MaterialCommunityIcons name="gift-outline" size={20} color={theme.colors.success} />
+            <Text style={styles.holdBannerText}>
+              Free posting mode is active. Pick a 1 month, 2 months, or custom free plan with no payment needed.
+            </Text>
+          </View>
+        ) : null}
 
         {businesses.length > 1 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.businessRow}>
@@ -124,7 +139,7 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
             <View style={styles.noPlan}>
               <MaterialCommunityIcons name="information-outline" size={20} color={theme.colors.textSecondary} />
               <Text style={styles.noPlanText}>
-                {selectedBusinessName ? `${selectedBusinessName} has` : 'You have'} no active plan. Choose a plan below to start posting offers.
+                {selectedBusinessName ? `${selectedBusinessName} has` : 'You have'} no active plan. {purchasesOnHold ? 'Activate a free plan below' : 'Choose a plan below'} to start posting offers.
               </Text>
             </View>
           )
@@ -133,15 +148,25 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
         {!loading && !error
           ? plans.map((plan, index) => {
               const isCurrent = currentPlanId === plan._id;
+              const isFree = Number(plan.price) === 0;
               return (
               <View key={plan._id} style={[styles.card, appearance.card, appearance.option('planLayout') === 'compact' && { padding: 12, marginBottom: 10 }, index === 1 && !isCurrent && styles.featured, isCurrent && styles.currentPlanBorder]}>
-                {isCurrent ? <Text style={styles.currentTag}>CURRENT PLAN</Text> : index === 1 && <Text style={styles.popular}>POPULAR</Text>}
+                {isCurrent ? <Text style={styles.currentTag}>CURRENT PLAN</Text> : isFree ? <Text style={styles.freeTag}>FREE PLAN</Text> : index === 1 && <Text style={styles.popular}>POPULAR</Text>}
                 <Text style={styles.planName}>{plan.name}</Text>
                 <Text style={styles.planDescription}>{plan.description}</Text>
                 <View style={styles.priceRow}>
-                  <Text style={styles.currency}>₹</Text>
-                  <Text style={styles.price}>{plan.price.toLocaleString('en-IN')}</Text>
-                  <Text style={styles.period}>/{plan.billingPeriod}</Text>
+                  {isFree ? (
+                    <>
+                      <Text style={styles.price}>FREE</Text>
+                      <Text style={styles.period}> · {plan.durationDays} days</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.currency}>₹</Text>
+                      <Text style={styles.price}>{plan.price.toLocaleString('en-IN')}</Text>
+                      <Text style={styles.period}>/{plan.billingPeriod} · {plan.durationDays} days</Text>
+                    </>
+                  )}
                 </View>
                 <Feature text={plan.offerPostingLimit === -1 ? 'Unlimited offer posts' : `${plan.offerPostingLimit} offer posts per period`} />
                 <Feature text={plan.maximumActiveOffers === -1 ? 'Unlimited active offers' : `${plan.maximumActiveOffers} active offers`} />
@@ -149,7 +174,13 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
                 <Feature text={plan.analyticsAccess ? 'Business analytics included' : 'Basic offer insights'} />
                 <Feature text={`${plan.featuredOfferAllowance} featured offer allowance`} />
                 <Button
-                  label={isCurrent ? 'Current plan' : currentSubscription ? 'Switch to this plan' : 'Choose Plan'}
+                  label={
+                    isCurrent
+                      ? 'Current plan'
+                      : isFree
+                        ? currentSubscription ? 'Switch to free plan' : 'Activate Free Plan'
+                        : currentSubscription ? 'Switch to this plan' : 'Choose Plan'
+                  }
                   variant={isCurrent ? 'outline' : 'primary'}
                   disabled={isCurrent}
                   onPress={() => choose(plan)}
@@ -163,14 +194,20 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
 
         {!plans.length && !loading && !error ? (
           <View style={styles.messageCard}>
-            <Text style={styles.empty}>No active plans are configured yet.</Text>
+            <Text style={styles.empty}>
+              {purchasesOnHold
+                ? 'Paid plans are currently on hold and no free plans are available right now. Please check back soon.'
+                : 'No active plans are configured yet.'}
+            </Text>
             <Button label="Refresh plans" variant="outline" onPress={() => load()} />
           </View>
         ) : null}
 
-        <Text style={styles.security}>
-          <MaterialCommunityIcons name="shield-check-outline" size={16} /> Payment success is never trusted from the app. Activation is server verified.
-        </Text>
+        {!purchasesOnHold ? (
+          <Text style={styles.security}>
+            <MaterialCommunityIcons name="shield-check-outline" size={16} /> Payment success is never trusted from the app. Activation is server verified.
+          </Text>
+        ) : null}
         <DynamicRenderer pageKey="plans" slot="afterContent" />
       </ScrollView>
 
@@ -433,6 +470,35 @@ const styles = createThemedStyles((c) => ({
     borderRadius: 99,
     marginBottom: 8,
     overflow: 'hidden',
+  },
+  freeTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: c.successLight,
+    color: c.success,
+    fontWeight: '900',
+    fontSize: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 99,
+    marginBottom: 8,
+    overflow: 'hidden',
+  },
+  holdBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 13,
+    borderRadius: 16,
+    backgroundColor: c.successLight,
+    borderWidth: 1,
+    borderColor: c.success,
+    marginBottom: 14,
+  },
+  holdBannerText: {
+    ...theme.typography.caption,
+    flex: 1,
+    color: c.text,
+    lineHeight: 18,
   },
   noPlan: {
     flexDirection: 'row',

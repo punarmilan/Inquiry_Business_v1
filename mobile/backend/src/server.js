@@ -11,12 +11,16 @@ const redisSocket = require('./config/redisSocket');
 const { attachSocket } = require('./socket');
 const { ensureDefaultCategories } = require('./services/categoryService');
 const { ensureChatIndexes } = require('./services/chatService');
+const { ensureGeoIndexes } = require('./services/geoIndexService');
 
 const start = async () => {
   try {
     env.assertProductionReadiness();
     setStartupReady(false);
     await connectDB();
+    if (env.nodeEnv !== 'production') {
+      await ensureGeoIndexes();
+    }
     await Promise.allSettled([redisCache.start(), redisRateLimit.start()]);
     await ensureChatIndexes();
     await ensureDefaultCategories();

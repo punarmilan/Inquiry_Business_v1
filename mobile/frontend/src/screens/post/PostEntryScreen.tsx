@@ -12,6 +12,7 @@ import type { Business } from '../../types/hyperlocal';
 import type { PostStackParamList } from '../../navigation/types';
 import { useApp } from '../../context/AppContext';
 import { theme, createThemedStyles } from '../../theme';
+import { formatPlanDate, isSubscriptionActive, subscriptionPlanName } from '../../utils/subscription';
 
 type Props = NativeStackScreenProps<PostStackParamList, 'PostEntry'>;
 
@@ -51,13 +52,20 @@ export const PostEntryScreen: React.FC<Props> = ({ navigation }) => {
   </ScreenContainer>;
 
   const isApproved = business?.verificationStatus === 'verified';
-  const hasPlan = Boolean(business && isApproved && business.activeSubscription?.status === 'active' && new Date(business.activeSubscription.endsAt) >= new Date());
+  const activeSubscription = business && isSubscriptionActive(business.activeSubscription) ? business.activeSubscription : null;
+  const hasPlan = Boolean(business && isApproved && activeSubscription);
+  const quotaExhausted = Boolean(
+    activeSubscription &&
+    activeSubscription.quota.offerPostingLimit !== -1 &&
+    (activeSubscription.usage?.offersPosted ?? 0) >= activeSubscription.quota.offerPostingLimit
+  );
+  const canPostOffer = Boolean(business && isApproved && hasPlan && !quotaExhausted);
   const statusLabel = business?.verificationStatus === 'verified' ? 'Approved' : business?.verificationStatus === 'pending' ? 'Pending approval' : business?.verificationStatus === 'rejected' ? 'Needs changes' : 'Suspended';
 
   // A ready-made poster skips the designer but still goes through the normal
   // offer form and submission, so admin review applies exactly as before.
   const uploadPoster = async () => {
-    if (!business || posterLoading) return;
+    if (!business || !canPostOffer || posterLoading) return;
     setPosterLoading(true);
     try {
       const pick = await pickPosterImage();
@@ -91,12 +99,64 @@ export const PostEntryScreen: React.FC<Props> = ({ navigation }) => {
 
       {!business ? <View style={styles.helperCard}><MaterialCommunityIcons name="information-outline" size={20} color={theme.colors.primary} /><Text style={styles.helperText}>Select a business to design your offer.</Text></View> : null}
 
-      <Button label="Design your offer" disabled={!business} onPress={() => {
-        if (business) navigation.navigate('TemplateLibrary', { businessId: business._id });
+      {business && !isApproved ? (
+        <View style={styles.approvalCard}>
+          <MaterialCommunityIcons name="clock-outline" size={22} color={theme.colors.warning} />
+          <View style={styles.flex}>
+            <Text style={styles.approvalTitle}>Business {statusLabel.toLowerCase()}</Text>
+            <Text style={styles.approvalText}>
+              {business.verificationStatus === 'rejected'
+                ? 'Update and resubmit your business profile for admin approval before posting offers.'
+                : business.verificationStatus === 'suspended'
+                  ? 'This business is currently suspended and cannot post offers.'
+                  : 'Admin review usually takes up to 24 hours. You can post offers once approved.'}
+            </Text>
+            {business.verificationStatus === 'rejected' ? (
+              <Button
+                label="Update business profile"
+                variant="outline"
+                onPress={() => navigation.navigate('BusinessSetup', { businessId: business._id })}
+                style={styles.cardAction}
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
+      {business && isApproved && (!hasPlan || quotaExhausted) ? (
+        <View style={styles.approvalCard}>
+          <MaterialCommunityIcons name="crown-outline" size={22} color={theme.colors.primary} />
+          <View style={styles.flex}>
+            <Text style={styles.approvalTitle}>{quotaExhausted ? 'Offer posting limit reached' : 'Active plan required'}</Text>
+            <Text style={styles.approvalText}>
+              {quotaExhausted
+                ? `You have used all offer posts in ${subscriptionPlanName(activeSubscription) || 'your current plan'}. Switch plans to post more offers.`
+                : `Activate a plan for ${business.name} before designing or uploading an offer poster.`}
+            </Text>
+            <Button
+              label="View plans"
+              onPress={() => navigation.navigate('Plans', { businessId: business._id })}
+              style={styles.cardAction}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      {business && isApproved && hasPlan && activeSubscription ? (
+        <View style={styles.planReadyCard}>
+          <MaterialCommunityIcons name="check-decagram-outline" size={20} color={theme.colors.success} />
+          <Text style={styles.planReadyText}>
+            {subscriptionPlanName(activeSubscription) || 'Active plan'} · valid until {formatPlanDate(activeSubscription.endsAt)}
+          </Text>
+        </View>
+      ) : null}
+
+      <Button label="Design your offer" disabled={!canPostOffer} onPress={() => {
+        if (business && canPostOffer) navigation.navigate('TemplateLibrary', { businessId: business._id });
       }} fullWidth />
 
       <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orText}>or</Text><View style={styles.orLine} /></View>
-      <Button label="Upload your poster" variant="outline" disabled={!business} loading={posterLoading} onPress={uploadPoster} fullWidth icon={<MaterialCommunityIcons name="cloud-upload-outline" size={20} color={theme.colors.primary} />} />
+      <Button label="Upload your poster" variant="outline" disabled={!canPostOffer} loading={posterLoading} onPress={uploadPoster} fullWidth icon={<MaterialCommunityIcons name="cloud-upload-outline" size={20} color={theme.colors.primary} />} />
       <Text style={styles.uploadHint}>Already have a design? Upload your own poster and post it directly. Admin reviews every offer before it goes live.</Text>
       </ScrollView>
       <Modal transparent animationType="slide" visible={businessPickerOpen} onRequestClose={() => setBusinessPickerOpen(false)}>
@@ -123,6 +183,6 @@ const styles = createThemedStyles((c) => ({
   selectionLabel: { ...theme.typography.caption, color: c.text, fontWeight: '900', marginTop: 25, marginBottom: 8 }, businessSelectCard: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 12, borderRadius: 10, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, shadowColor: c.shadowStrong, shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 }, businessSelectLogo: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: c.primaryLight }, businessSelectText: { flex: 1, ...theme.typography.bodyBold, color: c.text }, businessPlaceholder: { color: c.textSecondary, fontWeight: '700' },
   selectedBusiness: { flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: c.primaryLight, borderRadius: 17, padding: 13, marginTop: 18 }, selectedIcon: { width: 45, height: 45, borderRadius: 14, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, selectedLogo: { width: '100%', height: '100%' }, selectedLabel: { ...theme.typography.tiny, color: c.textMuted, fontWeight: '900', letterSpacing: 1 }, selectedName: { ...theme.typography.bodyBold, color: c.text, marginTop: 2 }, status: { ...theme.typography.tiny, color: c.warning, fontWeight: '900', textTransform: 'uppercase' }, statusApproved: { color: c.success }, helperCard: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, marginTop: 16, borderRadius: 13, backgroundColor: c.primaryLight }, helperText: { ...theme.typography.caption, color: c.primaryDark, fontWeight: '700' },
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.28)' }, businessSheet: { padding: 16, paddingBottom: 28, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: c.surface }, sheetHandle: { width: 38, height: 4, alignSelf: 'center', borderRadius: 2, backgroundColor: c.border, marginBottom: 14 }, sheetTitle: { ...theme.typography.h3, color: c.text, marginBottom: 10 }, sheetOption: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, borderRadius: 12 }, sheetOptionActive: { backgroundColor: c.primaryLight }, sheetLogo: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: c.surfaceAlt }, sheetOptionText: { flex: 1, ...theme.typography.bodyBold, color: c.text },
-  steps: { marginVertical: 22, backgroundColor: c.surface, borderRadius: 20, padding: 16, gap: 14 }, step: { flexDirection: 'row', alignItems: 'center', gap: 12 }, stepCircle: { width: 34, height: 34, borderRadius: 17, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, done: { backgroundColor: c.success }, stepNumber: { fontWeight: '900', color: c.textMuted }, stepLabel: { ...theme.typography.bodyBold, color: c.text }, approvalCard: { flexDirection: 'row', gap: 11, backgroundColor: c.secondaryLight, borderRadius: 16, padding: 14, marginBottom: 16 }, approvalTitle: { ...theme.typography.bodyBold, color: c.text }, approvalText: { ...theme.typography.caption, color: c.textSecondary, lineHeight: 18, marginTop: 3 }, orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 14 }, orLine: { flex: 1, height: 1, backgroundColor: c.border }, orText: { ...theme.typography.caption, color: c.textMuted, fontWeight: '800' }, uploadHint: { ...theme.typography.caption, color: c.textSecondary, textAlign: 'center', lineHeight: 18, marginTop: 10, paddingHorizontal: 12 },
+  steps: { marginVertical: 22, backgroundColor: c.surface, borderRadius: 20, padding: 16, gap: 14 }, step: { flexDirection: 'row', alignItems: 'center', gap: 12 }, stepCircle: { width: 34, height: 34, borderRadius: 17, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, done: { backgroundColor: c.success }, stepNumber: { fontWeight: '900', color: c.textMuted }, stepLabel: { ...theme.typography.bodyBold, color: c.text }, approvalCard: { flexDirection: 'row', gap: 11, backgroundColor: c.secondaryLight, borderRadius: 16, padding: 14, marginTop: 14, marginBottom: 16 }, approvalTitle: { ...theme.typography.bodyBold, color: c.text }, approvalText: { ...theme.typography.caption, color: c.textSecondary, lineHeight: 18, marginTop: 3 }, cardAction: { marginTop: 10 }, planReadyCard: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.successLight, borderRadius: 13, padding: 11, marginTop: 14, marginBottom: 14 }, planReadyText: { flex: 1, ...theme.typography.caption, color: c.success, fontWeight: '700' }, orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 14 }, orLine: { flex: 1, height: 1, backgroundColor: c.border }, orText: { ...theme.typography.caption, color: c.textMuted, fontWeight: '800' }, uploadHint: { ...theme.typography.caption, color: c.textSecondary, textAlign: 'center', lineHeight: 18, marginTop: 10, paddingHorizontal: 12 },
   designChoices: { marginTop: 2 },
 }));

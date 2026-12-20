@@ -15,7 +15,7 @@ import { ProviderListSkeleton } from '../../components/SkeletonPresets';
 import { listServiceProviders } from '../../services/api';
 import type { ServiceProvider } from '../../types/hyperlocal';
 import type { ServicesStackParamList } from '../../navigation/types';
-import { ServiceHeader, ServiceImage, ServiceSearch, serviceColors as colors, ui } from './ServiceUI';
+import { ServiceJourney, ServiceHeader, ServiceImage, ServiceSearch, serviceColors as colors, ui } from './ServiceUI';
 import type { ServiceIconName } from './ServiceUI';
 import { theme, createThemedStyles } from '../../theme';
 
@@ -30,7 +30,7 @@ export const ServiceProvidersScreen: React.FC<Props> = ({ route, navigation }) =
   const appearance = useUIPage('serviceProviders');
   const insets = useSafeAreaInsets();
   const { cityId, categoryId, categoryName, locality } = route.params;
-  const page = useCursorList<ServiceProvider>('/services/providers', undefined, { cityId, categoryId, locality, search: settledSearch });
+  const page = useCursorList<ServiceProvider>('/services/providers', undefined, { cityId, categoryId, locality, search: settledSearch.trim() || undefined });
   const { items: providers, loading, error, refresh: load } = page;
   const visible = useMemo(() => providers.filter((provider) => normalize(provider.name + ' ' + (provider.serviceAreas?.join(' ') || '')).includes(normalize(search))), [providers, search]);
   const call = async (provider: ServiceProvider) => {
@@ -52,15 +52,17 @@ export const ServiceProvidersScreen: React.FC<Props> = ({ route, navigation }) =
   const cooling = /\bac\b|air condition/i.test(categoryName);
 
   return <ScreenContainer edges={['left', 'right']} dynamicBackgroundColor={appearance.backgroundColor}>
-    <ServiceHeader iconColor={appearance.option('iconTone') !== 'default' ? appearance.iconColor : undefined} style={appearance.header} titleStyle={appearance.title} locationStyle={appearance.selector} title={categoryName} subtitle={locality} onBack={navigation.goBack} compact plain />
-    <ServiceSearch style={appearance.selector} value={search} onChangeText={setSearch} placeholder="Search providers" plain />
+    <ServiceJourney step={2}>
+      <ServiceHeader iconColor={appearance.option('iconTone') !== 'default' ? appearance.iconColor : undefined} style={appearance.header} titleStyle={appearance.title} locationStyle={appearance.selector} title={categoryName} subtitle={locality} onBack={navigation.goBack} compact plain />
+      <ServiceSearch style={appearance.selector} value={search} onChangeText={setSearch} placeholder="Search providers" plain />
+    </ServiceJourney>
     <FlatList onEndReached={page.loadMore} onEndReachedThreshold={0.4} data={visible} keyExtractor={(item) => item._id} contentContainerStyle={[styles.content, appearance.content, { paddingBottom: 108 + insets.bottom }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" refreshing={loading} onRefresh={load}
       ListHeaderComponent={<>
         <DynamicRenderer pageKey="serviceProviders" slot="beforeContent" />
-        <LinearGradient colors={['#005F5E', '#0F766E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.banner}>
-          <View style={styles.bannerIcon}><MaterialCommunityIcons name="shield-check" size={22} color="#CCFBF1" /></View>
+        <LinearGradient colors={['#092C2C', '#15554C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.banner}>
+          <View style={styles.bannerIcon}><MaterialCommunityIcons name="shield-check" size={22} color="#FFDF9A" /></View>
           <View style={styles.bannerCopy}>
-            <Text style={styles.bannerTitle}>{cooling ? 'Stay Cool, Stay Comfortable' : 'Find Help, Close to Home'}</Text>
+            <Text style={styles.bannerTitle}>{cooling ? 'Stay Cool, Stay Comfortable' : 'Meet your local pros'}</Text>
             <Text style={styles.bannerText}>{cooling ? 'Local AC service professionals' : categoryName + ' providers'} in {locality}</Text>
           </View>
         </LinearGradient>
@@ -89,11 +91,11 @@ const ProviderCard = ({ provider, categoryName, locality, onCall, onWhatsapp, on
           {rated ? <View style={styles.rating}><MaterialCommunityIcons name="star" size={13} color="#D97706" /><Text style={styles.ratingValue}>{provider.ratingAverage.toFixed(1)}<Text style={styles.ratingCount}> ({provider.ratingCount})</Text></Text></View> : null}
         </View>
         <Text style={styles.category}>{categoryName}</Text>
-        <View style={styles.areaLine}><MaterialCommunityIcons name="map-marker-outline" size={14} color={theme.colors.textMuted} /><Text style={styles.areaText}>Home Visit Available in {locality}</Text></View>
+        <View style={styles.areaLine}><MaterialCommunityIcons name="map-marker-outline" size={14} color={theme.colors.textMuted} /><Text style={styles.areaText}>{locality}</Text></View>
         {provider.verificationStatus === 'verified' ? <View accessibilityLabel="Verified provider" style={styles.verifiedBadge}><MaterialCommunityIcons name="check-decagram" size={13} color="#0F766E" /><Text style={styles.verifiedText}>Verified provider</Text></View> : null}
       </View>
     </View>
-    <Text style={styles.description}>Local {categoryName.toLowerCase()} professional available for service in your area.</Text>
+
     <View style={styles.actions}>
       <ContactButton icon="phone-outline" label="Call" tone="primary" onPress={onCall} disabled={!digits(provider.phone)} />
       <ContactButton icon="whatsapp" label="WhatsApp" tone="whatsapp" onPress={onWhatsapp} disabled={!whatsappDigits(provider.whatsapp)} />
@@ -118,10 +120,10 @@ const styles = createThemedStyles((c) => ({
   bannerText: { fontSize: 11.5, lineHeight: 15, color: '#CCFBF1', marginTop: 2 },
   card: { backgroundColor: c.surface, borderRadius: 20, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: c.border, shadowColor: '#003736', shadowOpacity: 0.08, shadowRadius: 7, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   identity: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  avatarRing: { position: 'relative' },
-  photo: { width: 64, height: 64, borderRadius: 32 },
-  initialsCircle: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#CCFBF1' },
-  initials: { fontSize: 22, fontWeight: '800', color: '#005F5E' },
+  avatarRing: { position: 'relative',padding:3,borderRadius:22,borderWidth:1.5,borderColor:'#E9C981' },
+  photo: { width: 52, height: 52, borderRadius: 18 },
+  initialsCircle: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#103D37' },
+  initials: { fontSize: 19, fontWeight: '800', color: '#FFDF9A' },
   availableDot: { position: 'absolute', width: 15, height: 15, borderRadius: 8, backgroundColor: '#22C55E', right: 1, bottom: 2, borderWidth: 2.5, borderColor: c.surface },
   identityCopy: { flex: 1 },
   nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
@@ -134,11 +136,10 @@ const styles = createThemedStyles((c) => ({
   areaText: { flex: 1, fontSize: 11.5, lineHeight: 16, color: c.textMuted },
   verifiedBadge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, marginTop: 6, backgroundColor: '#ECFDF5', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   verifiedText: { color: '#0F766E', fontSize: 10.5, fontWeight: '700' },
-  description: { fontSize: 12.5, color: c.textSecondary, lineHeight: 17, marginTop: 12 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: c.divider, marginTop: 12, paddingTop: 11 },
-  action: { flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 6, borderRadius: 999, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
-  actionPrimary: { backgroundColor: '#005F5E', borderColor: '#005F5E' },
-  actionWhatsapp: { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1, borderTopColor: c.divider, marginTop: 12, paddingTop: 11 },
+  action: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 3, borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
+  actionPrimary: { backgroundColor: '#0B493F', borderColor: '#0B493F' },
+  actionWhatsapp: { backgroundColor: '#E4FAEF', borderColor: '#AEE4C9' },
   actionLabel: { fontSize: 12, fontWeight: '700', color: c.text, flexShrink: 1 },
   actionLabelPrimary: { color: '#FFFFFF' },
   actionLabelWhatsapp: { color: '#15803D' },

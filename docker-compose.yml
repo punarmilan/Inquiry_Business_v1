@@ -40,6 +40,7 @@ services:
     networks: [cache-internal]
 
   mongodb:
+    profiles: ["local-db"]
     image: mongo:6
     restart: always
     environment:
@@ -56,8 +57,11 @@ services:
       - inquiryexperts-net
 
   ollama:
+    profiles: ["local-ai"]
     image: ollama/ollama:0.33.3
     restart: always
+    mem_limit: 4g
+    cpus: 1.5
     volumes:
       - ollama-data:/root/.ollama
     healthcheck:
@@ -69,6 +73,7 @@ services:
       - inquiryexperts-net
 
   ollama-model:
+    profiles: ["local-ai"]
     image: ollama/ollama:0.33.3
     restart: "no"
     environment:
@@ -142,7 +147,7 @@ services:
       - TWILIO_FROM=${TWILIO_FROM:-}
       - OTP_WEBHOOK_URL=${OTP_WEBHOOK_URL:-}
       - OTP_WEBHOOK_SECRET=${OTP_WEBHOOK_SECRET:-}
-      - CORS_ORIGIN=${MOBILE_CORS_ORIGIN:-https://inquiry.business,https://app.inquiry.business}
+      - CORS_ORIGIN=${MOBILE_CORS_ORIGIN:-https://inquiry.business,https://www.inquiry.business}
       # Server-side Places API key for location search. Injected by the deploy
       # workflow into /var/www/inquiryexperts/.env from the GitHub secret of the
       # same name — never committed to the repo.
@@ -164,13 +169,14 @@ services:
       - RAZORPAY_WEBHOOK_SECRET=${RAZORPAY_WEBHOOK_SECRET:-}
       - OLLAMA_BASE_URL=http://ollama:11434
       - OLLAMA_MODEL=llama3.2:3b
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
     depends_on:
       redis:
         condition: service_healthy
       redis-ratelimit:
         condition: service_healthy
-      ollama-model:
-        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -233,8 +239,11 @@ services:
       - JWT_REFRESH_SECRET=${WEB_JWT_REFRESH_SECRET:?WEB_JWT_REFRESH_SECRET must be set}
       - JWT_ACCESS_EXPIRES_IN=15m
       - JWT_REFRESH_EXPIRES_IN=7d
-      - CORS_ORIGIN=${WEB_CORS_ORIGIN:-https://admin.inquiry.business,https://inquiry.business}
+      - CORS_ORIGIN=${WEB_CORS_ORIGIN:-https://admin.inquiry.business,https://inquiry.business,https://www.inquiry.business}
       - GOOGLE_MAPS_SERVER_API_KEY=${GOOGLE_MAPS_SERVER_API_KEY:-}
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
     depends_on:
       redis:
         condition: service_healthy
@@ -253,24 +262,42 @@ services:
   website-frontend:
     image: ${DOCKERHUB_NAMESPACE:-demonicorpse23}/inquiryexperts-website-frontend:${IMAGE_TAG:-latest}
     restart: always
-    ports:
-      - "5012:80"
+    init: true
+    mem_limit: 128m
+    cpus: 0.25
+    expose:
+      - "80"
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
     networks:
       - inquiryexperts-net
 
   admin-frontend:
     image: ${DOCKERHUB_NAMESPACE:-demonicorpse23}/inquiryexperts-admin-frontend:${IMAGE_TAG:-latest}
     restart: always
-    ports:
-      - "5013:80"
+    init: true
+    mem_limit: 128m
+    cpus: 0.25
+    expose:
+      - "80"
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
     networks:
       - inquiryexperts-net
 
   gateway:
     image: nginx:alpine
     restart: always
+    init: true
+    mem_limit: 256m
+    cpus: 0.50
     ports:
-      - "8088:80"
+      - "127.0.0.1:8088:80"
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:

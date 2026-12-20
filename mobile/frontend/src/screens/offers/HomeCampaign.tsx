@@ -1,3 +1,4 @@
+import { homeSeason } from '../../utils/homeSeason';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,7 +9,7 @@ import { UIHomeMedia } from '../../components/UIHomeMedia';
 import type { Offer } from '../../types/hyperlocal';
 import type { UIHomeCard, UILocale } from '../../types/dynamicUI';
 import { defaultHomeCards, homeCopy } from '../../utils/uiHome';
-import { campaigns, campaignAnimation, type Feed } from './campaignAnimation';
+import { campaigns, campaignAnimation, marketLights, type Feed } from './campaignAnimation';
 
 const actions = {
   offers: ['Explore deals','ऑफ़र देखें','🏷️'],
@@ -29,19 +30,23 @@ const order: Record<Feed, Action[]> = {
 const defaults = defaultHomeCards();
 type Tile = { id:string; label:string; art:string; run:()=>void; media?:UIHomeCard };
 type Props = {
+  seasonColor?:string; headline?:string; active?:boolean;
   feed: Feed; locale:UILocale; offers:Offer[]; cards:UIHomeCard[];
   onSelect:(key:Action)=>void; onOffer:(id:string)=>void; onCardPress:(card:UIHomeCard)=>void;
 };
 
-function Headline({ feed, locale }: Pick<Props,'feed'|'locale'>) {
-  const live = useLiveMotion();
+function Headline({ feed, locale, headline, seasonColor, active }: Pick<Props,'feed'|'locale'|'seasonColor'|'headline'|'active'>) {
+  const live = useLiveMotion() && active;
+  const {accent} = homeSeason(seasonColor);
+  const lights = useMemo(() => marketLights(accent),[accent]);
   const [failed,setFailed] = useState(false);
-  const source = useMemo(() => campaignAnimation(feed),[feed]);
-  const { title, hi, accent, art } = campaigns[feed];
-  const label = locale === 'hi' ? hi : title;
+  const source = useMemo(() => campaignAnimation(feed,accent),[feed,accent]);
+  const { title, hi, art } = campaigns[feed];
+  const label = headline || (locale === 'hi' ? hi : title);
   return <View accessible accessibilityRole="header" accessibilityLabel={label} style={styles.heading}>
-    <View style={{width:source.w*2.95, flexShrink:1}}>
-      {live && !failed && locale === 'en'
+    {live && !failed && <LottieView autoPlay loop source={lights} style={StyleSheet.absoluteFill} onAnimationFailure={() => setFailed(true)} />}
+    <View style={{width:headline ? '74%' : source.w*2.3, flexShrink:1}}>
+      {live && !headline && !failed && locale === 'en'
         ? <LottieView autoPlay loop={false} source={source} onAnimationFailure={() => setFailed(true)}
             style={{width:'100%',aspectRatio:source.w/source.h}} />
         : <Text adjustsFontSizeToFit numberOfLines={1} style={styles.title}>{label.split(' ')[0]} <Text style={{color:accent}}>{label.split(' ').slice(1).join(' ')}</Text></Text>}
@@ -51,9 +56,9 @@ function Headline({ feed, locale }: Pick<Props,'feed'|'locale'>) {
   </View>;
 }
 
-export function HomeCampaign({feed,locale,cards,offers,onSelect,onOffer,onCardPress}:Props) {
+export function HomeCampaign({feed,locale,seasonColor,headline,active=true,cards,offers,onSelect,onOffer,onCardPress}:Props) {
   const live = useLiveMotion();
-  const {colors,accent} = campaigns[feed];
+  const {tile:tileColor,base,accent} = homeSeason(seasonColor);
   const tiles:Tile[] = [];
   if (feed === 'all') {
     for (const card of cards) {
@@ -73,18 +78,18 @@ export function HomeCampaign({feed,locale,cards,offers,onSelect,onOffer,onCardPr
     tiles.push({id:key,label:locale==='hi'?hi:en,art,run:()=>onSelect(key)});
   }
   return <View key={feed}>
-    <Headline feed={feed} locale={locale} />
+    <Headline feed={feed} locale={locale} seasonColor={seasonColor} headline={feed === 'all' ? headline : undefined} active={active} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}
       keyboardShouldPersistTaps="handled">
       {tiles.map((tile,i) => <Reveal key={tile.id} delay={Math.min(i,3)*45}>
         <Pressable accessibilityRole="button" accessibilityLabel={tile.label} onPress={tile.run}
           style={({pressed})=>pressed && {opacity:0.75}}>
-          <LinearGradient colors={colors} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.tile}>
+          <LinearGradient colors={[tileColor,base]} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.tile}>
             <View style={styles.halo} />
             <Text numberOfLines={2} style={styles.label}>{tile.label}</Text>
-            <MaterialCommunityIcons name="arrow-top-right" size={21} color={accent} style={styles.arrow} />
+            <MaterialCommunityIcons name="arrow-top-right" size={15} color={accent} style={styles.arrow} />
             {tile.media && tile.media.props.media !== 'none'
-              ? <UIHomeMedia card={tile.media} active={live && i === 0} style={styles.media} />
+              ? <UIHomeMedia card={tile.media} active={active && live} style={styles.media} />
               : <Text allowFontScaling={false} style={styles.emoji}>{tile.art}</Text>}
           </LinearGradient>
         </Pressable>
@@ -94,15 +99,15 @@ export function HomeCampaign({feed,locale,cards,offers,onSelect,onOffer,onCardPr
 }
 
 const styles = StyleSheet.create({
-  heading:{flexDirection:'row', alignItems:'center',justifyContent:'center',minHeight:88,gap:4,paddingHorizontal:14},
+  heading:{flexDirection:'row', alignItems:'center',justifyContent:'center',minHeight:67,gap:4,paddingHorizontal:14},
   title:{fontSize:32,fontWeight:'900',color:'#FFF',textAlign:'center'},
-  art:{fontSize:44,transform:[{rotate:'10deg'}]},
-  row:{paddingHorizontal:14,gap:12,paddingBottom:8},
-  tile:{width:144,minHeight:136,padding:12,paddingBottom:78,borderRadius:20,overflow:'hidden',
+  art:{fontSize:35,transform:[{rotate:'10deg'}]},
+  row:{paddingHorizontal:14,gap:10,paddingBottom:5},
+  tile:{width:98,minHeight:82,padding:8,paddingBottom:40,borderRadius:13,overflow:'hidden',
     borderWidth:1,borderColor:'rgba(255,255,255,0.24)'},
-  label:{fontSize:17,lineHeight:21,fontWeight:'800',color:'#FFF',letterSpacing:-0.25},
-  halo:{position:'absolute',bottom:-46,right:-22,width:126,height:126,borderRadius:63,backgroundColor:'rgba(255,255,255,0.13)'},
-  emoji:{position:'absolute',right:8,bottom:3,fontSize:56,transform:[{rotate:'-10deg'}]},
-  media:{position:'absolute',bottom:5,right:6,width:98,height:70,overflow:'hidden',borderRadius:12},
-  arrow:{position:'absolute',left:11,bottom:12},
+  label:{fontSize:12,lineHeight:14,fontWeight:'800',color:'#FFF',letterSpacing:-0.25},
+  halo:{position:'absolute',bottom:-46,right:-22,width:88,height:88,borderRadius:63,backgroundColor:'rgba(255,255,255,0.13)'},
+  emoji:{position:'absolute',right:8,bottom:3,fontSize:34,transform:[{rotate:'-10deg'}]},
+  media:{position:'absolute',bottom:5,right:6,width:58,height:35,overflow:'hidden',borderRadius:12},
+  arrow:{position:'absolute',left:7,bottom:7},
 });

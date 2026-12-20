@@ -111,7 +111,7 @@ export const OtpVerificationScreen: React.FC<Props> = ({ navigation, route }) =>
         <Text style={styles.subtitle}>
           {otpSentToLabel} {authIdentifierValue || '+91 XXXXX XXXXX'}
         </Text>
-        <Text style={styles.hint}>(Demo code: {demoOtp})</Text>
+        {!!demoOtp && <Text style={styles.hint}>(Demo code: {demoOtp})</Text>}
 
         <Pressable onPress={() => inputRef.current?.focus()} style={styles.otpBoxRow}>
           {Array.from({ length: OTP_LENGTH }).map((_, i) => (

@@ -1,0 +1,69 @@
+# Draft only. Review and install under .github/workflows after approval.
+name: Build VPS candidate
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [staging, production]
+        required: true
+permissions:
+  contents: read
+concurrency: ie-vps-build
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    environment: ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    env:
+      TARGET: ${{ inputs.target }}
+      REGISTRY: ${{ vars.DOCKERHUB_NAMESPACE }}
+      GATEWAY_IMAGE: ${{ vars.GATEWAY_IMAGE }}
+      OLLAMA_IMAGE: ${{ vars.OLLAMA_IMAGE }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: |
+          for path in mobile/backend mobile/frontend website/backend website/frontend website/admin-frontend; do
+            npm ci --prefix "$path"
+          done
+      - shell: pwsh
+        run: ./scripts/quality-check.ps1
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - run: |
+          set -euo pipefail
+          node deploy/vps/render.cjs "$TARGET"
+          api=https://webapi.inquiry.business
+          if [[ $TARGET == staging ]]; then api=https://webapi.staging.inquiry.business; fi
+          printf 'GATEWAY_IMAGE=%s\n' "$GATEWAY_IMAGE" > images.env
+          if [[ -n "${OLLAMA_IMAGE:-}" ]]; then
+            printf 'OLLAMA_IMAGE=%s\n' "$OLLAMA_IMAGE" >> images.env
+          fi
+          for path in mobile/backend website/backend website/frontend website/admin-frontend; do
+            name=${path/\//-}
+            if [[ $path == website/admin-frontend ]]; then name=admin-frontend; fi
+            context=$path
+            if [[ $name == admin-frontend ]]; then context=.; fi
+            repo="$REGISTRY/inquiryexperts-$name"
+            docker buildx build --platform linux/amd64 --file "$path/Dockerfile" --build-arg "VITE_API_BASE_URL=$api" --metadata-file "$RUNNER_TEMP/meta.json" --tag "$repo:$TARGET-$GITHUB_SHA" --push "$context"
+            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/meta.json")
+            docker buildx imagetools inspect "$repo@$digest" >/dev/null
+            key=${name^^}
+            echo "${key//-/_}_IMAGE=$repo@$digest" >> images.env
+          done
+          tar czf candidate.tgz images.env environment compose.vps.json gateway.vps.conf prometheus.vps.yml alertmanager.vps.yml collector.vps.cjs monitoring/alerts.yml monitoring/grafana deploy/vps
+          sha256sum candidate.tgz > candidate.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.target }}-${{ github.sha }}
+          path: |
+            candidate.tgz
+            candidate.sha256

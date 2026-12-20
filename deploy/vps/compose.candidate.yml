@@ -1,0 +1,104 @@
+name: inquiryexperts-upgrade-candidate
+
+x-backend: &backend
+  init: true
+  mem_limit: 512m
+  restart: "no"
+  env_file: [sandbox.runtime]
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "3"}
+  depends_on:
+    redis:
+      condition: service_healthy
+    redis-ratelimit:
+      condition: service_healthy
+  networks: [dependencies, egress]
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  REDIS_ENABLED: "true"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_URL: ""
+  REDIS_PASSWORD: ${CANDIDATE_CACHE_PASSWORD:?required}
+  RATE_LIMIT_REDIS_ENABLED: "true"
+  RATE_LIMIT_REDIS_HOST: redis-ratelimit
+  RATE_LIMIT_REDIS_PORT: "6379"
+  RATE_LIMIT_REDIS_URL: ""
+  RATE_LIMIT_REDIS_PASSWORD: ${CANDIDATE_LIMIT_PASSWORD:?required}
+  CACHE_NAMESPACE: inquiryexperts-upgrade-candidate
+  MONGO_MIN_POOL_SIZE: "0"
+  MONGO_MAX_POOL_SIZE: "10"
+
+x-redis: &redis
+  image: ${CANDIDATE_REDIS_IMAGE:?use verified digest}
+  entrypoint: ["/bin/sh", "-ec"]
+  command:
+    - |
+      test "$${#REDIS_PASSWORD}" -ge 24
+      exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory "$$REDIS_MAXMEMORY" --maxmemory-policy "$$REDIS_POLICY" --save "" --appendonly no
+  healthcheck:
+    test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+    timeout: 3s
+    interval: 10s
+    retries: 3
+  cpus: 0.10
+  networks: [dependencies]
+
+services:
+  mobile-backend:
+    <<: *backend
+    image: ${MOBILE_IMAGE:?use verified digest}
+    cpus: 0.45
+    ports: ["127.0.0.1:${CANDIDATE_MOBILE_PORT:?choose unused port}:5000"]
+    environment:
+      <<: *backend-env
+      PORT: "5000"
+      SOCKET_REDIS_ENABLED: "true"
+      SOCKET_REDIS_URL: ""
+      SOCKET_REDIS_HOST: redis
+      SOCKET_REDIS_PORT: "6379"
+      SOCKET_REDIS_PASSWORD: ${CANDIDATE_CACHE_PASSWORD:?required}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      timeout: 4s
+      interval: 10s
+      retries: 6
+
+  website-backend:
+    <<: *backend
+    image: ${WEBSITE_IMAGE:?use verified digest}
+    cpus: 0.35
+    ports: ["127.0.0.1:${CANDIDATE_WEBSITE_PORT:?choose unused port}:5001"]
+    environment:
+      <<: *backend-env
+      PORT: "5001"
+      JWT_ACCESS_SECRET: ${CANDIDATE_WEB_JWT_ACCESS_SECRET:?required}
+      JWT_REFRESH_SECRET: ${CANDIDATE_WEB_JWT_REFRESH_SECRET:?required}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      timeout: 4s
+      interval: 10s
+      retries: 6
+
+  redis:
+    <<: *redis
+    mem_limit: 192m
+    environment:
+      REDIS_PASSWORD: ${CANDIDATE_CACHE_PASSWORD:?required}
+      REDIS_MAXMEMORY: 128mb
+      REDIS_POLICY: allkeys-lfu
+
+  redis-ratelimit:
+    <<: *redis
+    mem_limit: 128m
+    environment:
+      REDIS_PASSWORD: ${CANDIDATE_LIMIT_PASSWORD:?required}
+      REDIS_MAXMEMORY: 64mb
+      REDIS_POLICY: noeviction
+
+networks:
+  dependencies:
+    internal: true
+  egress: {}

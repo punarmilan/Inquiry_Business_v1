@@ -25,5 +25,7 @@ for (const backend of ['website', 'mobile']) {
     assert.equal(load({ NODE_ENV: 'production', ...secrets, DISABLE_RATE_LIMIT: 'true' }).rateLimitDisabled, false);
     assert.equal(load({ NODE_ENV: 'development', DISABLE_RATE_LIMIT: 'true' }).rateLimitDisabled, true);
     assert.equal(load({}).nodeEnv, 'development');
+    assert.doesNotMatch(source, /override:\s*true/);
+    assert.ok(source.indexOf('../../.env.local') < source.indexOf("'../../.env')"), '.env.local must load before .env without override');
   });
 }

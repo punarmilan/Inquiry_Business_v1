@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
 import { toast } from 'sonner';
-import { Plus, PencilSimple, CreditCard } from '@phosphor-icons/react';
+import { Plus, PencilSimple, CreditCard, Gift, Sparkle, CheckCircle } from '@phosphor-icons/react';
 import type { PlanRecord } from '@/api/hyperlocal';
 import { usePlansList, useCreatePlan, useDeletePlan, useUpdatePlan } from '@/hooks/useHyperlocal';
+import { useSettingsList, useUpsertSetting } from '@/hooks/useSettings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -55,6 +56,56 @@ const NUMERIC_FIELDS = [
   'featuredOfferAllowance', 'imagesPerOffer', 'priorityRanking', 'sortOrder',
 ] as const;
 
+const PLAN_PURCHASES_HOLD_KEY = 'offers.planPurchasesOnHold';
+
+const FREE_PLAN_PRESETS: { label: string; values: Partial<PlanForm> }[] = [
+  {
+    label: '1 Month Free (30 days)',
+    values: {
+      name: '1 Month Free',
+      code: 'FREE_1M',
+      description: 'Post offers free for 1 month.',
+      price: '0',
+      billingPeriod: 'monthly',
+      durationDays: '30',
+      offerPostingLimit: '5',
+      maximumActiveOffers: '5',
+      imagesPerOffer: '3',
+      isActive: true,
+    },
+  },
+  {
+    label: '2 Months Free (60 days)',
+    values: {
+      name: '2 Months Free',
+      code: 'FREE_2M',
+      description: 'Post offers free for 2 months.',
+      price: '0',
+      billingPeriod: 'custom',
+      durationDays: '60',
+      offerPostingLimit: '10',
+      maximumActiveOffers: '5',
+      imagesPerOffer: '3',
+      isActive: true,
+    },
+  },
+  {
+    label: 'Custom Free',
+    values: {
+      name: 'Custom Free Plan',
+      code: 'FREE_CUSTOM',
+      description: 'Custom free offer posting duration and quota.',
+      price: '0',
+      billingPeriod: 'custom',
+      durationDays: '90',
+      offerPostingLimit: '-1',
+      maximumActiveOffers: '-1',
+      imagesPerOffer: '5',
+      isActive: true,
+    },
+  },
+];
+
 export const PlansPage = () => {
   const [form, setForm] = useState<PlanForm>(initialForm);
   const [editing, setEditing] = useState('');
@@ -62,9 +113,34 @@ export const PlansPage = () => {
   const [showForm, setShowForm] = useState(false);
 
   const { data: plans, isLoading } = usePlansList();
+  const { data: settings, isLoading: settingsLoading } = useSettingsList();
+  const upsertSetting = useUpsertSetting();
   const createPlan = useCreatePlan();
   const updatePlan = useUpdatePlan();
   const deletePlan = useDeletePlan();
+
+  const purchasesOnHold = settings?.find((s) => s.key === PLAN_PURCHASES_HOLD_KEY)?.value === true;
+  const activeFreePlansCount = useMemo(
+    () => (plans || []).filter((p) => p.isActive && Number(p.price) === 0).length,
+    [plans]
+  );
+
+  const togglePurchasesHold = () => {
+    const next = !purchasesOnHold;
+    upsertSetting.mutate(
+      { key: PLAN_PURCHASES_HOLD_KEY, type: 'toggle', value: next },
+      {
+        onSuccess: () =>
+          toast.success(
+            next
+              ? 'Paid plans are now on hold. Only free (₹0) plans are available in the app.'
+              : 'Paid plans are active again.'
+          ),
+        onError: (e: any) =>
+          toast.error(e.response?.data?.error?.message || 'Failed to update purchase mode.'),
+      }
+    );
+  };
 
   const filtered = useMemo(() => {
     if (!plans) return [];
@@ -116,7 +192,7 @@ export const PlansPage = () => {
     <div className="space-y-4">
       <PageHeader
         title="Subscription Plans"
-        description="Define business subscription tiers and pricing."
+        description="Define free and paid business offer posting plans."
         actions={
           <Button onClick={() => { setShowForm(!showForm); if (!showForm) { setEditing(''); setForm(initialForm); } }}>
             <Plus className="h-4 w-4" /> {showForm ? 'Cancel' : 'Add Plan'}
@@ -124,9 +200,68 @@ export const PlansPage = () => {
         }
       />
 
+      <SectionCard title="Offer Plan Purchase Mode">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-sm">Paid Plan Purchases</span>
+              <StatusBadge status={purchasesOnHold ? 'pending' : 'active'} />
+              <span className="text-xs font-medium text-muted-foreground">
+                {purchasesOnHold ? 'On Hold (Free mode)' : 'Active (Razorpay + Free)'}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {purchasesOnHold
+                ? 'Paid plans are hidden and checkout is paused in the app. Businesses can only activate free (₹0) plans without payment.'
+                : 'Both paid plans (Razorpay checkout) and free (₹0) plans are available in the app. Hold purchases anytime without deleting paid plans.'}
+            </p>
+            {purchasesOnHold && activeFreePlansCount === 0 && (
+              <p className="text-xs font-medium text-amber-600">
+                No active ₹0 free plan exists yet. Add a free plan below (e.g. 1 Month Free or 2 Months Free) so businesses can activate and post offers.
+              </p>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant={purchasesOnHold ? 'default' : 'outline'}
+            disabled={settingsLoading || upsertSetting.isPending}
+            onClick={togglePurchasesHold}
+            className="shrink-0"
+          >
+            {purchasesOnHold ? (
+              <>
+                <CheckCircle className="h-4 w-4" /> Resume Paid Plans
+              </>
+            ) : (
+              <>
+                <Gift className="h-4 w-4" /> Hold Paid Plans (Free Mode)
+              </>
+            )}
+          </Button>
+        </div>
+      </SectionCard>
+
       {showForm && (
         <SectionCard id="plan-form" title={editing ? 'Edit Plan' : 'Add Plan'}>
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+            {!editing && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground mr-1">
+                  <Sparkle className="h-3.5 w-3.5" /> Free presets:
+                </span>
+                {FREE_PLAN_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.label}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setForm({ ...initialForm, ...preset.values })}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+            )}
             <SectionCard collapsible defaultOpen title="Basic Information">
               <div className="grid gap-3 md:grid-cols-3">
                 <FormField label="Plan Name" required>
@@ -228,10 +363,15 @@ export const PlansPage = () => {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <h4 className="font-semibold truncate">{p.name}</h4>
+                      {Number(p.price) === 0 && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
+                          Free
+                        </span>
+                      )}
                       <StatusBadge status={p.isActive ? 'active' : 'inactive'} />
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      ₹{p.price} · {p.billingPeriod} · {p.offerPostingLimit === -1 ? 'Unlimited' : p.offerPostingLimit} posts · {p.imagesPerOffer} images
+                      {Number(p.price) === 0 ? 'FREE' : `₹${p.price}`} · {p.durationDays} days ({p.billingPeriod}) · {p.offerPostingLimit === -1 ? 'Unlimited' : p.offerPostingLimit} posts · max {p.maximumActiveOffers === -1 ? '∞' : p.maximumActiveOffers} active · {p.imagesPerOffer} images
                     </p>
                   </div>
                   <ActionButtons

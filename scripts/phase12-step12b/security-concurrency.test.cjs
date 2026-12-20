@@ -5,16 +5,26 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { Readable } = require('node:stream');
 
 const root = path.resolve(__dirname, '../..');
-const runDir = `C:/InquiryExperts-TestWorkspace/step12b-sec-${Date.now()}`;
+const defaultWorkspaceBase = fs.existsSync('C:/InquiryExperts-TestWorkspace') ? 'C:/InquiryExperts-TestWorkspace' : os.tmpdir();
+const runDir = process.env.STEP12B_TEST_DIR || path.join(defaultWorkspaceBase, `step12b-sec-${Date.now()}`);
 const mongoDir = path.join(runDir, 'mongo');
 fs.mkdirSync(mongoDir, { recursive: true });
-const mongodBin = 'C:/Program Files/MongoDB/Server/8.3/bin/mongod.exe';
-const mongoPort = 27046;
+const resolveMongodBin = () => {
+  const candidates = [
+    process.env.MONGOD_BIN,
+    path.join(root, '.local-mongo', 'bin', process.platform === 'win32' ? 'mongod.exe' : 'mongod'),
+    'C:/Program Files/MongoDB/Server/8.3/bin/mongod.exe',
+  ].filter(Boolean);
+  return candidates.find((candidate) => fs.existsSync(candidate)) || 'mongod';
+};
+const mongodBin = resolveMongodBin();
+const mongoPort = Number(process.env.STEP12B_MONGO_PORT || 27046);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isPortOpen = (port) =>
@@ -75,6 +85,20 @@ let mongod = null;
 let mobileConn = null;
 let webConn = null;
 
+const validateIsolatedStep12bUri = (raw) => {
+  const url = new URL(raw);
+  if (
+    url.protocol !== 'mongodb:' ||
+    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+    url.username ||
+    url.password ||
+    !/^\/inquiryexperts_step12b_[a-zA-Z0-9_]+$/.test(url.pathname)
+  ) {
+    throw new Error('STEP12B_MONGO_URI must target an isolated loopback inquiryexperts_step12b_* database');
+  }
+  return raw;
+};
+
 test.before(async () => {
   process.env.NODE_ENV = 'test';
   process.env.REDIS_ENABLED = 'false';
@@ -83,18 +107,22 @@ test.before(async () => {
   process.env.MONITORING_ENABLED = 'false';
   process.env.DISABLE_RATE_LIMIT = 'true';
 
-  mongod = spawn(
-    mongodBin,
-    ['--bind_ip', '127.0.0.1', '--port', String(mongoPort), '--dbpath', mongoDir, '--wiredTigerCacheSizeGB', '0.25', '--quiet', '--logpath', path.join(runDir, 'mongod.log'), '--logappend'],
-    { cwd: root, windowsHide: true, stdio: 'ignore' }
-  );
-  for (let i = 0; i < 60; i++) {
-    if (await isPortOpen(mongoPort)) break;
-    await sleep(250);
+  let dbUri = `mongodb://127.0.0.1:${mongoPort}/inquiryexperts_step12b_sec`;
+  if (process.env.STEP12B_MONGO_URI) {
+    dbUri = validateIsolatedStep12bUri(process.env.STEP12B_MONGO_URI);
+  } else {
+    mongod = spawn(
+      mongodBin,
+      ['--bind_ip', '127.0.0.1', '--port', String(mongoPort), '--dbpath', mongoDir, '--wiredTigerCacheSizeGB', '0.25', '--quiet', '--logpath', path.join(runDir, 'mongod.log'), '--logappend'],
+      { cwd: root, windowsHide: true, stdio: 'ignore' }
+    );
+    for (let i = 0; i < 60; i++) {
+      if (await isPortOpen(mongoPort)) break;
+      await sleep(250);
+    }
+    assert.ok(await isPortOpen(mongoPort), 'Isolated C: mongod on 27046 must start');
   }
-  assert.ok(await isPortOpen(mongoPort), 'Isolated C: mongod on 27046 must start');
 
-  const dbUri = `mongodb://127.0.0.1:${mongoPort}/inquiryexperts_step12b_sec`;
   const mobileMongoose = require('../../mobile/backend/node_modules/mongoose');
   const webMongoose = require('../../website/backend/node_modules/mongoose');
   mobileConn = await mobileMongoose.connect(dbUri, { autoIndex: true });

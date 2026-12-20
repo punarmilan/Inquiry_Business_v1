@@ -186,7 +186,7 @@ export const useHyperlocalLocation = ({
   // the persisted location. Re-read that state on focus instead of keeping a
   // stale location in the mounted Services screen. A GPS request is only started
   // when no location exists, and detectingRef still prevents concurrent requests.
-  const refreshStoredLocation = useCallback(async () => {
+  const refreshStoredLocation = useCallback(async (preloadedCities?: City[]) => {
     const stored = await readStoredItem(STORAGE_KEY, LEGACY_STORAGE_KEY);
     if (!stored) {
       if (autoDetect && !detectingRef.current) await detect();
@@ -198,14 +198,30 @@ export const useHyperlocalLocation = ({
     }
     try {
       const saved = JSON.parse(stored) as HyperlocalLocation;
-      if (!saved.city || !Number.isFinite(saved.latitude) || !Number.isFinite(saved.longitude)) return;
-      setLocation(saved);
+      if (!Number.isFinite(saved.latitude) || !Number.isFinite(saved.longitude)) return;
+      // A location saved against an empty or different database can retain valid
+      // coordinates but no city, or an obsolete city ID. Resolve it on focus.
+      const citiesList = Array.isArray(preloadedCities) ? preloadedCities : (await listSupportedCities()).data;
+      setCities(citiesList);
+      const currentCity = citiesList.find(city => city._id === saved.city?._id
+        || (saved.city?.slug && city.slug === saved.city.slug));
+      const city = currentCity || (await getCityAvailability({
+        latitude: saved.latitude, longitude: saved.longitude,
+      })).city;
+      const next = { ...saved, city };
+      const cityChanged =
+        saved.city?._id !== city?._id ||
+        saved.city?.name !== city?.name ||
+        saved.city?.slug !== city?.slug;
+      setLocation(next);
+      if (cityChanged) await persistLocation(next);
+      else setUICity(city?._id);
       setLocationError(null);
       setLoadingLocation(false);
     } catch {
       if (autoDetect && !detectingRef.current) await detect();
     }
-  }, [autoDetect, detect]);
+  }, [autoDetect, detect, persistLocation]);
 
   useEffect(() => {
     let active = true;
@@ -230,7 +246,9 @@ export const useHyperlocalLocation = ({
             ? availableCities.find(
                 (city) => city._id === storedLocation.city?._id || city.slug === storedLocation.city?.slug
               )
-            : null;
+            : (await getCityAvailability({
+                latitude: storedLocation.latitude, longitude: storedLocation.longitude,
+              })).city;
           if (storedLocation.city && !liveCity) {
             await Promise.all([
               AsyncStorage.removeItem(STORAGE_KEY),

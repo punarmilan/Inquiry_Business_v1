@@ -207,6 +207,7 @@ const sendOtp = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
+    ...(env.nodeEnv !== 'production' && !otpDeliveryService.isDeliveryConfigured() ? { otp } : {}),
     expiresInSeconds: env.otpExpiresMinutes * 60,
     cooldownSeconds: env.otpResendCooldownSeconds,
     message: 'Verification code sent',

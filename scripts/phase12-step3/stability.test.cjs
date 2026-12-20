@@ -236,7 +236,7 @@ test('Task 3, 4, 5 & 7: real MongoDB connection reuse, readiness, pool saturatio
     pool: { ...mobileEnv.mongoPool, maxPoolSize: 1, minPoolSize: 1, waitQueueTimeoutMS: 120 },
   });
   const mMongoose = require('../../mobile/backend/node_modules/mongoose');
-  const slowOp = mMongoose.connection.db.collection('step3_items').find({ $where: 'sleep(450) || true' }).toArray();
+  const slowOp = mMongoose.connection.db.collection('step3_items').find({ $where: 'sleep(450) || true' }).limit(1).toArray();
   // Fire queued concurrent reads so wait queue exceeds 120ms while slowOp holds the single connection.
   const waiters = await Promise.allSettled([
     mMongoose.connection.db.collection('step3_items').findOne({ idx: 1 }),

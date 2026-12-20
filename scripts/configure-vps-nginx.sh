@@ -45,7 +45,7 @@ if [ "${#config_files[@]}" -eq 0 ]; then
   sudo tee /etc/nginx/conf.d/inquiryexperts.conf > /dev/null <<'EOF'
 server {
     listen 80;
-    server_name inquiry.business www.inquiry.business admin.inquiry.business web-api.inquiry.business app-api.inquiry.business smartdial.online www.smartdial.online admin.smartdial.online api.smartdial.online app.smartdial.online;
+    server_name inquiry.business www.inquiry.business admin.inquiry.business api.inquiry.business webapi.inquiry.business web-api.inquiry.business app-api.inquiry.business smartdial.online www.smartdial.online admin.smartdial.online api.smartdial.online app.smartdial.online;
 
     location / {
         proxy_pass http://127.0.0.1:8088;

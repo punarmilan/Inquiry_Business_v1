@@ -1,10 +1,8 @@
-import { feedPalette } from '../utils/feedPalette';
+import { homeSeason } from '../utils/homeSeason';
 import { FolderHighlight, MotionTab, SearchHint } from './HomeMotion';
 import React from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, createThemedStyles } from '../theme';
 import { useApp } from '../context/AppContext';
 import { Avatar } from './Avatar';
@@ -40,6 +38,7 @@ export const HyperlocalHeader: React.FC<{
   filterCount?: number;
   feedFilter?: StitchFeedFilter;
   pastCampaign?: boolean;
+  seasonColor?: string;
   onFeedFilterChange?: (next: StitchFeedFilter) => void;
   onVoicePress?: () => void;
   onCameraPress?: () => void;
@@ -64,19 +63,18 @@ export const HyperlocalHeader: React.FC<{
   searchRef,
   walletBalance = 0,
   onWalletPress,
-  onFilterPress,
-  filterCount = 0,
   feedFilter = 'all',
-  pastCampaign = false,
+  seasonColor,
   onFeedFilterChange,
   onVoicePress,
   onCameraPress,
 }) => {
   const { t, themeMode } = useApp();
   const isDark = themeMode === 'dark';
-  const insets = useSafeAreaInsets();
+  const season = homeSeason(seasonColor);
 
   const [editing, setEditing] = React.useState(false);
+  const [menuOpen, setMenuOpen] = React.useState(false);
   if (stitchStyle) {
     const segments: Array<{ key: StitchFeedFilter; label: string }> = [
       { key: 'all', label: t('filterAll') },
@@ -84,33 +82,26 @@ export const HyperlocalHeader: React.FC<{
       { key: 'offers', label: t('chipOffers') },
       { key: 'nearby', label: t('filterNearby') },
     ];
-    const headerGrad: [string, string, string, string] = isDark
-      ? ['#100721', '#1B093C', '#220952', '#170734']
-      : ['#F4D8E8', '#E2C4F6', '#EEE2FB', '#FFFFFF'];
-    const tabFill = feedPalette[feedFilter].gradient[0];
-
+    const tabFill = season.base;
+    const icons = ['🛍️', '🔥', '🎁', '📍'];
     return (
-      <LinearGradient
-        colors={headerGrad}
-        locations={[0, 0.42, 0.82, 1]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0.9 }}
-        style={[styles.stitchWrap, { paddingTop: insets.top + 6 }]}
-      >
+      <View style={{ backgroundColor: season.sky, paddingTop: 3 }}>
         <View style={styles.stitchTopRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('changeCityArea')}
-            onPress={onLocationPress}
-            style={styles.stitchLocationBtn}
-          >
-            <MaterialCommunityIcons name="map-marker" size={16} color={isDark ? '#E9D5FF' : '#153C3B'} />
-            <Text style={styles.stitchLocationText} numberOfLines={1}>
-              {cityLabel || t('chooseLocation')}
-            </Text>
-            <MaterialCommunityIcons name="chevron-down" size={16} color={theme.colors.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('changeCityArea')}
+            onPress={onLocationPress} style={{flex:1}}>
+            <View style={{flexDirection:'row',alignItems:'center'}}>
+              <Text numberOfLines={1} style={{color:'white',fontWeight:'800',fontSize:16,flexShrink:1}}>{cityLabel}</Text>
+              <MaterialCommunityIcons name="chevron-right" color="white" size={18} />
+            </View>
+            <Text numberOfLines={1} style={{color:'#C6B8D9',fontSize:12}}>{locationLabel || t('changeCityArea')}</Text>
           </Pressable>
-
+          <Pressable accessibilityRole="button" accessibilityLabel="Menu" accessibilityState={{expanded:menuOpen}}
+            onPress={() => setMenuOpen(open => !open)} style={styles.menuButton} hitSlop={5}>
+            <MaterialCommunityIcons name={menuOpen ? 'close' : 'menu'} size={19} color="white" />
+            {!menuOpen && unreadCount > 0 && <View style={styles.stitchRedDot} />}
+          </Pressable>
+        </View>
+        {menuOpen && <View style={[styles.stitchTopRow, {backgroundColor:theme.colors.surface,borderRadius:16,padding:6}]}>
           {onWalletPress ? (
             <Pressable
               accessibilityRole="button"
@@ -180,8 +171,20 @@ export const HyperlocalHeader: React.FC<{
               </Pressable>
             ) : null}
           </View>
+        </View>}
+        <View accessibilityRole="tablist" style={styles.stitchFolderTabs}>
+          <FolderHighlight index={segments.findIndex(item => item.key === feedFilter)} fill={tabFill} />
+          {segments.map(({key,label},index) => (
+            <MotionTab key={key} selected={key === feedFilter} accessibilityRole="tab"
+              accessibilityState={{selected:key === feedFilter}} accessibilityLabel={label}
+              onPress={() => onFeedFilterChange?.(key)} style={[styles.stitchFolderTab,
+                key === feedFilter && {borderColor:season.accent,backgroundColor:'transparent'}]}>
+              <Text allowFontScaling={false} style={{fontSize:23}}>{icons[index]}</Text>
+              <Text numberOfLines={1} style={[styles.stitchFolderText,key === feedFilter && {color:'white',fontWeight:'800'}]}>{label}</Text>
+            </MotionTab>
+          ))}
         </View>
-
+        <View style={{backgroundColor:tabFill,paddingHorizontal:14,paddingTop:12,paddingBottom:6}}>
         <View style={styles.stitchSearchRow}>
           <View style={styles.stitchSearchPill}>
             <MaterialCommunityIcons name="magnify" size={22} color={theme.colors.primary} />
@@ -221,7 +224,7 @@ export const HyperlocalHeader: React.FC<{
               onPress={onVoicePress}
               style={styles.stitchInlineTool}
             >
-              <MaterialCommunityIcons name="microphone-outline" size={19} color={theme.colors.textSecondary} />
+              <MaterialCommunityIcons name="microphone" size={21} color="#F56524" />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -237,53 +240,8 @@ export const HyperlocalHeader: React.FC<{
 
         </View>
 
-        <View style={styles.stitchFolderRow} accessibilityRole="tablist">
-          {!pastCampaign && <View style={[styles.folderLine, { backgroundColor: tabFill }]} />}
-          <View style={styles.stitchFolderTabs}>
-            {!pastCampaign && <FolderHighlight index={Math.max(0, segments.findIndex(item => item.key === feedFilter))} fill={tabFill} />}
-            {segments.map((seg) => {
-              const active = feedFilter === seg.key;
-              return (
-                <MotionTab selected={active}
-                  key={seg.key}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => onFeedFilterChange?.(seg.key)}
-                  style={[
-                    styles.stitchFolderTab,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.stitchFolderText,
-                      { color: isDark ? feedPalette[seg.key].light : feedPalette[seg.key].ink },
-                      active && { fontWeight: '800' },
-                      active && !pastCampaign && { color: '#FFFFFF' },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {seg.label.toUpperCase()}
-                  </Text>
-                </MotionTab>
-              );
-            })}
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('openFilters')}
-            onPress={onFilterPress}
-            style={[styles.stitchGridFilterBtn, { backgroundColor: isDark ? '#F5D0FE' : '#181C1C' }]}
-          >
-            <MaterialCommunityIcons name="view-grid" size={16} color={isDark ? '#181C1C' : '#FFFFFF'} />
-            {filterCount > 0 ? (
-              <View style={styles.stitchFilterBadge}>
-                <Text style={styles.stitchFilterBadgeText}>{filterCount}</Text>
-              </View>
-            ) : null}
-          </Pressable>
         </View>
-      </LinearGradient>
+      </View>
     );
   }
 
@@ -317,31 +275,8 @@ export const HyperlocalHeader: React.FC<{
 };
 
 const styles = createThemedStyles((c) => ({
-  stitchWrap: {
-    paddingHorizontal: 14,
-    paddingBottom: 0,
-    gap: 10,
-  },
-  stitchTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  stitchLocationBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    minWidth: 0,
-  },
-  stitchLocationText: {
-    flexShrink: 1,
-    fontSize: 16,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: c.text,
-  },
+  stitchTopRow: {flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginHorizontal:15,gap:8,marginBottom:10,minHeight:40},
+  menuButton: {width:38,height:32,borderRadius:18,borderWidth:1,borderColor:'#58476D',alignItems:'center',justifyContent:'center'},
   stitchWalletChip: {
     maxWidth: '29%',
     flexDirection: 'row',
@@ -384,7 +319,7 @@ const styles = createThemedStyles((c) => ({
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    height: 48,
+    height: 44,
     paddingLeft: 12,
     paddingRight: 8,
     gap: 7,
@@ -462,31 +397,9 @@ const styles = createThemedStyles((c) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stitchFolderRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginHorizontal: -14, paddingHorizontal: 10, paddingTop: 4 },
-  folderLine: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: 'rgba(126,34,206,0.38)' },
-  stitchFolderTabs: { flex: 1, flexDirection: 'row' },
-  stitchFolderTab: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 15, borderTopRightRadius: 15, borderWidth: 1.25, borderColor: 'transparent' },
-  stitchFolderText: { fontSize: 12, fontWeight: '600', letterSpacing: 0.25, color: c.text },
-  stitchGridFilterBtn: { width: 28, height: 28, borderRadius: 8, marginBottom: 6, marginRight: 4, alignItems: 'center', justifyContent: 'center' },
-  stitchFilterBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    minWidth: 15,
-    height: 15,
-    paddingHorizontal: 3,
-    borderRadius: 8,
-    backgroundColor: '#E11D48',
-    borderWidth: 1.5,
-    borderColor: c.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stitchFilterBadgeText: {
-    fontSize: 8.5,
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
+  stitchFolderTabs: {flexDirection:'row',marginHorizontal:6},
+  stitchFolderTab: {flex:1,minHeight:59,borderWidth:1,borderBottomWidth:0,borderColor:'#38234E',borderTopLeftRadius:15,borderTopRightRadius:15,backgroundColor:'#FFFFFF08',alignItems:'center',justifyContent:'center'},
+  stitchFolderText: {fontSize:11,color:'#CDBDE0',fontWeight:'600'},
   // The discovery variant pairs a compact brand row with a separate location strip.
   discoveryRow: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 9, backgroundColor: c.marketHeader },
   discoveryCopy: { justifyContent: 'center', minHeight: 41 },

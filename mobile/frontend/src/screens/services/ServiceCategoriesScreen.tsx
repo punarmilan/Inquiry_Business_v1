@@ -12,7 +12,7 @@ import { CategoryListSkeleton } from '../../components/SkeletonPresets';
 import { listServiceCategories } from '../../services/api';
 import type { ServiceCategory } from '../../types/hyperlocal';
 import type { ServicesStackParamList } from '../../navigation/types';
-import { ServiceHeader, ServiceSearch, isEmergencyCategory, safeIcon, serviceColors as colors, ui } from './ServiceUI';
+import { ServiceJourney, ServiceHeader, ServiceSearch, isEmergencyCategory, safeIcon, serviceColors as colors, ui } from './ServiceUI';
 import { theme, createThemedStyles } from '../../theme';
 
 const TONES = [
@@ -48,10 +48,12 @@ export const ServiceCategoriesScreen: React.FC<Props> = ({ route, navigation }) 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   const visibleCategories = useMemo(() => categories.filter((category) => (!emergencyOnly || isEmergencyCategory(category.name)) && normalize(category.name + ' ' + (category.description || '')).includes(normalize(search))), [categories, search, emergencyOnly]);
 
-  const columns = appearance.option('categoryLayout') === 'twoColumns' ? 2 : appearance.option('categoryLayout') === 'threeColumns' ? 3 : 1;
+  const columns = appearance.option('categoryLayout') === 'threeColumns' ? 3 : 2;
   return <ScreenContainer edges={['left', 'right']} dynamicBackgroundColor={appearance.backgroundColor}>
-    <ServiceHeader iconColor={appearance.option('iconTone') !== 'default' ? appearance.iconColor : undefined} style={appearance.header} titleStyle={appearance.title} locationStyle={appearance.selector} title={route.params.locality} subtitle={route.params.cityName} onBack={navigation.goBack} icon="map-marker-radius" onAction={() => navigation.navigate('ServicesHome')} plain />
-    <ServiceSearch style={appearance.selector} value={search} onChangeText={setSearch} placeholder="Search services you are looking for" plain />
+    <ServiceJourney step={1}>
+      <ServiceHeader iconColor={appearance.option('iconTone') !== 'default' ? appearance.iconColor : undefined} style={appearance.header} titleStyle={appearance.title} locationStyle={appearance.selector} title={route.params.locality} subtitle={route.params.cityName} onBack={navigation.goBack} icon="map-marker-radius" onAction={() => navigation.navigate('ServicesHome')} plain />
+      <ServiceSearch style={appearance.selector} value={search} onChangeText={setSearch} placeholder="Search services you are looking for" plain />
+    </ServiceJourney>
     <FlatList key={columns} numColumns={columns} columnWrapperStyle={columns > 1 ? { gap: 10 } : undefined} data={visibleCategories} keyExtractor={(item) => item._id} contentContainerStyle={[styles.content, appearance.content, { paddingBottom: 108 + insets.bottom }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" refreshing={loading} onRefresh={load}
       ListHeaderComponent={<>
         <DynamicRenderer pageKey="serviceCategories" slot="beforeContent" />
@@ -81,23 +83,20 @@ export const ServiceCategoriesScreen: React.FC<Props> = ({ route, navigation }) 
           accessibilityLabel={'View ' + category.name + ' providers'}
           onPress={() => navigation.navigate('ServiceProviders', { cityId: route.params.cityId, cityName: route.params.cityName, locality: route.params.locality, categoryId: category._id, categoryName: category.name })}
           style={({ pressed }) => [
-            columns > 1 ? styles.categoryTile : styles.categoryRow,
+            styles.categoryTile,
+            {backgroundColor:pal.light, borderColor:pal.ink+'25'},
             appearance.card,
             pressed && styles.pressed,
           ]}
         >
-          <View style={[styles.iconWell, { backgroundColor: pal.light }]}>
-            <MaterialCommunityIcons name={safeIcon(category.icon)} size={columns > 1 ? 25 : 22} color={pal.ink} />
+          <View style={[styles.iconWell, { backgroundColor: pal.ink }]}>
+            <MaterialCommunityIcons name={safeIcon(category.icon)} size={25} color="#FFFFFF" />
           </View>
-          <View style={columns > 1 ? styles.tileCopy : styles.rowCopy}>
-            <Text style={columns > 1 ? styles.tileName : styles.categoryName} numberOfLines={columns > 1 ? 2 : 1}>{category.name}</Text>
-            {category.basePrice > 0 ? <Text style={styles.priceHint} numberOfLines={1}>{`Starts at ₹${Math.floor(category.basePrice)}`}</Text> : null}
+          <View style={styles.tileCopy}>
+            <Text style={[styles.tileName, !appearance.card.backgroundColor && {color:'#142E30'}]} numberOfLines={3}>{category.name}</Text>
+            {category.basePrice > 0 ? <Text style={[styles.priceHint,!appearance.card.backgroundColor && {color:'#365456'}]} numberOfLines={1}>{`Starts at ₹${Math.floor(category.basePrice)}`}</Text> : null}
           </View>
-          {columns === 1 ? (
-            <View style={styles.chevronPill}>
-              <ChevronRight size={17} color={theme.colors.primaryDark} strokeWidth={2.2} />
-            </View>
-          ) : null}
+          <MaterialCommunityIcons name="arrow-top-right" size={16} color={pal.ink} style={{position:'absolute',top:10,right:9}} />
         </Pressable>;
       }}
       ListFooterComponent={<DynamicRenderer pageKey="serviceCategories" slot="afterContent" />}
@@ -119,14 +118,10 @@ const styles = createThemedStyles((c) => ({
   sectionTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#005F5E', alignItems: 'center', justifyContent: 'center' },
   countText: { fontSize: 11.5, fontWeight: '600', color: c.textMuted },
-  categoryRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 16, marginBottom: 10, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, shadowColor: '#003736', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  categoryTile: { flex: 1, minHeight: 118, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 14, borderRadius: 16, marginBottom: 10, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, shadowColor: '#003736', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  iconWell: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  rowCopy: { flex: 1, minWidth: 0, gap: 2 },
-  tileCopy: { alignItems: 'center', gap: 2 },
-  categoryName: { fontSize: 14.5, lineHeight: 19, fontWeight: '700', color: c.text },
-  tileName: { fontSize: 12.5, lineHeight: 16, fontWeight: '700', color: c.text, textAlign: 'center' },
+  categoryTile: { flex: 1, minHeight: 118, alignItems: 'flex-start', justifyContent: 'flex-start', gap: 8, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 20, marginBottom: 10, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, shadowColor: '#003736', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  iconWell: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tileCopy: { alignItems: 'flex-start', gap: 2 },
+  tileName: { fontSize: 12.5, lineHeight: 16, fontWeight: '700', color: c.text, textAlign: 'left' },
   priceHint: { fontSize: 11, lineHeight: 14, fontWeight: '600', color: c.textSecondary },
-  chevronPill: { width: 28, height: 28, borderRadius: 14, backgroundColor: c.primaryLight, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.8 },
 }));

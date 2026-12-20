@@ -6,18 +6,39 @@ const Business = require('../models/Business');
 const Payment = require('../models/Payment');
 const Subscription = require('../models/Subscription');
 const ServiceBooking = require('../models/ServiceBooking');
+const Setting = require('../models/Setting');
 const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const env = require('../config/env');
 const razorpay = require('../services/razorpayService');
 const settlement = require('../services/paymentSettlementService');
+const { notifyUser } = require('../services/notificationService');
 const { TTL_MS: CHECKOUT_TTL_MS, createCheckoutToken, verifyCheckoutToken } = require('../utils/checkoutToken');
 const { renderCheckoutPage, renderResultPage } = require('../views/paymentPages');
 
+const PLAN_PURCHASES_HOLD_KEY = 'offers.planPurchasesOnHold';
+
+const isPlanPurchasesOnHold = async () => {
+  // In disconnected unit tests where Setting is not mocked, avoid Mongoose buffering timeouts.
+  if (Setting.findOne === mongoose.Model.findOne && mongoose.connection.readyState !== 1) {
+    return false;
+  }
+  const read = async () => {
+    const setting = await Setting.findOne({ key: PLAN_PURCHASES_HOLD_KEY }).select('value').lean();
+    return setting?.value === true;
+  };
+  if (Setting.findOne !== mongoose.Model.findOne) return read();
+  return require('../services/cacheService').catalogs.remember('settings', { key: PLAN_PURCHASES_HOLD_KEY }, read);
+};
+
 const listPlans = asyncHandler(async (_req, res) => {
-  const plans = await require('../services/cacheService').catalogs.remember('plans', {}, () => catalog(Plan.find({ isActive: true }).sort({ sortOrder: 1, price: 1 }).select('-__v')));
-  res.json({ success: true, data: plans });
+  const [plans, purchasesOnHold] = await Promise.all([
+    require('../services/cacheService').catalogs.remember('plans', {}, () => catalog(Plan.find({ isActive: true }).sort({ sortOrder: 1, price: 1 }).select('-__v'))),
+    isPlanPurchasesOnHold(),
+  ]);
+  const data = purchasesOnHold ? plans.filter((plan) => Number(plan.price) === 0) : plans;
+  res.json({ success: true, data, purchasesOnHold });
 });
 
 // The app opens this path (on the same API host it already talks to) in the browser.
@@ -81,6 +102,51 @@ const planSnapshotOf = (plan) => ({
   imagesPerOffer: plan.imagesPerOffer,
 });
 
+const activateFreePlan = async ({ plan, business, userId, io }) => {
+  const now = new Date();
+  const existingActive = await Subscription.findOne({
+    business: business._id,
+    owner: userId,
+    plan: plan._id,
+    status: 'active',
+    startsAt: { $lte: now },
+    endsAt: { $gte: now },
+  });
+  if (existingActive) {
+    throw new ApiError(409, 'This plan is already active for your business', 'PLAN_ALREADY_ACTIVE');
+  }
+  const orderId = `FREE-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const payment = await Payment.create({
+    orderId,
+    user: userId,
+    business: business._id,
+    type: 'subscription',
+    plan: plan._id,
+    amount: 0,
+    provider: 'free',
+    status: 'verified',
+    verifiedAt: now,
+    planSnapshot: planSnapshotOf(plan),
+    metadata: { activationType: 'free_plan' },
+  });
+  let subscription;
+  try {
+    subscription = await settlement.ensureSubscription(payment);
+  } catch (error) {
+    await Payment.deleteOne({ _id: payment._id }).catch(() => {});
+    throw error;
+  }
+  notifyUser({
+    io,
+    userId,
+    type: 'payment_update',
+    title: 'Free plan activated',
+    body: `${plan.name} is now active for ${business.name || 'your business'}. You can start posting offers.`,
+    data: { paymentId: String(payment._id), type: 'subscription' },
+  }).catch(() => {});
+  return { payment, subscription };
+};
+
 const createSubscriptionOrder = asyncHandler(async (req, res) => {
   const [plan, business] = await Promise.all([
     Plan.findOne({ _id: req.body.planId, isActive: true }),
@@ -88,6 +154,14 @@ const createSubscriptionOrder = asyncHandler(async (req, res) => {
   ]);
   if (!plan) throw new ApiError(404, 'Plan not found', 'PLAN_NOT_FOUND');
   if (!business) throw new ApiError(404, 'Business not found', 'BUSINESS_NOT_FOUND');
+
+  if (Number(plan.price) === 0) {
+    const { payment, subscription } = await activateFreePlan({ plan, business, userId: req.user._id, io: req.app.get('io') });
+    return res.status(201).json({ success: true, payment, subscription, activated: true });
+  }
+  if (await isPlanPurchasesOnHold()) {
+    throw new ApiError(403, 'Paid plan purchases are currently on hold. Please activate an available free plan instead.', 'PLAN_PURCHASES_ON_HOLD');
+  }
 
   const result = await createOrReuseRazorpayOrder({
     type: 'subscription',
@@ -337,6 +411,13 @@ const retryPayment = asyncHandler(async (req, res) => {
   if (payment.type === 'subscription') {
     const [plan, business] = await Promise.all([Plan.findById(payment.plan), Business.findById(payment.business)]);
     if (!plan || !business) throw new ApiError(404, 'The plan or business for this payment no longer exists', 'PAYMENT_SOURCE_NOT_FOUND');
+    if (Number(plan.price) === 0) {
+      const { payment: freePayment, subscription } = await activateFreePlan({ plan, business, userId: req.user._id, io: req.app.get('io') });
+      return res.status(201).json({ success: true, payment: freePayment, subscription, activated: true });
+    }
+    if (await isPlanPurchasesOnHold()) {
+      throw new ApiError(403, 'Paid plan purchases are currently on hold. Please activate an available free plan instead.', 'PLAN_PURCHASES_ON_HOLD');
+    }
     result = await createOrReuseRazorpayOrder({
       type: 'subscription',
       user: req.user._id,

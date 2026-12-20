@@ -1,3 +1,10 @@
+import { StatusBar } from 'expo-status-bar';
+import LottieView from 'lottie-react-native';
+import { useLiveMotion } from '../../components/HomeMotion';
+import { marketLights } from '../offers/campaignAnimation';
+import { useUIConfig } from '../../hooks/useUIConfig';
+import { homeSeason } from '../../utils/homeSeason';
+import { homeCards } from '../../utils/uiHome';
 import React, { useState } from 'react';
 import type { StyleProp, ViewStyle, TextStyle } from 'react-native';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -57,6 +64,37 @@ export const ServiceBackdrop = ({ backgroundColor }: { backgroundColor?: string 
   );
 };
 
+export function ServiceJourney({step, children}: {step: 0 | 1 | 2; children: React.ReactNode}) {
+  const {state, locale} = useUIConfig();
+  const config = state.config;
+  const trending = config.enabled && !config.useNativeFallback
+    ? homeCards(config.base.pages.offersHome).find(card => card.props.placement === 'trending') : undefined;
+  const season = homeSeason(trending?.style?.backgroundColor);
+  const motion = useLiveMotion();
+  const lights = React.useMemo(() => marketLights(season.accent), [season]);
+  const labels = locale === 'hi' ? ['इलाका','सेवा','प्रोवाइडर'] : ['Area','Service','Provider'];
+  const insets = useSafeAreaInsets();
+  return <LinearGradient colors={[season.sky,season.end,season.base]} style={[ui.journey,{paddingTop:insets.top + 6}]}>
+    <StatusBar style="light" />
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={[ui.orbit,{borderColor:season.accent+'26'}]} />
+      <View style={[ui.orbit,{right:-45,top:-90,borderColor:season.accent+'18'}]} />
+      {motion && <LottieView autoPlay loop source={lights} style={StyleSheet.absoluteFill} resizeMode="cover" />}
+    </View>
+    {children}
+    <View style={ui.steps}>
+      {labels.map((label,index) => <React.Fragment key={label}>
+        {index > 0 && <View style={{height:1,flex:1,backgroundColor:index <= step ? season.accent : '#FFFFFF44'}} />}
+        <View style={[ui.step,index === step && {backgroundColor:season.accent}]}>
+          <MaterialCommunityIcons name={index < step ? 'check-circle' : index === 0 ? 'map-marker' : index === 1 ? 'tools' : 'account-star'}
+            size={14} color={index === step ? season.sky : season.accent} />
+          <Text style={{fontWeight:'700',fontSize:11,color:index === step ? season.sky : '#FFFFFF'}}>{label}</Text>
+        </View>
+      </React.Fragment>)}
+    </View>
+  </LinearGradient>;
+}
+
 export const ServiceSearch = ({ value, onChangeText, placeholder, plain = false, style }: { value: string; onChangeText: (text: string) => void; placeholder: string; plain?: boolean; style?: StyleProp<ViewStyle> }) => (
   <View style={[ui.search, plain && ui.plainSearch, style]}>
     <LinearGradient
@@ -85,39 +123,29 @@ export const ServiceSearch = ({ value, onChangeText, placeholder, plain = false,
 );
 
 export const ServiceHeader = ({ title, subtitle, onBack, icon = 'map-marker-radius', onAction, compact = false, plain = false, style, titleStyle, locationStyle, iconColor }: { iconColor?: string; title: string; subtitle?: string; onBack?: () => void; icon?: ServiceIconName; onAction?: () => void; compact?: boolean; plain?: boolean; style?: StyleProp<ViewStyle>; titleStyle?: StyleProp<TextStyle>; locationStyle?: StyleProp<ViewStyle> }) => {
-  const insets = useSafeAreaInsets();
   const isDark = getThemeMode() === 'dark';
-  const headerGrad: [string, string, string] = isDark
-    ? ['#07262C', '#0A333A', '#080E10']
-    : ['#D3F2F0', '#E8F7FA', '#FFFFFF'];
   return (
-    <LinearGradient
-      colors={headerGrad}
-      locations={[0, 0.55, 1]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 0.9 }}
-      style={[ui.header, plain && ui.plainHeader, { paddingTop: insets.top + 8 }, style]}
-    >
+    <View style={[ui.header, plain && ui.plainHeader, style]}>
       {onBack ? (
         <Pressable accessibilityLabel="Go back" accessibilityRole="button" onPress={onBack} style={ui.back}>
           <MaterialCommunityIcons name="arrow-left" size={22} color={iconColor || theme.colors.text} />
         </Pressable>
       ) : (
         <LinearGradient
-          colors={['#005F5E', '#0284C7']}
+          colors={['#FFFFFF36', '#FFFFFF16']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={ui.brandPin}
         >
-          <MaterialCommunityIcons name="map-marker" size={19} color="#FFFFFF" />
+          <MaterialCommunityIcons name="map-marker-star" size={23} color="#FFFFFF" />
         </LinearGradient>
       )}
       <View style={ui.headerCopy}>
-        <Text style={[ui.title, !onBack && { fontSize: 22, lineHeight: 26 }, compact && { fontSize: 18, lineHeight: 22 }, titleStyle]} numberOfLines={2}>
+        <Text style={[ui.title, !onBack && { fontSize: 22, lineHeight: 26 }, compact && { fontSize: 18, lineHeight: 22 }, titleStyle, {color:"#FFFFFF"}]} numberOfLines={2}>
           {title}
         </Text>
         {subtitle ? (
-          <Text style={[ui.subtitle, !onBack && ui.homeSubtitle, plain && ui.plainSubtitle]} numberOfLines={1}>
+          <Text style={[ui.subtitle, !onBack && ui.homeSubtitle, plain && ui.plainSubtitle,{color:'#FFFFFFCC'}]} numberOfLines={1}>
             {subtitle}
           </Text>
         ) : null}
@@ -127,7 +155,7 @@ export const ServiceHeader = ({ title, subtitle, onBack, icon = 'map-marker-radi
           <MaterialCommunityIcons name={icon} size={22} color={iconColor || (isDark ? '#7AD6D3' : '#005F5E')} />
         </Pressable>
       ) : null}
-    </LinearGradient>
+    </View>
   );
 };
 
@@ -149,8 +177,12 @@ export const CoolingArtwork = ({ width = 90 }: { width?: number }) => <Svg width
 </Svg>;
 
 export const ui = createThemedStyles((c) => ({
-  header: { minHeight: 68, paddingHorizontal: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 11 },
-  plainHeader: { minHeight: 64, borderBottomWidth: 0 },
+  journey: {overflow:'hidden',borderBottomLeftRadius:24,borderBottomRightRadius:24,marginBottom:14},
+  orbit: {position:'absolute',width:230,height:230,borderRadius:115,borderWidth:1,right:-70,top:-70},
+  steps: {flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:16,paddingBottom:13},
+  step: {flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:8,paddingVertical:6,borderRadius:18},
+  header: { minHeight: 58, paddingHorizontal: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  plainHeader: { minHeight: 54, borderBottomWidth: 0 },
   back: { height: 38, width: 38, borderRadius: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center' },
   brandPin: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   headerCopy: { flex: 1, minWidth: 0 },

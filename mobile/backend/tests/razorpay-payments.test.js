@@ -32,6 +32,8 @@ const Plan = require('../src/models/Plan');
 
 const Business = require('../src/models/Business');
 
+const Setting = require('../src/models/Setting');
+
 const User = require('../src/models/User');
 
 
@@ -796,7 +798,7 @@ test('plan order: pays online, prices from the plan, and hands the app a signed 
 
 
 
-test('plan order: keeps the manual admin-verified flow when Razorpay is not configured or the plan is free', async (t) => {
+test('plan order: keeps manual flow when Razorpay is unconfigured and auto-activates free ₹0 plans', async (t) => {
 
   const created = stubOrderLookups(t, { price: 499 });
 
@@ -820,13 +822,109 @@ test('plan order: keeps the manual admin-verified flow when Razorpay is not conf
 
   configured.mock.mockImplementation(() => true);
 
-  t.mock.method(Plan, 'findOne', async () => ({ _id: 'pl1', name: 'Free', code: 'FREE', price: 0, durationDays: 30 }));
+  t.mock.method(Plan, 'findOne', async () => ({ _id: 'pl1', name: 'Free', code: 'FREE', price: 0, durationDays: 30, offerPostingLimit: 5, maximumActiveOffers: 3, featuredOfferAllowance: 0, imagesPerOffer: 3 }));
 
-  await invoke(commerce.createSubscriptionOrder, orderRequest());
+  t.mock.method(Subscription, 'findOne', async () => null);
 
-  assert.equal(created[1].provider, 'manual');
+  t.mock.method(Subscription, 'updateMany', async () => ({}));
+
+  const createdSubs = [];
+
+  t.mock.method(Subscription, 'create', async (doc) => { createdSubs.push(doc); return { _id: 'sub1', ...doc }; });
+
+  t.mock.method(Notification, 'create', async () => ({ _id: 'n1' }));
+
+
+
+  const freeRes = await invoke(commerce.createSubscriptionOrder, orderRequest());
+
+  assert.equal(freeRes.statusCode, 201);
+
+  assert.equal(freeRes.body.activated, true);
+
+  assert.equal(created[1].provider, 'free');
+
+  assert.equal(created[1].status, 'verified');
+
+  assert.equal(created[1].amount, 0);
+
+  assert.equal(createdSubs.length, 1);
+
+  assert.equal(createdSubs[0].quota.offerPostingLimit, 5);
 
   assert.equal(createOrder.mock.callCount(), 0);
+
+});
+
+
+
+test('plan purchase hold: hides paid plans, blocks paid orders/retries, and blocks duplicate active free plan', async (t) => {
+
+  t.mock.method(Setting, 'findOne', () => ({ select: () => ({ lean: async () => ({ value: true }) }) }));
+
+  const paidPlan = { _id: 'pl_paid', name: 'Pro', code: 'PRO', price: 499, durationDays: 30 };
+
+  const freePlan = { _id: 'pl_free', name: '1 Month Free', code: 'FREE_1M', price: 0, durationDays: 30, offerPostingLimit: 5, maximumActiveOffers: 3, featuredOfferAllowance: 0, imagesPerOffer: 3 };
+
+  const cache = require('../src/services/cacheService');
+
+  t.mock.method(cache.catalogs, 'remember', async (_catalog, _key, loader) => loader());
+
+  t.mock.method(Plan, 'find', () => ({ sort: () => ({ select: () => ({ limit: async () => [paidPlan, freePlan] }) }) }));
+
+
+
+  const listRes = await invoke(commerce.listPlans, {});
+
+  assert.equal(listRes.body.purchasesOnHold, true);
+
+  assert.deepEqual(listRes.body.data.map((p) => p._id), ['pl_free']);
+
+
+
+  stubOrderLookups(t, { price: 499 });
+
+  await assert.rejects(
+
+    invoke(commerce.createSubscriptionOrder, orderRequest()),
+
+    (err) => err.statusCode === 403 && err.code === 'PLAN_PURCHASES_ON_HOLD'
+
+  );
+
+
+
+  t.mock.method(Payment, 'findOne', async () => ({ _id: PAYMENT_ID, provider: 'razorpay', status: 'failed', type: 'subscription', plan: 'pl_paid', business: 'b1', providerOrderId: 'order_A', amount: 499, createdAt: new Date() }));
+
+  t.mock.method(Payment, 'updateOne', async () => ({}));
+
+  t.mock.method(razorpay, 'fetchOrderPayments', async () => ({ items: [] }));
+
+  t.mock.method(Plan, 'findById', async () => paidPlan);
+
+  t.mock.method(Business, 'findById', async () => ({ _id: 'b1' }));
+
+  await assert.rejects(
+
+    invoke(commerce.retryPayment, { user: { _id: 'u1' }, params: { id: PAYMENT_ID }, body: { method: 'upi' } }),
+
+    (err) => err.statusCode === 403 && err.code === 'PLAN_PURCHASES_ON_HOLD'
+
+  );
+
+
+
+  t.mock.method(Plan, 'findOne', async () => freePlan);
+
+  t.mock.method(Subscription, 'findOne', async () => ({ _id: 'sub_existing', status: 'active' }));
+
+  await assert.rejects(
+
+    invoke(commerce.createSubscriptionOrder, { user: { _id: 'u1' }, body: { planId: 'pl_free', businessId: 'b1' } }),
+
+    (err) => err.statusCode === 409 && err.code === 'PLAN_ALREADY_ACTIVE'
+
+  );
 
 });
 
