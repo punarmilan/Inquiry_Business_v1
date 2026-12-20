@@ -156,7 +156,13 @@ rollback_cutover() {
   docker compose -p inquiryexperts --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" up -d --wait --wait-timeout 300 || true
   curl -fsS --max-time 8 "https://inquiry.business/" >/dev/null && echo "Rollback verified: https://inquiry.business healthy." >&2
 }
-trap rollback_cutover ERR
+
+CUTOVER_OK=0
+on_cutover_exit() {
+  if [[ "$CUTOVER_OK" -ne 1 ]]; then
+    rollback_cutover
+  fi
+}
 
 echo "[2/5] Pulling verified immutable Docker images..."
 for img in "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE" "$GATEWAY_IMAGE"; do
@@ -164,6 +170,7 @@ for img in "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FR
 done
 
 echo "[3/5] Applying Redis cache/ratelimit + updated application containers (preserving DB volumes)..."
+trap on_cutover_exit EXIT
 write_override "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE" "$GATEWAY_IMAGE"
 docker compose -p inquiryexperts --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" config --quiet
 
@@ -202,5 +209,6 @@ docker ps --filter "name=inquiryexperts-" --format 'table {{.Names}}\t{{.Image}}
 mkdir -p /srv/inquiry/production
 printf '%s UTC production mobile=%s web=%s wf=%s af=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE" >> /srv/inquiry/production/cutover-history.log
-trap - ERR
+CUTOVER_OK=1
+trap - EXIT
 echo "Production cutover succeeded!"

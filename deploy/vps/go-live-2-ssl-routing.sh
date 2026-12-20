@@ -5,11 +5,16 @@ set -euo pipefail
 umask 077
 
 BACKUP_DIR=$(readlink -f /root/ie-backups/latest 2>/dev/null || true)
+if [[ -z "$BACKUP_DIR" && -d /root/ie-backups/20261219T143122Z ]]; then
+  BACKUP_DIR="/root/ie-backups/20261219T143122Z"
+fi
 OUTER_NGINX="/var/www/lovenzea_v1/gateway.nginx.conf"
 IE_DIR="/var/www/Inquiry_Business_v1"
 INNER_NGINX="$IE_DIR/nginx/nginx.conf"
 CERT_NAME="ie-api-domains"
 DOMAINS=(api.inquiry.business webapi.inquiry.business staging.inquiry.business monitor.inquiry.business)
+SCRIPT_OK=0
+ACTIVE_PROBE=""
 
 echo "============================================================"
 echo " InquiryExperts Script 2: SSL & Docker Gateway Routing"
@@ -32,13 +37,32 @@ for c in lovenzea-gateway inquiryexperts-gateway-1; do
 done
 
 rollback() {
-  echo "ERROR detected during Script 2; restoring original gateway configs in-place..." >&2
+  echo "Restoring original gateway configs in-place from $BACKUP_DIR..." >&2
   cat "$BACKUP_DIR/lovenzea-gateway.nginx.conf.bak" > "$OUTER_NGINX"
   cat "$BACKUP_DIR/ie-inner.nginx.conf.bak" > "$INNER_NGINX"
   docker exec inquiryexperts-gateway-1 nginx -t && docker exec inquiryexperts-gateway-1 nginx -s reload || true
   docker exec lovenzea-gateway nginx -t && docker exec lovenzea-gateway nginx -s reload || true
 }
-trap rollback ERR
+
+cleanup_on_exit() {
+  local rc=$?
+  [[ -n "$ACTIVE_PROBE" ]] && rm -f "/var/www/certbot/.well-known/acme-challenge/$ACTIVE_PROBE" || true
+  if [[ "$SCRIPT_OK" -ne 1 ]]; then
+    echo "ERROR detected during Script 2 (exit code $rc); running automatic rollback..." >&2
+    rollback
+  fi
+}
+trap cleanup_on_exit EXIT
+
+echo "[0/6] Auditing pre-run gateway state against Script 1 backup ($BACKUP_DIR)..."
+if cmp -s "$OUTER_NGINX" "$BACKUP_DIR/lovenzea-gateway.nginx.conf.bak" && cmp -s "$INNER_NGINX" "$BACKUP_DIR/ie-inner.nginx.conf.bak"; then
+  echo "  OK: Live outer and inner Nginx configs match original Script 1 backup cleanly."
+else
+  echo "  NOTICE: Prior aborted run left modified gateway config (previous ERR trap skipped explicit exit 1)."
+  echo "  Restoring clean Script 1 baseline before re-applying ACME & routing cleanly..."
+  rollback
+fi
+rm -f /var/www/certbot/.well-known/acme-challenge/acme-check-*
 
 echo "[1/6] Ensuring HTTP :80 ACME challenge routing works for all new InquiryExperts subdomains..."
 python3 - "$OUTER_NGINX" <<'PY'
@@ -50,6 +74,8 @@ text = p.read_text()
 
 # Remove previous managed ACME pre-cert block if re-run
 text = re.sub(r'\n?# BEGIN INQUIRYEXPERTS ACME BLOCK.*?# END INQUIRYEXPERTS ACME BLOCK\n?', '\n', text, flags=re.S)
+has_ipv6 = bool(re.search(r'listen\s+\[::\]:80\b', text))
+listen_v6 = "    listen [::]:80;\n" if has_ipv6 else ""
 
 def find_http_close(src: str) -> int:
     m = re.search(r'\bhttp\s*\{', src)
@@ -78,22 +104,22 @@ def find_http_close(src: str) -> int:
         i += 1
     raise SystemExit("Unbalanced braces in outer gateway.nginx.conf")
 
-acme_block = """
+acme_block = f"""
 # BEGIN INQUIRYEXPERTS ACME BLOCK
-server {
+server {{
     listen 80;
-    server_name api.inquiry.business webapi.inquiry.business staging.inquiry.business monitor.inquiry.business;
+{listen_v6}    server_name api.inquiry.business webapi.inquiry.business staging.inquiry.business monitor.inquiry.business;
 
-    location ^~ /.well-known/acme-challenge/ {
+    location ^~ /.well-known/acme-challenge/ {{
         root /var/www/certbot;
         default_type "text/plain";
         try_files $uri =404;
-    }
+    }}
 
-    location / {
+    location / {{
         return 301 https://$host$request_uri;
-    }
-}
+    }}
+}}
 # END INQUIRYEXPERTS ACME BLOCK
 """
 
@@ -104,28 +130,62 @@ if "BEGIN INQUIRYEXPERTS MANAGED ROUTING" not in text:
     p.write_text(updated)
 PY
 
-# In-place verification & reload before ACME validation
+# Verify bind-mount update & check for conflicting server_name warnings BEFORE reloading
 docker exec lovenzea-gateway grep -q "INQUIRYEXPERTS ACME BLOCK" /etc/nginx/nginx.conf || true
-docker exec lovenzea-gateway nginx -t
+nginx_check=$(docker exec lovenzea-gateway nginx -t 2>&1)
+echo "$nginx_check"
+if echo "$nginx_check" | grep -qi "conflicting server name"; then
+  echo "ERROR: Conflicting server_name detected in $OUTER_NGINX for InquiryExperts subdomains!" >&2
+  exit 1
+fi
 docker exec lovenzea-gateway nginx -s reload
 
-echo "[2/6] Verifying live HTTP ACME webroot reachability before calling Certbot..."
-mkdir -p /var/www/certbot/.well-known/acme-challenge
-PROBE="acme-check-$(date -u +%s)"
-printf 'ok-%s\n' "$PROBE" > "/var/www/certbot/.well-known/acme-challenge/$PROBE"
-trap 'rm -f "/var/www/certbot/.well-known/acme-challenge/$PROBE"; rollback' ERR
-for dom in "${DOMAINS[@]}"; do
-  body=$(curl -fsS --max-time 8 "http://$dom/.well-known/acme-challenge/$PROBE" || true)
-  [[ "$body" == "ok-$PROBE" ]] || {
-    echo "ERROR: ACME challenge failed for http://$dom/.well-known/acme-challenge/$PROBE (got: '$body')." >&2
-    exit 1
-  }
-  echo "  ACME reachable: $dom"
-done
-rm -f "/var/www/certbot/.well-known/acme-challenge/$PROBE"
-trap rollback ERR
+echo "[2/6] Fixing ACME webroot traversal permissions & verifying Nginx worker + live HTTP reachability..."
+docker exec lovenzea-gateway test -d /var/www/certbot || {
+  echo "ERROR: /var/www/certbot is not mounted inside lovenzea-gateway container." >&2
+  exit 1
+}
+# Ensure traversal permissions on parent and webroot dirs even if prior umask 077 created 0700 dirs
+chmod o+rx /var /var/www 2>/dev/null || true
+install -d -m 0755 /var/www/certbot /var/www/certbot/.well-known /var/www/certbot/.well-known/acme-challenge
+chmod 0755 /var/www/certbot /var/www/certbot/.well-known /var/www/certbot/.well-known/acme-challenge
 
-echo "[3/6] Issuing/updating separate Let's Encrypt certificate ($CERT_NAME) without touching existing inquiry.business cert..."
+PROBE="acme-check-$(date -u +%s)"
+ACTIVE_PROBE="$PROBE"
+PROBE_FILE="/var/www/certbot/.well-known/acme-challenge/$PROBE"
+(umask 022 && printf 'ok-%s\n' "$PROBE" > "$PROBE_FILE")
+chmod 0644 "$PROBE_FILE"
+
+WORKER_USER=$(docker exec lovenzea-gateway sh -c "grep -E '^[[:space:]]*user[[:space:]]+' /etc/nginx/nginx.conf | awk '{print \$2}' | tr -d ';'" 2>/dev/null || true)
+[[ -n "$WORKER_USER" ]] || WORKER_USER="nginx"
+if docker exec lovenzea-gateway id -u "$WORKER_USER" >/dev/null 2>&1; then
+  if ! docker exec lovenzea-gateway su -s /bin/sh "$WORKER_USER" -c "grep -qx 'ok-$PROBE' '/var/www/certbot/.well-known/acme-challenge/$PROBE'"; then
+    echo "ERROR: Nginx worker user '$WORKER_USER' inside lovenzea-gateway cannot traverse/read ACME file (check host permissions or mount source)!" >&2
+    ls -ld /var /var/www /var/www/certbot /var/www/certbot/.well-known /var/www/certbot/.well-known/acme-challenge >&2 || true
+    ls -l "$PROBE_FILE" >&2 || true
+    docker inspect --format '{{range .Mounts}}{{.Source}} -> {{.Destination}} (rw={{.RW}}){{"\n"}}{{end}}' lovenzea-gateway >&2 || true
+    exit 1
+  fi
+  echo "  OK: Nginx worker user '$WORKER_USER' inside lovenzea-gateway can traverse & read ACME challenge file."
+fi
+
+for dom in "${DOMAINS[@]}"; do
+  resp=$(curl -sS --max-time 8 -w '\nHTTP_CODE:%{http_code}' "http://$dom/.well-known/acme-challenge/$PROBE" || printf '\nHTTP_CODE:000\n')
+  code=$(printf '%s\n' "$resp" | sed -n 's/^HTTP_CODE://p' | tail -n1)
+  body=$(printf '%s\n' "$resp" | sed '/^HTTP_CODE:/d')
+  if [[ "$code" != "200" || "$body" != "ok-$PROBE" ]]; then
+    local_code=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H "Host: $dom" "http://127.0.0.1/.well-known/acme-challenge/$PROBE" || echo "000")
+    echo "ERROR: ACME challenge failed for http://$dom/.well-known/acme-challenge/$PROBE (HTTP $code, loopback Host check HTTP $local_code, body: '$body')." >&2
+    ls -ld /var/www /var/www/certbot /var/www/certbot/.well-known /var/www/certbot/.well-known/acme-challenge >&2 || true
+    docker logs --tail 15 lovenzea-gateway >&2 || true
+    exit 1
+  fi
+  echo "  ACME reachable (HTTP 200): $dom"
+done
+rm -f "$PROBE_FILE"
+ACTIVE_PROBE=""
+
+echo "[3/6] Issuing/updating separate Let's Encrypt certificate ($CERT_NAME) under umask 022 for webroot tokens..."
 cert_args=(certonly --webroot -w /var/www/certbot --cert-name "$CERT_NAME" --non-interactive --agree-tos --keep-until-expiring)
 if [[ ! -d /etc/letsencrypt/accounts/acme-v02.api.letsencrypt.org/directory ]]; then
   cert_args+=(--register-unsafely-without-email)
@@ -133,7 +193,7 @@ fi
 for dom in "${DOMAINS[@]}"; do
   cert_args+=(-d "$dom")
 done
-certbot "${cert_args[@]}"
+(umask 022 && certbot "${cert_args[@]}")
 
 docker exec lovenzea-gateway test -r "/etc/letsencrypt/live/$CERT_NAME/fullchain.pem"
 docker exec lovenzea-gateway test -r "/etc/letsencrypt/live/$CERT_NAME/privkey.pem"
@@ -335,6 +395,10 @@ text = p.read_text()
 
 for tag in ("INQUIRYEXPERTS ACME BLOCK", "INQUIRYEXPERTS MANAGED ROUTING"):
     text = re.sub(rf'\n?# BEGIN {tag}.*?# END {tag}\n?', '\n', text, flags=re.S)
+has_ipv6_80 = bool(re.search(r'listen\s+\[::\]:80\b', text))
+has_ipv6_443 = bool(re.search(r'listen\s+\[::\]:443\b', text))
+l80_v6 = "    listen [::]:80;\n" if has_ipv6_80 else ""
+l443_v6 = "    listen [::]:443 ssl;\n" if has_ipv6_443 else ""
 
 def find_http_close(src: str) -> int:
     m = re.search(r'\bhttp\s*\{', src)
@@ -372,7 +436,7 @@ map $http_upgrade $ie_conn_upgrade {{
 
 server {{
     listen 80;
-    server_name api.inquiry.business webapi.inquiry.business staging.inquiry.business monitor.inquiry.business;
+{l80_v6}    server_name api.inquiry.business webapi.inquiry.business staging.inquiry.business monitor.inquiry.business;
 
     location ^~ /.well-known/acme-challenge/ {{
         root /var/www/certbot;
@@ -387,7 +451,7 @@ server {{
 
 server {{
     listen 443 ssl;
-    http2 on;
+{l443_v6}    http2 on;
     server_name api.inquiry.business webapi.inquiry.business;
 
     ssl_certificate /etc/letsencrypt/live/{cert}/fullchain.pem;
@@ -417,7 +481,7 @@ server {{
 
 server {{
     listen 443 ssl;
-    http2 on;
+{l443_v6}    http2 on;
     server_name staging.inquiry.business;
 
     ssl_certificate /etc/letsencrypt/live/{cert}/fullchain.pem;
@@ -447,7 +511,7 @@ server {{
 
 server {{
     listen 443 ssl;
-    http2 on;
+{l443_v6}    http2 on;
     server_name monitor.inquiry.business;
 
     ssl_certificate /etc/letsencrypt/live/{cert}/fullchain.pem;
@@ -496,5 +560,6 @@ curl -fsS --max-time 10 -o /dev/null "https://webapi.inquiry.business/health" &&
 for d in "${DOMAINS[@]}"; do
   echo | openssl s_client -servername "$d" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -subject -dates | tr '\n' ' ' && echo " ($d)"
 done
-trap - ERR
+SCRIPT_OK=1
+trap - EXIT
 echo "Script 2 completed successfully."

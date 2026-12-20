@@ -211,7 +211,7 @@ jobs:
           build_one admin-frontend website/admin-frontend .
 
       - name: Trivy scan mobile-backend
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-mobile-backend:candidate-${{ github.sha }}'
           format: 'table'
@@ -219,7 +219,7 @@ jobs:
           ignore-unfixed: true
           severity: 'CRITICAL'
       - name: Trivy scan website-backend
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-website-backend:candidate-${{ github.sha }}'
           format: 'table'
@@ -227,7 +227,7 @@ jobs:
           ignore-unfixed: true
           severity: 'CRITICAL'
       - name: Trivy scan website-frontend
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-website-frontend:candidate-${{ github.sha }}'
           format: 'table'
@@ -235,7 +235,7 @@ jobs:
           ignore-unfixed: true
           severity: 'CRITICAL'
       - name: Trivy scan admin-frontend
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: '${{ env.DOCKERHUB_NAMESPACE }}/inquiryexperts-admin-frontend:candidate-${{ github.sha }}'
           format: 'table'
