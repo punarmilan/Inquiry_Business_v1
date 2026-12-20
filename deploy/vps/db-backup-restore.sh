@@ -25,8 +25,40 @@ source "$env_file"
 : "${BACKUP_PASSPHRASE_FILE:?BACKUP_PASSPHRASE_FILE required in $env_file}"
 [[ -f "$BACKUP_PASSPHRASE_FILE" ]] || { echo "Missing passphrase file: $BACKUP_PASSPHRASE_FILE" >&2; exit 1; }
 
-command -v mongodump >/dev/null || { echo "mongodump is required" >&2; exit 1; }
 command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }
+if ! command -v mongodump >/dev/null; then
+  command -v docker >/dev/null || { echo "Either mongodump or docker is required" >&2; exit 1; }
+fi
+
+docker_net_name() {
+  if echo "$MONGO_URI" | grep -qE '://([^/@]+@)?mongodb(:|/)'; then
+    docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' inquiryexperts-mobile-backend-1 2>/dev/null | awk '{print $1}' || true
+  fi
+}
+
+run_mongodump() {
+  local out_file=$1
+  if command -v mongodump >/dev/null; then
+    mongodump --uri="$MONGO_URI" --archive="$out_file" --gzip --quiet
+  else
+    local net_name
+    net_name=$(docker_net_name)
+    if [[ -n "$net_name" ]]; then
+      docker run --rm --network "$net_name" -e "DUMP_URI=$MONGO_URI" mongo:7 sh -c 'mongodump --uri="$DUMP_URI" --archive --gzip --quiet' > "$out_file"
+    else
+      docker run --rm -e "DUMP_URI=$MONGO_URI" mongo:7 sh -c 'mongodump --uri="$DUMP_URI" --archive --gzip --quiet' > "$out_file"
+    fi
+  fi
+}
+
+run_mongorestore() {
+  local target_uri=$1 in_file=$2
+  if command -v mongorestore >/dev/null; then
+    mongorestore --uri="$target_uri" --archive="$in_file" --gzip --drop --quiet
+  else
+    docker run --rm -i --network host -e "RESTORE_URI=$target_uri" mongo:7 sh -c 'mongorestore --uri="$RESTORE_URI" --archive --gzip --drop --quiet' < "$in_file"
+  fi
+}
 
 mkdir -p "$BACKUP_ROOT" && chmod 700 "$BACKUP_ROOT"
 
@@ -37,7 +69,7 @@ if [[ "$action" == "backup" ]]; then
   sha_file="$out_enc.sha256"
   trap 'rm -f "$tmp_archive"' EXIT
 
-  mongodump --uri="$MONGO_URI" --archive="$tmp_archive" --gzip --quiet
+  run_mongodump "$tmp_archive"
   openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$tmp_archive" -out "$out_enc"
   sha256sum "$out_enc" > "$sha_file"
   chmod 600 "$out_enc" "$sha_file"
@@ -54,7 +86,6 @@ if [[ "$action" == "backup" ]]; then
 fi
 
 if [[ "$action" == "verify-restore" ]]; then
-  command -v mongorestore >/dev/null || { echo "mongorestore is required" >&2; exit 1; }
   archive_enc=${3:-$(ls -1t "$BACKUP_ROOT"/$stage-*.archive.gz.enc 2>/dev/null | head -n1 || true)}
   [[ -n "$archive_enc" && -f "$archive_enc" ]] || { echo "No encrypted backup archive found in $BACKUP_ROOT" >&2; exit 1; }
   : "${ISOLATED_RESTORE_MONGO_URI:?ISOLATED_RESTORE_MONGO_URI required for restore verification}"
@@ -69,7 +100,7 @@ if [[ "$action" == "verify-restore" ]]; then
   tmp_dec=$(mktemp "$BACKUP_ROOT/.verify-XXXXXX.archive.gz")
   trap 'rm -f "$tmp_dec"' EXIT
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$archive_enc" -out "$tmp_dec"
-  mongorestore --uri="$ISOLATED_RESTORE_MONGO_URI" --archive="$tmp_dec" --gzip --drop --quiet
+  run_mongorestore "$ISOLATED_RESTORE_MONGO_URI" "$tmp_dec"
   echo "Isolated restore verification succeeded against $ISOLATED_RESTORE_MONGO_URI"
   exit 0
 fi

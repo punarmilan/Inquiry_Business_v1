@@ -5,7 +5,12 @@ set -euo pipefail
 umask 077
 
 IE_DIR="/var/www/Inquiry_Business_v1"
+RELEASE_DIR="/opt/inquiryexperts-release"
+REPO_URL="https://github.com/punarmilan/Inquiry_Business_v1.git"
 BACKUP_DIR=$(readlink -f /root/ie-backups/latest 2>/dev/null || true)
+if [[ -z "$BACKUP_DIR" && -d /root/ie-backups/20261219T143122Z ]]; then
+  BACKUP_DIR="/root/ie-backups/20261219T143122Z"
+fi
 DB_BACKUP=$(readlink -f /var/backups/inquiryexperts/production/latest.archive.gz.enc 2>/dev/null || true)
 
 : "${MOBILE_IMAGE:?Set verified immutable MOBILE_IMAGE (repo@sha256:...)}"
@@ -46,12 +51,19 @@ echo "Available RAM before pull: ${avail_mb} MiB"
 
 source "$BACKUP_DIR/pre-cutover-images.env"
 
-echo "[1/5] Syncing latest Compose/Nginx/Monitoring manifests & preserving existing secrets..."
-[[ -d "$IE_DIR/.git" ]] || { echo "ERROR: Missing git checkout at $IE_DIR." >&2; exit 1; }
-cd "$IE_DIR"
-git -c safe.directory="$IE_DIR" fetch origin release/candidate-v1
-git -c safe.directory="$IE_DIR" checkout FETCH_HEAD -- docker-compose.yml docker-compose.monitoring.yml monitoring deploy/vps
-SECRETS_ENV="$IE_DIR/.env.production.runtime"
+echo "[1/5] Fetching verified Compose/Ops manifests into isolated release checkout ($RELEASE_DIR) & preserving live secrets..."
+[[ -d "$IE_DIR" ]] || { echo "ERROR: Existing production directory missing at $IE_DIR." >&2; exit 1; }
+mkdir -p "$RELEASE_DIR" /etc/inquiry/production
+chmod 755 "$RELEASE_DIR"
+chmod 700 /etc/inquiry /etc/inquiry/production
+if [[ ! -d "$RELEASE_DIR/.git" ]]; then
+  git clone --no-checkout --filter=blob:none --branch release/candidate-v1 "$REPO_URL" "$RELEASE_DIR"
+fi
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" remote set-url origin "$REPO_URL"
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" fetch origin release/candidate-v1
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" checkout -f FETCH_HEAD -- docker-compose.yml docker-compose.monitoring.yml monitoring deploy/vps
+
+SECRETS_ENV="/etc/inquiry/production/runtime.env"
 if [[ ! -f "$SECRETS_ENV" ]]; then
   touch "$SECRETS_ENV"
   chmod 600 "$SECRETS_ENV"
@@ -146,14 +158,15 @@ EOF
 rollback_cutover() {
   echo "CUTOVER FAILED — rolling back application containers to recorded previous images (DB preserved)..." >&2
   docker stop inquiryexperts-redis-1 inquiryexperts-redis-ratelimit-1 >/dev/null 2>&1 || true
-  [[ -f "$BACKUP_DIR/docker-compose.yml.bak" ]] && cp -a "$BACKUP_DIR/docker-compose.yml.bak" "$IE_DIR/docker-compose.yml"
+  local rollback_compose="$IE_DIR/docker-compose.yml"
+  [[ -f "$BACKUP_DIR/docker-compose.yml.bak" ]] && rollback_compose="$BACKUP_DIR/docker-compose.yml.bak"
   write_override \
     "${PREV_MOBILE_IMAGE}" \
     "${PREV_WEBSITE_IMAGE}" \
     "${PREV_WEBSITE_FRONTEND_IMAGE}" \
     "${PREV_ADMIN_FRONTEND_IMAGE}" \
     "${PREV_GATEWAY_IMAGE:-nginx:alpine}"
-  docker compose -p inquiryexperts --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" up -d --wait --wait-timeout 300 || true
+  docker compose -p inquiryexperts --project-directory "$IE_DIR" --env-file "$SECRETS_ENV" -f "$rollback_compose" -f "$OVERRIDE_FILE" up -d --wait --wait-timeout 300 || true
   curl -fsS --max-time 8 "https://inquiry.business/" >/dev/null && echo "Rollback verified: https://inquiry.business healthy." >&2
 }
 
@@ -169,19 +182,19 @@ for img in "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FR
   docker pull "$img"
 done
 
-echo "[3/5] Applying Redis cache/ratelimit + updated application containers (preserving DB volumes)..."
+echo "[3/5] Applying Redis cache/ratelimit + updated application containers (preserving DB volumes & $IE_DIR files)..."
 trap on_cutover_exit EXIT
 write_override "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE" "$GATEWAY_IMAGE"
-docker compose -p inquiryexperts --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" config --quiet
+docker compose -p inquiryexperts --project-directory "$IE_DIR" --env-file "$SECRETS_ENV" -f "$RELEASE_DIR/docker-compose.yml" -f "$OVERRIDE_FILE" config --quiet
 
 # Include local-db/local-ai profiles automatically only if those existing containers exist in inquiryexperts project
 EXTRA_PROFILES=()
 docker inspect inquiryexperts-mongodb-1 >/dev/null 2>&1 && EXTRA_PROFILES+=(--profile local-db)
 docker inspect inquiryexperts-ollama-1 >/dev/null 2>&1 && EXTRA_PROFILES+=(--profile local-ai)
 
-docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" \
+docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --project-directory "$IE_DIR" --env-file "$SECRETS_ENV" -f "$RELEASE_DIR/docker-compose.yml" -f "$OVERRIDE_FILE" \
   up -d --no-recreate mongodb ollama 2>/dev/null || true
-docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" \
+docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --project-directory "$IE_DIR" --env-file "$SECRETS_ENV" -f "$RELEASE_DIR/docker-compose.yml" -f "$OVERRIDE_FILE" \
   up -d --wait --wait-timeout 300 redis redis-ratelimit mobile-backend website-backend website-frontend admin-frontend gateway
 
 echo "[4/5] Verifying live production HTTPS routes, APIs, Redis, Socket.IO & security headers..."

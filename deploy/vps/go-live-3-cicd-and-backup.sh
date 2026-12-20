@@ -5,6 +5,8 @@ set -euo pipefail
 umask 077
 
 IE_DIR="/var/www/Inquiry_Business_v1"
+RELEASE_DIR="/opt/inquiryexperts-release"
+REPO_URL="https://github.com/punarmilan/Inquiry_Business_v1.git"
 DEPLOY_USER="iedeploy"
 STAGE_DIRS=(/srv/inquiry/staging/releases /srv/inquiry/production/releases /etc/inquiry/staging /etc/inquiry/production /etc/ie-backup /var/backups/inquiryexperts/production)
 
@@ -13,28 +15,32 @@ echo " InquiryExperts Script 3: CI/CD Infra & DB Backup Drill"
 echo "============================================================"
 
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root." >&2; exit 1; }
-for bin in docker curl openssl sha256sum visudo; do
+for bin in git docker curl openssl sha256sum visudo; do
   command -v "$bin" >/dev/null || { echo "ERROR: Missing required binary: $bin" >&2; exit 1; }
 done
 
-echo "[1/5] Syncing verified ops manifests from release/candidate-v1 & installing root wrappers..."
-[[ -d "$IE_DIR/.git" ]] || { echo "ERROR: Missing git checkout at $IE_DIR." >&2; exit 1; }
-(
-  cd "$IE_DIR"
-  git -c safe.directory="$IE_DIR" fetch origin release/candidate-v1
-  git -c safe.directory="$IE_DIR" checkout FETCH_HEAD -- deploy/vps docker-compose.yml docker-compose.monitoring.yml monitoring
-)
+echo "[1/5] Fetching verified ops manifests into isolated release checkout ($RELEASE_DIR) & installing wrappers..."
+mkdir -p "$RELEASE_DIR"
+chmod 755 "$RELEASE_DIR"
+if [[ ! -d "$RELEASE_DIR/.git" ]]; then
+  git clone --no-checkout --filter=blob:none --branch release/candidate-v1 "$REPO_URL" "$RELEASE_DIR"
+fi
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" remote set-url origin "$REPO_URL"
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" fetch origin release/candidate-v1
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" checkout -f FETCH_HEAD -- deploy/vps docker-compose.yml docker-compose.monitoring.yml monitoring
+
 for pair in \
   "deploy/vps/release.sh:/usr/local/sbin/ie-release" \
   "deploy/vps/db-backup-restore.sh:/usr/local/sbin/ie-db-backup-restore" \
   "deploy/vps/backup.sh:/usr/local/sbin/ie-backup"; do
-  src="$IE_DIR/${pair%%:*}"
+  src="$RELEASE_DIR/${pair%%:*}"
   dst="${pair##*:}"
   [[ -f "$src" ]] || { echo "ERROR: Missing $src after fetching release/candidate-v1." >&2; exit 1; }
   install -m 750 -o root -g root "$src" "$dst"
 done
 
 mkdir -p "${STAGE_DIRS[@]}"
+chmod 755 /srv/inquiry /srv/inquiry/staging /srv/inquiry/production
 chmod 700 /etc/inquiry /etc/inquiry/staging /etc/inquiry/production /etc/ie-backup /var/backups/inquiryexperts/production
 
 echo "[2/5] Configuring least-privilege SSH user ($DEPLOY_USER) for GitHub Actions..."
@@ -73,6 +79,16 @@ PASS_FILE="/etc/ie-backup/production.pass"
 if [[ ! -f "$PASS_FILE" ]]; then
   openssl rand -hex 32 > "$PASS_FILE"
   chmod 600 "$PASS_FILE"
+fi
+BACKUP_ENV="/etc/ie-backup/production.env"
+if [[ ! -f "$BACKUP_ENV" ]]; then
+  cat > "$BACKUP_ENV" <<EOF
+MONGO_URI=$LIVE_URI
+BACKUP_PASSPHRASE_FILE=$PASS_FILE
+BACKUP_ROOT=/var/backups/inquiryexperts/production
+ISOLATED_RESTORE_MONGO_URI=mongodb://127.0.0.1:27099/inquiryexperts_restore_verify_ci
+EOF
+  chmod 600 "$BACKUP_ENV"
 fi
 
 TS=$(date -u +%Y%m%dT%H%M%SZ)
@@ -131,4 +147,5 @@ cleanup_verify
 trap - EXIT
 
 echo "[5/5] Script 3 complete."
-echo "Next before Script 4: populate GitHub Secrets (DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_SSH_KNOWN_HOSTS), push release/candidate-v1, verify CI builds & Trivy scans, and note the 4 verified @sha256: digests."
+echo "Verified CI/CD infrastructure + encrypted DB backup & isolated restore drill succeeded."
+echo "Existing production directory ($IE_DIR) left unmodified."
