@@ -22,6 +22,34 @@ const privateDir = '/etc/inquiry/' + stage;
 
 delete s.mongodb;
 delete base.volumes['mongo-data'];
+if (stage === 'staging' && process.env.STAGING_USE_ATLAS !== 'true') {
+  s['staging-mongodb'] = {
+    image: 'mongo:7',
+    restart: 'unless-stopped',
+    init: true,
+    mem_limit: '256m',
+    cpus: 0.25,
+    environment: {
+      MONGO_INITDB_ROOT_USERNAME: 'staging_admin',
+      MONGO_INITDB_ROOT_PASSWORD: required('STAGING_MONGO_PASSWORD'),
+      MONGO_INITDB_DATABASE: 'inquiryexperts_staging',
+    },
+    healthcheck: {
+      test: ['CMD-SHELL', 'mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand(\'ping\').ok" | grep -q 1'],
+      interval: '10s',
+      timeout: '5s',
+      retries: 10,
+      start_period: '15s',
+    },
+    volumes: ['staging-mongo-data:/data/db'],
+    logging: { driver: 'local', options: { 'max-size': '10m', 'max-file': '3' } },
+    networks: ['inquiryexperts-net'],
+  };
+  base.volumes['staging-mongo-data'] = {};
+  for (const backend of ['mobile-backend', 'website-backend']) {
+    s[backend].depends_on['staging-mongodb'] = { condition: 'service_healthy' };
+  }
+}
 if (!enableOllama) {
   delete s.ollama;
   delete s['ollama-model'];
@@ -59,6 +87,7 @@ for (const [name, extra] of Object.entries(mon.services)) {
         REDIS_ENABLED: 'true',
         RATE_LIMIT_REDIS_ENABLED: 'true',
         SOCKET_REDIS_ENABLED: 'true',
+        ...(stage === 'staging' ? { CACHE_NAMESPACE: required('CACHE_NAMESPACE') } : {}),
         CORS_ORIGIN: required(name === 'mobile-backend' ? 'MOBILE_CORS_ORIGIN' : 'WEB_CORS_ORIGIN'),
       });
       if (enableMonitoring && extra.environment.MONITORING_PROMETHEUS_URL) {
@@ -170,7 +199,7 @@ if (enableMonitoring) {
   s['metrics-collector'].volumes[0] = './collector.vps.cjs:/source/monitoring/collector-server.cjs:ro';
 }
 
-const gateway = read('nginx/nginx.conf')
+let gateway = read('nginx/nginx.conf')
   .replaceAll(/ [\w.]*smartdial\.online/g, '')
   .replaceAll('inquiry.business', domain)
   .replaceAll('X-Forwarded-Proto $scheme', 'X-Forwarded-Proto https')
@@ -178,5 +207,55 @@ const gateway = read('nginx/nginx.conf')
   .replace('ip_hash;', 'zone sockets 64k;\n        ip_hash;')
   .replace('mobile-backend:5000 max_fails', 'mobile-backend:5000 resolve max_fails')
   .replaceAll('location ^~ /internal/ { return 404; }', 'location ~* ^/(?:__)?internal(?:/|$) { return 404; }');
+if (stage === 'staging') {
+  const marker = `server_name ${domain} _;\n\n        location / {`;
+  if (!gateway.includes(marker)) throw Error('Staging server block marker not found in gateway template');
+  gateway = gateway.replace(marker, `server_name ${domain} _;
+
+        location ~* ^/(?:api|webapi)/(?:__)?internal(?:/|$) { return 404; }
+        location ~* ^/(?:__)?internal(?:/|$) { return 404; }
+
+        location = /__staging_otp {
+            access_log off;
+            default_type application/json;
+            return 200 '{"ok":true,"sink":"staging-test"}';
+        }
+
+        location /api/ {
+            rewrite ^/api/(.*)$ /$1 break;
+            set $staging_mobile_upstream http://mobile-backend:5000;
+            proxy_pass $staging_mobile_upstream;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Host $host;
+            proxy_cache_bypass $http_upgrade;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_connect_timeout 5s;
+            proxy_send_timeout 30s;
+            proxy_read_timeout 60s;
+        }
+
+        location /webapi/ {
+            rewrite ^/webapi/(.*)$ /$1 break;
+            set $staging_web_upstream http://website-backend:5001;
+            proxy_pass $staging_web_upstream;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Host $host;
+            proxy_cache_bypass $http_upgrade;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_connect_timeout 5s;
+            proxy_send_timeout 30s;
+            proxy_read_timeout 60s;
+        }
+
+        location / {`);
+}
 write('gateway.vps.conf', gateway);
 write('compose.vps.json', base);

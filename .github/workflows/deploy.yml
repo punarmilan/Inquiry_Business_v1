@@ -180,7 +180,15 @@ jobs:
           web_api="https://webapi.inquiry.business"
           release_tag="${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::12}"
 
-          printf 'GATEWAY_IMAGE=%s\n' "${GATEWAY_IMAGE:-nginx:alpine}" > images.env
+          gw_src="${GATEWAY_IMAGE:-nginx:alpine}"
+          if [[ "$gw_src" =~ ^[a-z0-9./_-]+@sha256:[0-9a-f]{64}$ ]]; then
+            gw_ref="$gw_src"
+          else
+            docker pull --platform linux/amd64 "$gw_src" >/dev/null
+            gw_ref=$(docker inspect --format='{{index .RepoDigests 0}}' "$gw_src")
+          fi
+          [[ "$gw_ref" =~ ^[a-z0-9./_-]+@sha256:[0-9a-f]{64}$ ]] || { echo "ERROR: Unresolved gateway digest: $gw_ref" >&2; exit 1; }
+          printf 'GATEWAY_IMAGE=%s\n' "$gw_ref" > images.env
           : > candidate-digests.txt
 
           build_one() {

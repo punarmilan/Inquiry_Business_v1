@@ -34,7 +34,19 @@ if [[ $stage == staging ]]; then
   domain=staging.$domain
   gateway_port=8089
   grep -qxE 'RAZORPAY_KEY_ID=rzp_test_[A-Za-z0-9]+' "$envfile"
-  dc config --format json | node deploy/vps/check-staging.cjs
+  if command -v node >/dev/null 2>&1; then
+    dc config --format json | node deploy/vps/check-staging.cjs
+  else
+    mob_img=$(awk -F= '/^MOBILE_BACKEND_IMAGE=/{print substr($0,index($0,"=")+1); exit}' images.env)
+    dc config --format json | docker run --rm -i --network none \
+      -v /etc/inquiry/staging:/etc/inquiry/staging:ro \
+      -v "$PWD/deploy/vps:/check:ro" \
+      "$mob_img" node /check/check-staging.cjs
+  fi
+  if ! docker inspect ie-staging-gateway-1 >/dev/null 2>&1; then
+    avail_mb=$(free -m | awk 'NR==2{print $7}')
+    [[ "$avail_mb" -ge 900 ]] || { echo "Insufficient free RAM (${avail_mb} MiB < 900 MiB) to start isolated staging alongside live services" >&2; exit 1; }
+  fi
 fi
 
 rollback_app() {
