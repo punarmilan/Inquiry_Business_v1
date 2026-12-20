@@ -43,7 +43,7 @@ if [[ $stage == staging ]]; then
       -v "$PWD/deploy/vps:/check:ro" \
       "$mob_img" node /check/check-staging.cjs
   fi
-  if ! docker inspect ie-staging-gateway-1 >/dev/null 2>&1; then
+  if ! docker inspect ie-staging-redis-1 >/dev/null 2>&1; then
     avail_mb=$(free -m | awk 'NR==2{print $7}')
     [[ "$avail_mb" -ge 900 ]] || { echo "Insufficient free RAM (${avail_mb} MiB < 900 MiB) to start isolated staging alongside live services" >&2; exit 1; }
   fi

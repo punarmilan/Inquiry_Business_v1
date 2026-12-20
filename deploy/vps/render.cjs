@@ -27,8 +27,9 @@ if (stage === 'staging' && process.env.STAGING_USE_ATLAS !== 'true') {
     image: 'mongo:7',
     restart: 'unless-stopped',
     init: true,
-    mem_limit: '256m',
+    mem_limit: '384m',
     cpus: 0.25,
+    command: ['mongod', '--wiredTigerCacheSizeGB', '0.15'],
     environment: {
       MONGO_INITDB_ROOT_USERNAME: 'staging_admin',
       MONGO_INITDB_ROOT_PASSWORD: required('STAGING_MONGO_PASSWORD'),
@@ -37,15 +38,15 @@ if (stage === 'staging' && process.env.STAGING_USE_ATLAS !== 'true') {
     healthcheck: {
       test: ['CMD-SHELL', 'mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand(\'ping\').ok" | grep -q 1'],
       interval: '10s',
-      timeout: '5s',
-      retries: 10,
-      start_period: '15s',
+      timeout: '10s',
+      retries: 12,
+      start_period: '30s',
     },
-    volumes: ['staging-mongo-data:/data/db'],
+    volumes: ['staging-mongo-data-v2:/data/db'],
     logging: { driver: 'local', options: { 'max-size': '10m', 'max-file': '3' } },
     networks: ['inquiryexperts-net'],
   };
-  base.volumes['staging-mongo-data'] = {};
+  base.volumes['staging-mongo-data-v2'] = {};
   for (const backend of ['mobile-backend', 'website-backend']) {
     s[backend].depends_on['staging-mongodb'] = { condition: 'service_healthy' };
   }

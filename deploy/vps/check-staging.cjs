@@ -20,10 +20,14 @@ try {
         throw Error('Staging Atlas URI must match /etc/inquiry/staging/atlas-host');
       }
     } else if (uri.protocol === 'mongodb:') {
+      const dbEnv = services['staging-mongodb']?.environment || {};
+      const rootUser = String(dbEnv.MONGO_INITDB_ROOT_USERNAME || '');
+      const rootPass = String(dbEnv.MONGO_INITDB_ROOT_PASSWORD || '');
       if (!services['staging-mongodb'] || uri.hostname !== 'staging-mongodb' || uri.port !== '27017' ||
           uri.pathname !== '/inquiryexperts_staging' || uri.searchParams.get('authSource') !== 'admin' ||
-          !uri.username || !uri.password) {
-        throw Error('Staging local DB must use isolated staging-mongodb service');
+          !uri.username || !uri.password || !rootUser || !rootPass ||
+          decodeURIComponent(uri.username) !== rootUser || decodeURIComponent(uri.password) !== rootPass) {
+        throw Error('Staging local DB URI and staging-mongodb root credentials mismatch');
       }
     } else {
       throw Error('Unsupported staging MONGO_URI protocol');

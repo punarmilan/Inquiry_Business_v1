@@ -31,8 +31,10 @@ if [[ "$MODE" == "prep" ]]; then
   avail_mb=$(free -m | awk 'NR==2{print $7}')
   avail_disk_gb=$(df -BG /srv | awk 'NR==2{gsub(/G/,"",$4); print $4}')
   echo "Available RAM: ${avail_mb} MiB | Free disk (/srv): ${avail_disk_gb} GB"
-  if ! docker inspect ie-staging-gateway-1 >/dev/null 2>&1; then
+  if ! docker inspect ie-staging-redis-1 >/dev/null 2>&1; then
     [[ "$avail_mb" -ge 900 ]] || { echo "BLOCKED: Less than 900 MiB RAM available (${avail_mb} MiB) for safe isolated staging." >&2; exit 1; }
+  else
+    [[ "$avail_mb" -ge 500 ]] || { echo "BLOCKED: Less than 500 MiB RAM headroom (${avail_mb} MiB) with staging partial containers active." >&2; exit 1; }
   fi
   [[ "$avail_disk_gb" -ge 3 ]] || { echo "BLOCKED: Less than 3 GB disk free." >&2; exit 1; }
   for prod_c in lovenzea-gateway inquiryexperts-gateway-1 inquiryexperts-mobile-backend-1; do
@@ -106,15 +108,27 @@ EOF
     echo "  Preserved existing $STAGING_ENV (chmod 600)."
   fi
 
-  # Safety check: refuse if staging runtime.env points to Atlas without explicit staging atlas-host, or shares production DB name
-  grep -qE '^MONGO_URI=mongodb://staging_admin:[^@]+@staging-mongodb:27017/inquiryexperts_staging\?authSource=admin$' "$STAGING_ENV" || {
-    echo "ERROR: $STAGING_ENV MONGO_URI does not match isolated disposable staging-mongodb target." >&2
-    exit 1
-  }
-  ! grep -qiE 'mongodb\+srv://|hospital123|/inquiryexperts(\?|$)' "$STAGING_ENV" || {
-    echo "ERROR: $STAGING_ENV contains production URI indicators." >&2
-    exit 1
-  }
+  # Safety check: refuse if staging runtime.env points to Atlas, shares production DB name, or has inconsistent DB creds
+  python3 - "$STAGING_ENV" <<'PY'
+import sys
+from urllib.parse import urlparse, parse_qs, unquote
+vals = {}
+with open(sys.argv[1], 'r', encoding='utf-8') as f:
+    for raw in f:
+        line = raw.strip()
+        if '=' in line and not line.startswith('#'):
+            k, v = line.split('=', 1)
+            vals[k] = v
+uri = vals.get('MONGO_URI', '')
+if 'mongodb+srv://' in uri.lower() or 'hospital123' in uri.lower():
+    raise SystemExit('ERROR: Staging runtime.env must not reference Atlas or placeholder credentials.')
+u = urlparse(uri)
+assert u.scheme == 'mongodb' and u.hostname == 'staging-mongodb' and u.port == 27017, 'Invalid staging MONGO_URI host/port'
+assert u.path == '/inquiryexperts_staging' and parse_qs(u.query).get('authSource') == ['admin'], 'Invalid staging DB path/authSource'
+pw = vals.get('STAGING_MONGO_PASSWORD', '')
+assert unquote(u.username or '') == 'staging_admin' and unquote(u.password or '') == pw and len(pw) >= 32, 'Staging MONGO_URI and STAGING_MONGO_PASSWORD mismatch'
+print('  OK: Staging MongoDB credentials consistent and strictly isolated from production.')
+PY
 
   echo ""
   echo "STAGING_PREREQS_OK: Isolated staging runtime, disposable DB config, and iedeploy SSH/sudoers verified."
