@@ -19,7 +19,7 @@ const RESEND_COOLDOWN = 30;
 export const OtpVerificationScreen: React.FC<Props> = ({ navigation, route }) => {
   const appearance = useUIPage('otp');
   const { t, authIdentifierValue, authIdentifierType, confirmOtp, requestOtp, remoteSettings } = useApp();
-  const [demoOtp, setDemoOtp] = useState(route.params.demoOtp);
+  const [demoOtp, setDemoOtp] = useState<string | undefined>(route.params?.demoOtp);
   const [otp, setOtp] = useState('');
   const [errorText, setErrorText] = useState('');
   const [verifying, setVerifying] = useState(false);
@@ -89,8 +89,8 @@ export const OtpVerificationScreen: React.FC<Props> = ({ navigation, route }) =>
         authIdentifierType === 'email' ? await requestOtp({ email: authIdentifierValue }) : await requestOtp({ phone: authIdentifierValue });
       setDemoOtp(newOtp);
       setCooldown(RESEND_COOLDOWN);
-    } catch {
-      // best-effort resend; user can retry via the button again
+    } catch (e) {
+      setErrorText(e instanceof Error ? e.message : 'Could not resend OTP. Please try again.');
     }
   };
 
@@ -125,6 +125,8 @@ export const OtpVerificationScreen: React.FC<Props> = ({ navigation, route }) =>
           value={otp}
           onChangeText={handleChange}
           keyboardType="number-pad"
+          autoComplete="sms-otp"
+          textContentType="oneTimeCode"
           maxLength={OTP_LENGTH}
           style={styles.hiddenInput}
           accessibilityLabel={t('verifyOtp')}

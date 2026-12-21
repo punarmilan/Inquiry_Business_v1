@@ -475,7 +475,7 @@ export const updateAdminCategory = (accessToken: string, key: string, category: 
 export type AuthIdentifier = { phone: string; email?: undefined } | { phone?: undefined; email: string };
 
 export const sendOtp = (identifier: AuthIdentifier, intent: 'login' | 'register' = 'login') =>
-  request<{ success: true; otp: string; message: string }>('/auth/send-otp', {
+  request<{ success: true; otp?: string; expiresInSeconds?: number; cooldownSeconds?: number; message: string }>('/auth/send-otp', {
     method: 'POST',
     body: { ...identifier, intent },
   });

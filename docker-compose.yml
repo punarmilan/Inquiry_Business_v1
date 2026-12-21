@@ -140,6 +140,7 @@ services:
       - JWT_REFRESH_EXPIRES_IN=30d
       - OTP_PEPPER=${MOBILE_OTP_PEPPER:?MOBILE_OTP_PEPPER must be set for production}
       - OTP_DELIVERY_PROVIDER=${OTP_DELIVERY_PROVIDER:-}
+      - OTP_DEV_RESPONSE_ENABLED=false
       - MSG91_AUTH_KEY=${MSG91_AUTH_KEY:-}
       - MSG91_TEMPLATE_ID=${MSG91_TEMPLATE_ID:-}
       - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
@@ -147,6 +148,17 @@ services:
       - TWILIO_FROM=${TWILIO_FROM:-}
       - OTP_WEBHOOK_URL=${OTP_WEBHOOK_URL:-}
       - OTP_WEBHOOK_SECRET=${OTP_WEBHOOK_SECRET:-}
+      - DREAMZ_SMS_ENABLED=${DREAMZ_SMS_ENABLED:-false}
+      - DREAMZ_SMS_URL=${DREAMZ_SMS_URL:-}
+      - DREAMZ_SMS_USERNAME=${DREAMZ_SMS_USERNAME:-}
+      - DREAMZ_SMS_PASSWORD=${DREAMZ_SMS_PASSWORD:-}
+      - DREAMZ_SMS_APIKEY=${DREAMZ_SMS_APIKEY:-}
+      - DREAMZ_SMS_PEID=${DREAMZ_SMS_PEID:-}
+      - DREAMZ_SMS_SENDER_ID=${DREAMZ_SMS_SENDER_ID:-}
+      - DREAMZ_SMS_TEMPLATE_ID=${DREAMZ_SMS_TEMPLATE_ID:-}
+      - DREAMZ_SMS_RESTYPE=${DREAMZ_SMS_RESTYPE:-json}
+      - DREAMZ_SMS_MESSAGE_TEMPLATE=${DREAMZ_SMS_MESSAGE_TEMPLATE:-}
+      - DREAMZ_SMS_APP_HASH=${DREAMZ_SMS_APP_HASH:-}
       - CORS_ORIGIN=${MOBILE_CORS_ORIGIN:-https://inquiry.business,https://www.inquiry.business}
       # Server-side Places API key for location search. Injected by the deploy
       # workflow into /var/www/inquiryexperts/.env from the GitHub secret of the

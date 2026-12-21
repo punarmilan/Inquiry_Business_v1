@@ -223,8 +223,8 @@ if (stage === 'staging') {
         }
 
         location /api/ {
-            rewrite ^/api/(.*)$ /$1 break;
             set $staging_mobile_upstream http://mobile-backend:5000;
+            rewrite ^/api/(.*)$ /$1 break;
             proxy_pass $staging_mobile_upstream;
             proxy_http_version 1.1;
             proxy_set_header Upgrade $http_upgrade;
@@ -240,8 +240,8 @@ if (stage === 'staging') {
         }
 
         location /webapi/ {
-            rewrite ^/webapi/(.*)$ /$1 break;
             set $staging_web_upstream http://website-backend:5001;
+            rewrite ^/webapi/(.*)$ /$1 break;
             proxy_pass $staging_web_upstream;
             proxy_http_version 1.1;
             proxy_set_header Upgrade $http_upgrade;

@@ -161,8 +161,10 @@ const sendOtp = asyncHandler(async (req, res) => {
     }
   }
 
-  if (env.nodeEnv === 'production' && !otpDeliveryService.isDeliveryConfigured()) {
-    throw new ApiError(503, 'OTP delivery provider is not configured for production', 'OTP_DELIVERY_NOT_CONFIGURED');
+  const deliveryConfigured = otpDeliveryService.isDeliveryConfigured();
+  const allowDevOtp = otpDeliveryService.isDevOtpResponseAllowed();
+  if (!deliveryConfigured && !allowDevOtp) {
+    throw new ApiError(503, 'OTP delivery provider is not configured', 'OTP_DELIVERY_NOT_CONFIGURED');
   }
 
   if (env.otpResendCooldownSeconds > 0) {
@@ -207,7 +209,7 @@ const sendOtp = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    ...(env.nodeEnv !== 'production' && !otpDeliveryService.isDeliveryConfigured() ? { otp } : {}),
+    ...(allowDevOtp ? { otp } : {}),
     expiresInSeconds: env.otpExpiresMinutes * 60,
     cooldownSeconds: env.otpResendCooldownSeconds,
     message: 'Verification code sent',

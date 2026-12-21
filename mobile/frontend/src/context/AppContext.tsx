@@ -173,8 +173,8 @@ interface AppContextValue {
   loginWithPassword: (identifier: AuthIdentifier, password: string) => Promise<void>;
   loginWithOAuth: (provider: OAuthProvider, token: string) => Promise<void>;
   registerWithOAuth: (provider: OAuthProvider, token: string, phone: string, email: string, accountType: AccountType) => Promise<void>;
-  requestOtp: (identifier: AuthIdentifier) => Promise<{ demoOtp: string }>;
-  startRegistration: (phone: string, profile: ProfilePayload) => Promise<{ demoOtp: string }>;
+  requestOtp: (identifier: AuthIdentifier) => Promise<{ demoOtp?: string }>;
+  startRegistration: (phone: string, profile: ProfilePayload) => Promise<{ demoOtp?: string }>;
   confirmOtp: (otp: string) => Promise<void>;
   updateProfile: (profile: ProfilePayload) => Promise<void>;
   refreshProfile: () => Promise<void>;
