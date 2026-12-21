@@ -136,6 +136,7 @@ test('format-verify-summary.cjs outputs Markdown summary and exits non-zero on F
   assert.equal(JSON.parse(fs.readFileSync(passJson, 'utf8')).overall, 'PASS');
 
   const failRaw = path.join(tmp, 'fail.txt');
+  const failSumFile = path.join(tmp, 'fail-summary.md');
   fs.writeFileSync(
     failRaw,
     `===IE_VERIFY_JSON_BEGIN===\n${JSON.stringify({
@@ -148,5 +149,12 @@ test('format-verify-summary.cjs outputs Markdown summary and exits non-zero on F
       checks: [{ check: 'OTP provider configuration', status: 'FAIL', mandatory: true, detail: 'MISSING' }],
     })}\n===IE_VERIFY_JSON_END===\n`
   );
-  assert.throws(() => execFileSync(process.execPath, [formatterPath, failRaw], { stdio: 'pipe' }));
+  // Isolate GITHUB_STEP_SUMMARY so the synthetic unit-test FAIL never pollutes CI summaries.
+  assert.throws(() =>
+    execFileSync(process.execPath, [formatterPath, failRaw], {
+      stdio: 'pipe',
+      env: { ...process.env, GITHUB_STEP_SUMMARY: failSumFile },
+    })
+  );
+  assert.match(fs.readFileSync(failSumFile, 'utf8'), /\*\*Overall:\*\* \*\*FAIL\*\*/);
 });

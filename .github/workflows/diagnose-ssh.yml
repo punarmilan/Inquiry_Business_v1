@@ -1,0 +1,206 @@
+name: Diagnose SSH Connectivity
+
+# Strictly read-only connectivity diagnostic.
+# Runs independently of VPS_DEPLOY_ENABLED and AUTO_PROD_DEPLOY_ENABLED.
+# Never exposes credentials, never modifies the VPS, and never deploys code.
+on:
+  push:
+    branches:
+      - diag/ssh-connectivity
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ie-diagnose-ssh
+  cancel-in-progress: false
+
+jobs:
+  diagnose-ssh:
+    name: Read-Only SSH & Wrapper Diagnostic
+    if: github.event_name != 'pull_request'
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check secret presence, TCP reachability, pinned host key, SSH auth & wrappers
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+          VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          {
+            echo "## Read-Only SSH Connectivity Diagnostic"
+            echo ""
+            echo "| Check | Status | Detail |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          row() {
+            printf '| %s | **%s** | %s |\n' "$1" "$2" "$3" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+
+          # 1. Secret presence & port validation (never prints secret values)
+          [[ "$VPS_SSH_PORT" =~ ^[0-9]+$ ]] || { row "SSH Port Var" "FAIL" "Invalid non-numeric VPS_SSH_PORT"; exit 1; }
+          missing=""
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_SSH_KNOWN_HOSTS; do
+            if [[ -z "${!name:-}" ]]; then missing="$missing $name"; fi
+          done
+          if [[ -n "$missing" ]]; then
+            row "Required Secrets" "FAIL" "Missing:$missing"
+            exit 1
+          fi
+          kh_lines=$(printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" | grep -cve '^\s*$' || true)
+          row "Required Secrets" "PASS" "All 4 VPS SSH secrets present (port=$VPS_SSH_PORT, known_hosts_entries=$kh_lines)"
+
+          # 2. Report GitHub runner public egress IPv4 (useful to check VPS firewall/fail2ban)
+          runner_ip=$(curl -fsS --max-time 6 https://api.ipify.org 2>/dev/null || echo "unavailable")
+          row "Runner Egress IP" "PASS" "\`$runner_ip\` (ephemeral GitHub-hosted runner)"
+
+          # 3. Raw TCP connectivity probe (IPv4/IPv6, 10s timeout; never prints target IP/host)
+          tcp_out=$(python3 - <<'PY'
+          import os, socket, time
+          host = os.environ["VPS_HOST"].strip()
+          port = int(os.environ["VPS_SSH_PORT"].strip())
+          results = []
+          for fam, label in ((socket.AF_INET, "IPv4"), (socket.AF_INET6, "IPv6")):
+              try:
+                  infos = socket.getaddrinfo(host, port, fam, socket.SOCK_STREAM)
+              except socket.gaierror:
+                  results.append(f"{label}=NO_ADDR")
+                  continue
+              if not infos:
+                  results.append(f"{label}=NO_ADDR")
+                  continue
+              addr = infos[0][4]
+              t0 = time.monotonic()
+              s = socket.socket(fam, socket.SOCK_STREAM)
+              s.settimeout(10.0)
+              try:
+                  s.connect(addr)
+                  ms = int((time.monotonic() - t0) * 1000)
+                  banner = s.recv(128).decode("utf-8", "ignore").strip().split("\n")[0][:40]
+                  has_ssh = banner.startswith("SSH-")
+                  results.append(f"{label}=OPEN({ms}ms,ssh_banner={has_ssh})")
+              except TimeoutError:
+                  results.append(f"{label}=TIMEOUT(10s)")
+              except ConnectionRefusedError:
+                  results.append(f"{label}=REFUSED")
+              except OSError as e:
+                  results.append(f"{label}=OSERR({e.errno})")
+              finally:
+                  s.close()
+          print(" ".join(results))
+          PY
+          )
+          if echo "$tcp_out" | grep -q 'OPEN('; then
+            row "TCP Reachability" "PASS" "$tcp_out"
+          else
+            row "TCP Reachability" "FAIL" "$tcp_out (firewall/ISP/Hostinger panel likely dropping packets from runner IP)"
+            exit 1
+          fi
+
+          # 4. Pinned SSH host key check (read-only; never weakens StrictHostKeyChecking)
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy
+          chmod 644 ~/.ssh/known_hosts
+
+          key_match=$(python3 - <<'PY'
+          import base64, hashlib, os, subprocess
+          host = os.environ["VPS_HOST"].strip()
+          port = os.environ["VPS_SSH_PORT"].strip()
+          known = open(os.path.expanduser("~/.ssh/known_hosts"), encoding="utf-8").read().splitlines()
+          pinned_blobs = set()
+          for line in known:
+              parts = line.strip().split()
+              if len(parts) >= 3 and parts[1].startswith(("ssh-", "ecdsa-")):
+                  pinned_blobs.add((parts[1], parts[2]))
+          if not pinned_blobs:
+              print("NO_VALID_PINNED_KEYS")
+              raise SystemExit(0)
+          p = subprocess.run(["ssh-keyscan", "-p", port, "-T", "8", host], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+          scanned = []
+          for line in p.stdout.splitlines():
+              parts = line.strip().split()
+              if len(parts) >= 3 and parts[1].startswith(("ssh-", "ecdsa-")):
+                  scanned.append((parts[1], parts[2]))
+          if not scanned:
+              print("SCAN_FAILED")
+          elif any(item in pinned_blobs for item in scanned):
+              matched = next(item for item in scanned if item in pinned_blobs)
+              fp = base64.b64encode(hashlib.sha256(base64.b64decode(matched[1])).digest()).decode().rstrip("=")
+              print(f"MATCH({matched[0]},SHA256:{fp})")
+          else:
+              types = sorted({t for t, _ in scanned})
+              print(f"MISMATCH(server_types={','.join(types)})")
+          PY
+          )
+          if [[ "$key_match" == MATCH* ]]; then
+            row "Pinned Host Key" "PASS" "$key_match"
+          else
+            row "Pinned Host Key" "FAIL" "$key_match"
+            exit 1
+          fi
+
+          # 5. SSH authentication & remote wrapper check (strict host key verification, zero mutations)
+          SSH_OPTS=(-i ~/.ssh/id_deploy -p "$VPS_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=12 -o IdentitiesOnly=yes)
+          set +e
+          auth_out=$(ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE' 2>/tmp/ssh_err.log
+            set -u
+            u=$(id -u)
+            echo "UID=$u"
+            echo "NON_ROOT=$([[ "$u" -ne 0 ]] && echo true || echo false)"
+            sudo_out=$(sudo -n -l 2>&1 || true)
+            for w in ie-release ie-verify ie-rollback ie-db-backup-restore ie-backup; do
+              path="/usr/local/sbin/$w"
+              if [[ -x "$path" ]]; then
+                exec_ok=yes
+              else
+                exec_ok=no_or_root_only
+              fi
+              if echo "$sudo_out" | grep -q "$path"; then
+                sudo_ok=yes
+              else
+                sudo_ok=no
+              fi
+              echo "WRAPPER_${w}=exec:${exec_ok},sudo:${sudo_ok}"
+            done
+            for d in /srv/inquiry/staging/releases /srv/inquiry/production/releases; do
+              echo "DIR_${d}=$(test -d "$d" && echo ok || echo missing)"
+            done
+            echo "REMOTE_DIAG_OK"
+          REMOTE
+          )
+          ssh_rc=$?
+          set -e
+
+          if [[ "$ssh_rc" -ne 0 ]]; then
+            err_hint=$(grep -iE 'permission denied|host key verification|connection timed out|connection refused|too many auth|bad permissions|load key' /tmp/ssh_err.log 2>/dev/null | head -n 5 | tr '\n' '; ' | sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<IP>/g; s/[^[:space:]]+@/<USER>@/g')
+            row "SSH Auth (iedeploy)" "FAIL" "exit=$ssh_rc; hint=${err_hint:-see_runner_auth_policy}"
+            exit 1
+          fi
+
+          non_root=$(echo "$auth_out" | awk -F= '/^NON_ROOT=/{print $2}')
+          row "SSH Auth (iedeploy)" "PASS" "Authenticated with pinned host key (non_root=$non_root)"
+          for w in ie-release ie-verify ie-rollback ie-db-backup-restore ie-backup; do
+            st=$(echo "$auth_out" | awk -F= "/^WRAPPER_${w}=/{print \$2}")
+            if [[ "$st" == *sudo:yes* ]]; then
+              row "Wrapper $w" "PASS" "$st"
+            elif [[ "$w" == "ie-backup" ]]; then
+              row "Wrapper $w" "WARNING" "$st (optional manual backup script)"
+            else
+              row "Wrapper $w" "WARNING" "$st (run setup-ci-access.sh to install hardened wrapper & sudoers)"
+            fi
+          done
+          for d in /srv/inquiry/staging/releases /srv/inquiry/production/releases; do
+            dst=$(echo "$auth_out" | awk -F= "\$1==\"DIR_${d}\"{print \$2}")
+            row "Directory $d" "$([[ "$dst" == ok ]] && echo PASS || echo WARNING)" "$dst"
+          done
