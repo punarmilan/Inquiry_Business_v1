@@ -9,6 +9,12 @@ on:
       - 'release/*'
     tags:
       - 'v*.*.*'
+    # Workflow-only registration uses PR checks and does not publish application images.
+    paths-ignore:
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/deploy-staging.yml'
+      - '.github/workflows/verify-staging.yml'
+      - '.github/workflows/verify-production.yml'
   pull_request:
     branches:
       - main
