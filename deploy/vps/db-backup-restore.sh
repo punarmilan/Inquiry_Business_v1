@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Encrypted MongoDB Atlas/local logical backup & isolated restore verification.
-# Refuses to restore over any production URI or database.
+# Encrypted MongoDB Atlas/local logical backup, archive integrity check & isolated restore verification.
+# Refuses to restore over any production URI or database. Uses shared deployment lock on backup.
 set -euo pipefail
 umask 077
 
 usage() {
-  echo "Usage: $0 <backup|verify-restore> <staging|production> [archive_path]" >&2
+  echo "Usage: $0 <backup|verify-archive|verify-restore> <staging|production> [archive_path]" >&2
   exit 64
 }
 
@@ -26,6 +26,7 @@ source "$env_file"
 [[ -f "$BACKUP_PASSPHRASE_FILE" ]] || { echo "Missing passphrase file: $BACKUP_PASSPHRASE_FILE" >&2; exit 1; }
 
 command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }
+command -v gzip >/dev/null || { echo "gzip is required" >&2; exit 1; }
 if ! command -v mongodump >/dev/null; then
   command -v docker >/dev/null || { echo "Either mongodump or docker is required" >&2; exit 1; }
 fi
@@ -63,6 +64,9 @@ run_mongorestore() {
 mkdir -p "$BACKUP_ROOT" && chmod 700 "$BACKUP_ROOT"
 
 if [[ "$action" == "backup" ]]; then
+  exec 9>/run/lock/inquiry-release.lock
+  flock -w 120 9 || { echo "Another deployment/backup holds /run/lock/inquiry-release.lock" >&2; exit 75; }
+
   ts=$(date -u +%Y%m%dT%H%M%SZ)
   tmp_archive="$BACKUP_ROOT/.tmp-$stage-$ts.archive.gz"
   out_enc="$BACKUP_ROOT/$stage-$ts.archive.gz.enc"
@@ -70,9 +74,12 @@ if [[ "$action" == "backup" ]]; then
   trap 'rm -f "$tmp_archive"' EXIT
 
   run_mongodump "$tmp_archive"
+  [[ -s "$tmp_archive" ]] && gzip -t "$tmp_archive"
   openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$tmp_archive" -out "$out_enc"
-  sha256sum "$out_enc" > "$sha_file"
+  (cd "$BACKUP_ROOT" && sha256sum "$(basename "$out_enc")" > "$(basename "$sha_file")")
   chmod 600 "$out_enc" "$sha_file"
+  ln -sfn "$out_enc" "$BACKUP_ROOT/latest.archive.gz.enc"
+  ln -sfn "$sha_file" "$BACKUP_ROOT/latest.archive.gz.enc.sha256"
 
   if [[ -n "${RESTIC_REPOSITORY:-}" && -n "${RESTIC_PASSWORD_FILE:-}" ]] && command -v restic >/dev/null; then
     export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE
@@ -82,6 +89,20 @@ if [[ "$action" == "backup" ]]; then
 
   find "$BACKUP_ROOT" -maxdepth 1 -name "$stage-*.archive.gz.enc*" -mtime "+$BACKUP_RETENTION_DAYS" -delete
   echo "Encrypted backup created and verified checksum: $out_enc"
+  exit 0
+fi
+
+if [[ "$action" == "verify-archive" ]]; then
+  archive_enc=${3:-$(readlink -f "$BACKUP_ROOT/latest.archive.gz.enc" 2>/dev/null || true)}
+  archive_real=$(readlink -f "$archive_enc" 2>/dev/null || true)
+  backup_base=$(readlink -f "$BACKUP_ROOT")
+  [[ -n "$archive_real" && "$archive_real" == "$backup_base/"* && -f "$archive_real" && -f "$archive_real.sha256" ]] || {
+    echo "No valid encrypted backup archive or checksum found inside $BACKUP_ROOT" >&2
+    exit 1
+  }
+  (cd "$(dirname "$archive_real")" && sha256sum -c "$(basename "$archive_real").sha256") >/dev/null
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$archive_real" | gzip -t
+  echo "Backup archive checksum & decryption/gzip integrity verified: $archive_real"
   exit 0
 fi
 
@@ -96,7 +117,7 @@ if [[ "$action" == "verify-restore" ]]; then
     exit 1
   fi
 
-  sha256sum -c "$archive_enc.sha256" >/dev/null
+  (cd "$(dirname "$archive_enc")" && sha256sum -c "$(basename "$archive_enc").sha256") >/dev/null
   tmp_dec=$(mktemp "$BACKUP_ROOT/.verify-XXXXXX.archive.gz")
   trap 'rm -f "$tmp_dec"' EXIT
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$archive_enc" -out "$tmp_dec"
