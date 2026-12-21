@@ -83,12 +83,23 @@ test('VPS shell wrappers enforce locking, secret safety, and fail-closed guards'
   assert.match(verifySrc, /readPreference: "secondaryPreferred"/);
   assert.doesNotMatch(verifySrc, /deleteMany|insertOne|updateOne|dropDatabase|createIndex/);
 
+  const deployRaw = fs.readFileSync(path.join(workflowDir, 'deploy.yml'), 'utf8');
+  assert.match(deployRaw, /Validate VPS shell scripts & embedded Python syntax/);
+  assert.match(deployRaw, /ie-rollback production previous-release/);
+
+  const rbSrc = fs.readFileSync(path.join(repoRoot, 'deploy/vps/ie-rollback.sh'), 'utf8');
+  assert.match(rbSrc, /previous-release/);
+  assert.match(rbSrc, /releases_base/);
+
   const backupSrc = fs.readFileSync(path.join(repoRoot, 'deploy/vps/db-backup-restore.sh'), 'utf8');
   assert.match(backupSrc, /flock -w 120 9/);
   assert.match(backupSrc, /verify-archive/);
+  assert.match(backupSrc, /backup_base/);
 
   const sudoSrc = fs.readFileSync(path.join(repoRoot, 'deploy/vps/setup-ci-access.sh'), 'utf8');
   assert.doesNotMatch(sudoSrc, /ALL=\(ALL\)/);
+  assert.match(sudoSrc, /Defaults:iedeploy env_reset, !setenv/);
+  assert.doesNotMatch(sudoSrc, /ie-db-backup-restore verify-archive production \*/);
   assert.match(sudoSrc, /visudo -cf/);
 });
 

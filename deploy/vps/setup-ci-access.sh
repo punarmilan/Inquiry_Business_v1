@@ -43,11 +43,14 @@ install -d -m 755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /srv/inquiry/staging/relea
 install -d -m 700 -o root -g root /etc/inquiry /etc/inquiry/staging /etc/inquiry/production /etc/ie-backup
 
 cat > /etc/sudoers.d/iedeploy <<'EOF'
-# Least-privilege sudo rules for GitHub Actions InquiryExperts deploy user.
+# Hardened least-privilege sudo rules for GitHub Actions InquiryExperts deploy user.
+# Every wrapper enforces strict argument regex & path containment; no arbitrary root commands allowed.
+Defaults:iedeploy env_reset, !setenv, use_pty, secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 iedeploy ALL=(root) NOPASSWD: /usr/local/sbin/ie-release staging [0-9a-f]*, /usr/local/sbin/ie-release production [0-9a-f]*
 iedeploy ALL=(root) NOPASSWD: /usr/local/sbin/ie-verify staging, /usr/local/sbin/ie-verify staging [0-9a-f]*, /usr/local/sbin/ie-verify production, /usr/local/sbin/ie-verify production [0-9a-f]*
-iedeploy ALL=(root) NOPASSWD: /usr/local/sbin/ie-rollback staging, /usr/local/sbin/ie-rollback staging *, /usr/local/sbin/ie-rollback production, /usr/local/sbin/ie-rollback production *
-iedeploy ALL=(root) NOPASSWD: /usr/local/sbin/ie-db-backup-restore backup production, /usr/local/sbin/ie-db-backup-restore verify-archive production, /usr/local/sbin/ie-db-backup-restore verify-archive production *
+iedeploy ALL=(root) NOPASSWD: /usr/local/sbin/ie-rollback staging last-known-good, /usr/local/sbin/ie-rollback staging previous-release, /usr/local/sbin/ie-rollback staging [0-9a-f]*
+iedeploy ALL=(root) NOPASSWD: /usr/local/sbin/ie-rollback production last-known-good, /usr/local/sbin/ie-rollback production previous-release, /usr/local/sbin/ie-rollback production [0-9a-f]*
+iedeploy ALL=(root) NOPASSWD: /usr/local/sbin/ie-db-backup-restore backup production, /usr/local/sbin/ie-db-backup-restore verify-archive production
 EOF
 chmod 440 /etc/sudoers.d/iedeploy
 visudo -cf /etc/sudoers.d/iedeploy

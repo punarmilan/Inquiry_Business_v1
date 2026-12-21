@@ -345,6 +345,9 @@ for metric_path in "/internal/metrics" "/__internal/metrics"; do
   fi
 done
 
+if [[ -n "$previous_release" && -d "$previous_release" && "$previous_release" != "$release_dir" ]]; then
+  ln -sfn "$previous_release" "$root/previous-release"
+fi
 ln -sfn "$release_dir" "$root/current"
 ln -sfn "$release_dir" "$root/last-known-good"
 printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stage" "$release_sha" >> "$history_log"

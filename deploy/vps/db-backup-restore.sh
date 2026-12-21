@@ -94,13 +94,15 @@ fi
 
 if [[ "$action" == "verify-archive" ]]; then
   archive_enc=${3:-$(readlink -f "$BACKUP_ROOT/latest.archive.gz.enc" 2>/dev/null || true)}
-  [[ -n "$archive_enc" && -f "$archive_enc" && -f "$archive_enc.sha256" ]] || {
-    echo "No encrypted backup archive or checksum found in $BACKUP_ROOT" >&2
+  archive_real=$(readlink -f "$archive_enc" 2>/dev/null || true)
+  backup_base=$(readlink -f "$BACKUP_ROOT")
+  [[ -n "$archive_real" && "$archive_real" == "$backup_base/"* && -f "$archive_real" && -f "$archive_real.sha256" ]] || {
+    echo "No valid encrypted backup archive or checksum found inside $BACKUP_ROOT" >&2
     exit 1
   }
-  (cd "$(dirname "$archive_enc")" && sha256sum -c "$(basename "$archive_enc").sha256") >/dev/null
-  openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$archive_enc" | gzip -t
-  echo "Backup archive checksum & decryption/gzip integrity verified: $archive_enc"
+  (cd "$(dirname "$archive_real")" && sha256sum -c "$(basename "$archive_real").sha256") >/dev/null
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$archive_real" | gzip -t
+  echo "Backup archive checksum & decryption/gzip integrity verified: $archive_real"
   exit 0
 fi
 

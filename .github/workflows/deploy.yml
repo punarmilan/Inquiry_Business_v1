@@ -79,6 +79,23 @@ jobs:
       - name: Run CI/CD workflow & wrapper policy tests
         run: node --test scripts/ci/cicd-wrappers.test.cjs
 
+      - name: Validate VPS shell scripts & embedded Python syntax
+        run: |
+          set -euo pipefail
+          for f in deploy/vps/*.sh; do
+            bash -n "$f"
+          done
+          python3 - <<'PY'
+          import pathlib, re
+          checked = 0
+          for p in sorted(pathlib.Path("deploy/vps").glob("*.sh")):
+              txt = p.read_text(encoding="utf-8")
+              for idx, block in enumerate(re.findall(r"<<'PY'\r?\n(.*?)\r?\nPY", txt, re.S)):
+                  compile(block, f"{p}:py{idx}", "exec")
+                  checked += 1
+          print(f"OK: validated syntax of {checked} embedded Python blocks across deploy/vps/*.sh")
+          PY
+
       - name: Run Phase 12 schema audit, index migration, pagination, concurrency & Step 10 tests
         env:
           STEP12B_MONGO_URI: mongodb://127.0.0.1:27017/inquiryexperts_step12b_ci_run
@@ -436,7 +453,23 @@ jobs:
             verify_status="PASS"
           else
             verify_status="FAIL"
-            rollback_status="MANUAL_REVIEW_RECOMMENDED"
+            if ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" "sudo /usr/local/sbin/ie-rollback production previous-release"; then
+              rollback_status="AUTOMATIC_SUCCEEDED_AFTER_VERIFY_FAIL"
+            else
+              rollback_status="AUTOMATIC_FAILED_MANUAL_INTERVENTION_REQUIRED"
+            fi
+            duration=$(( $(date -u +%s) - start_epoch ))
+            {
+              echo "## Production Deployment Summary (FAILED - POST-DEPLOY VERIFY)"
+              echo "- **Commit SHA:** \`$GITHUB_SHA\`"
+              echo "- **Branch:** \`$GITHUB_REF_NAME\`"
+              echo "- **Environment:** \`production\`"
+              echo "- **Encrypted Backup:** $backup_status"
+              echo "- **Production Deploy:** $deploy_status"
+              echo "- **Post-Deploy Verify:** $verify_status"
+              echo "- **Rollback Status:** $rollback_status (database untouched; workflow marked FAILED)"
+              echo "- **Duration:** ${duration}s"
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 

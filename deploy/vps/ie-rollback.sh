@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 
 usage() {
-  echo "Usage: $0 <staging|production> [40-hex-sha|last-known-good]" >&2
+  echo "Usage: $0 <staging|production> [40-hex-sha|last-known-good|previous-release]" >&2
   exit 64
 }
 
@@ -12,7 +12,7 @@ usage() {
 stage=$1
 target=${2:-last-known-good}
 [[ "$stage" =~ ^(staging|production)$ ]] || usage
-[[ "$target" == "last-known-good" || "$target" =~ ^[0-9a-f]{40}$ ]] || usage
+[[ "$target" == "last-known-good" || "$target" == "previous-release" || "$target" =~ ^[0-9a-f]{40}$ ]] || usage
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root (via least-privilege sudo)." >&2; exit 1; }
 
 root="/srv/inquiry/$stage"
@@ -23,14 +23,21 @@ mkdir -p "$root"
 exec 9>/run/lock/inquiry-release.lock
 flock -w 90 9 || { echo "ERROR: Another deployment/backup/rollback holds /run/lock/inquiry-release.lock." >&2; exit 75; }
 
-if [[ "$target" == "last-known-good" ]]; then
-  [[ -L "$root/last-known-good" ]] || { echo "ERROR: No last-known-good symlink found for $stage." >&2; exit 1; }
-  target_dir=$(readlink -f "$root/last-known-good")
+if [[ "$target" == "last-known-good" || "$target" == "previous-release" ]]; then
+  [[ -L "$root/$target" ]] || { echo "ERROR: No $target symlink found for $stage." >&2; exit 1; }
+  target_dir=$(readlink -f "$root/$target")
   target_sha=$(basename "$target_dir")
 else
-  target_dir="$root/releases/$target"
+  target_dir=$(readlink -f "$root/releases/$target")
   target_sha="$target"
 fi
+
+# Path containment guard: rollback target must live strictly inside /srv/inquiry/$stage/releases/.
+releases_base=$(readlink -f "$root/releases")
+[[ "$target_dir" == "$releases_base/"* && "$target_sha" =~ ^[0-9a-f]{40}$ ]] || {
+  echo "ERROR: Rollback target escaped releases directory or invalid SHA: $target_dir" >&2
+  exit 1
+}
 
 [[ -d "$target_dir" && -f "$target_dir/images.env" && -f "$target_dir/compose.vps.json" && -f "$envfile" ]] || {
   echo "ERROR: Rollback target incomplete or missing: $target_dir" >&2
