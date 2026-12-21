@@ -7,34 +7,43 @@ set -euo pipefail
 umask 077
 
 usage() {
-  echo "Usage: $0 <staging|production> <40-hex-sha> [--allow-stale]" >&2
+  echo "Usage: $0 <staging|production> <40-hex-sha> <64-hex-bundle-digest> [--allow-stale]" >&2
   exit 64
 }
 
-[[ $# -ge 2 && $# -le 3 ]] || usage
+[[ $# -ge 3 && $# -le 4 ]] || usage
 stage=$1
 release_sha=$2
+bundle_digest=$3
 allow_stale=false
-if [[ $# -eq 3 ]]; then
-  [[ "$3" == "--allow-stale" ]] || usage
+if [[ $# -eq 4 ]]; then
+  [[ "$4" == "--allow-stale" && -z "${SUDO_USER:-}" ]] || usage
   allow_stale=true
 fi
 
-[[ "$stage" =~ ^(staging|production)$ && "$release_sha" =~ ^[0-9a-f]{40}$ ]] || usage
+[[ "$stage" =~ ^(staging|production)$ && "$release_sha" =~ ^[0-9a-f]{40}$ && "$bundle_digest" =~ ^[0-9a-f]{64}$ ]] || usage
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root (via least-privilege sudo)." >&2; exit 1; }
+cd /
+source /usr/local/lib/inquiry-ci/ci-common.sh
 
 root="/srv/inquiry/$stage"
 envfile="/etc/inquiry/$stage/runtime.env"
-release_dir="$root/releases/$release_sha"
+release_dir=$(approved_release "$stage" "$release_sha") || { echo 'ERROR: Bundle was not approved by root.' >&2; exit 1; }
+[[ "$(<"$release_dir/.approved-sha256")" == "$bundle_digest" ]] || { echo 'ERROR: Approved bundle digest mismatch.' >&2; exit 1; }
 log_dir="$root/logs"
 audit_log="$root/audit.log"
 history_log="$root/release-history.log"
+trusted_path "$root" && trusted_path "$envfile" || { echo 'ERROR: Untrusted release state or runtime config.' >&2; exit 1; }
 mkdir -p "$log_dir"
+trusted_path "$log_dir" || exit 1
+for log in "$audit_log" "$history_log"; do
+  if [[ -e "$log" || -L "$log" ]]; then trusted_path "$log" && [[ -f "$log" ]] || exit 1; fi
+done
 chmod 700 "$log_dir"
 
 # Shared lock across deploy, rollback, and backup operations.
-exec 9>/run/lock/inquiry-release.lock
-flock -w 90 9 || { echo "ERROR: Another production/staging operation holds /run/lock/inquiry-release.lock." >&2; exit 75; }
+exec 9>"$CI_LOCK"
+flock -w 90 9 || { echo "ERROR: Another deployment operation holds the CI lock." >&2; exit 75; }
 
 audit_event() {
   local status=$1 detail=$2
@@ -58,7 +67,7 @@ total_lines=$(wc -l < images.env)
 
 # Stale-release protection: refuse deploying an older commit timestamp over a newer release.
 if [[ "$allow_stale" != "true" && -L "$root/current" && -f "$release_dir/release.meta.json" ]]; then
-  current_dir=$(readlink -f "$root/current" || true)
+  current_dir=$(approved_pointer "$stage" "$root/current" || true)
   if [[ -n "$current_dir" && "$current_dir" != "$release_dir" && -f "$current_dir/release.meta.json" ]]; then
     python3 - "$current_dir/release.meta.json" "$release_dir/release.meta.json" <<'PY' || {
 import json, sys
@@ -176,6 +185,11 @@ gateway_port=8088
 if [[ "$stage" == "staging" ]]; then
   domain="staging.$domain"
   gateway_port=8089
+  if [[ "$(docker network inspect -f '{{.Internal}}/{{.Driver}}' ie-staging-edge)" != true/bridge ]] ||
+     ! docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' lovenzea-gateway | grep -Fxq ie-staging-edge; then
+    echo 'ERROR: The staging edge bridge and outer gateway attachment must be verified before deployment.' >&2
+    exit 1
+  fi
   if command -v node >/dev/null 2>&1; then
     dc config --format json | node deploy/vps/check-staging.cjs
   else
@@ -209,7 +223,7 @@ fi
 # Capture rollback metadata BEFORE touching running containers.
 previous_release=""
 if [[ -L "$root/current" ]]; then
-  previous_release=$(readlink -f "$root/current" || true)
+  previous_release=$(approved_pointer "$stage" "$root/current" || true)
 fi
 snapshot_file="$release_dir/pre-deploy-snapshot.json"
 python3 - "$stage" "$release_sha" "$previous_release" "$snapshot_file" <<'PY'
@@ -284,7 +298,7 @@ rollback_app() {
   save_failure_logs
   local rollback_target="$previous_release"
   if [[ -z "$rollback_target" || ! -d "$rollback_target" ]] && [[ -L "$root/last-known-good" ]]; then
-    rollback_target=$(readlink -f "$root/last-known-good" || true)
+    rollback_target=$(approved_pointer "$stage" "$root/last-known-good" || true)
   fi
   if [[ -z "$rollback_target" || ! -d "$rollback_target" ]]; then
     echo "ERROR: Release failed and no previous verified application release exists for automatic rollback." >&2
@@ -294,7 +308,7 @@ rollback_app() {
   echo "Rolling back $stage application containers to $rollback_target (database untouched)..." >&2
   cd "$rollback_target"
   if docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json up -d --wait --wait-timeout 300; then
-    ln -sfn "$rollback_target" "$root/current"
+    ln -sfnT "$rollback_target" "$root/current"
     local rb_code
     rb_code=$(curl -sS --max-time 10 --noproxy '*' --resolve "api.$domain:$gateway_port:127.0.0.1" -o /dev/null -w '%{http_code}' "http://api.$domain:$gateway_port/health/ready" || echo "000")
     echo "Rollback health check (api.$domain/health/ready): HTTP $rb_code" >&2
@@ -346,10 +360,10 @@ for metric_path in "/internal/metrics" "/__internal/metrics"; do
 done
 
 if [[ -n "$previous_release" && -d "$previous_release" && "$previous_release" != "$release_dir" ]]; then
-  ln -sfn "$previous_release" "$root/previous-release"
+  ln -sfnT "$previous_release" "$root/previous-release"
 fi
-ln -sfn "$release_dir" "$root/current"
-ln -sfn "$release_dir" "$root/last-known-good"
+ln -sfnT "$release_dir" "$root/current"
+ln -sfnT "$release_dir" "$root/last-known-good"
 printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stage" "$release_sha" >> "$history_log"
 audit_event "succeeded" "promoted_and_verified"
 echo "RELEASE_SUCCEEDED stage=$stage sha=$release_sha"

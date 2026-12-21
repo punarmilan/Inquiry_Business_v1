@@ -9,13 +9,21 @@ usage() {
   exit 64
 }
 
-[[ $# -ge 2 ]] || usage
+[[ $# -ge 2 && $# -le 3 ]] || usage
 action=$1
 stage=$2
 [[ $stage =~ ^(staging|production)$ ]] || usage
+case "$action" in
+  backup) [[ $# -eq 2 ]] || usage ;;
+  verify-archive|verify-restore) [[ $# -eq 2 || -n "$3" ]] || usage ;;
+  *) usage ;;
+esac
+[[ "$(id -u)" -eq 0 ]] || exit 1
+cd /
+source /usr/local/lib/inquiry-ci/ci-common.sh
 
 env_file="/etc/ie-backup/$stage.env"
-[[ -f "$env_file" ]] || { echo "Missing backup config: $env_file" >&2; exit 1; }
+trusted_path "$env_file" && [[ -f "$env_file" ]] || { echo "Missing or untrusted backup config: $env_file" >&2; exit 1; }
 # shellcheck source=/dev/null
 source "$env_file"
 
@@ -23,7 +31,10 @@ source "$env_file"
 : "${BACKUP_RETENTION_DAYS:=14}"
 : "${MONGO_URI:?MONGO_URI required in $env_file}"
 : "${BACKUP_PASSPHRASE_FILE:?BACKUP_PASSPHRASE_FILE required in $env_file}"
-[[ -f "$BACKUP_PASSPHRASE_FILE" ]] || { echo "Missing passphrase file: $BACKUP_PASSPHRASE_FILE" >&2; exit 1; }
+trusted_path "$BACKUP_PASSPHRASE_FILE" && [[ -f "$BACKUP_PASSPHRASE_FILE" ]] || exit 1
+trusted_path "$(dirname -- "$BACKUP_ROOT")" || exit 1
+if [[ ! -e "$BACKUP_ROOT" && ! -L "$BACKUP_ROOT" ]]; then mkdir -m 700 -- "$BACKUP_ROOT"; fi
+trusted_path "$BACKUP_ROOT" && [[ -d "$BACKUP_ROOT" ]] || exit 1
 
 command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }
 command -v gzip >/dev/null || { echo "gzip is required" >&2; exit 1; }
@@ -52,34 +63,36 @@ run_mongodump() {
   fi
 }
 
-run_mongorestore() {
-  local target_uri=$1 in_file=$2
-  if command -v mongorestore >/dev/null; then
-    mongorestore --uri="$target_uri" --archive="$in_file" --gzip --drop --quiet
-  else
-    docker run --rm -i --network host -e "RESTORE_URI=$target_uri" mongo:7 sh -c 'mongorestore --uri="$RESTORE_URI" --archive --gzip --drop --quiet' < "$in_file"
-  fi
+verified_archive() {
+  local path="$1" name digest
+  path=$(realpath -e -- "$path") || return 1
+  name=${path##*/}
+  [[ "${path%/*}" == "$BACKUP_ROOT" && "$name" =~ ^$stage-[0-9]{8}T[0-9]{6}Z\.archive\.gz\.enc$ ]] || return 1
+  trusted_path "$path" && trusted_path "$path.sha256" && [[ -f "$path" && -f "$path.sha256" ]] || return 1
+  read -r digest _ < "$path.sha256" || return 1
+  [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s  %s\n' "$digest" "$path" | sha256sum -c --status - || return 1
+  printf '%s\n' "$path"
 }
 
-mkdir -p "$BACKUP_ROOT" && chmod 700 "$BACKUP_ROOT"
-
 if [[ "$action" == "backup" ]]; then
-  exec 9>/run/lock/inquiry-release.lock
-  flock -w 120 9 || { echo "Another deployment/backup holds /run/lock/inquiry-release.lock" >&2; exit 75; }
+  exec 9>"$CI_LOCK"
+  flock -w 120 9 || { echo 'Another deployment/backup holds the CI lock' >&2; exit 75; }
 
   ts=$(date -u +%Y%m%dT%H%M%SZ)
-  tmp_archive="$BACKUP_ROOT/.tmp-$stage-$ts.archive.gz"
+  tmp_archive=$(mktemp "$BACKUP_ROOT/.dump.XXXXXX")
   out_enc="$BACKUP_ROOT/$stage-$ts.archive.gz.enc"
   sha_file="$out_enc.sha256"
   trap 'rm -f "$tmp_archive"' EXIT
+  [[ ! -e "$out_enc" && ! -L "$out_enc" && ! -e "$sha_file" && ! -L "$sha_file" ]] || exit 1
 
   run_mongodump "$tmp_archive"
   [[ -s "$tmp_archive" ]] && gzip -t "$tmp_archive"
   openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$tmp_archive" -out "$out_enc"
   (cd "$BACKUP_ROOT" && sha256sum "$(basename "$out_enc")" > "$(basename "$sha_file")")
   chmod 600 "$out_enc" "$sha_file"
-  ln -sfn "$out_enc" "$BACKUP_ROOT/latest.archive.gz.enc"
-  ln -sfn "$sha_file" "$BACKUP_ROOT/latest.archive.gz.enc.sha256"
+  ln -sfnT "$out_enc" "$BACKUP_ROOT/latest.archive.gz.enc"
+  ln -sfnT "$sha_file" "$BACKUP_ROOT/latest.archive.gz.enc.sha256"
 
   if [[ -n "${RESTIC_REPOSITORY:-}" && -n "${RESTIC_PASSWORD_FILE:-}" ]] && command -v restic >/dev/null; then
     export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE
@@ -93,36 +106,34 @@ if [[ "$action" == "backup" ]]; then
 fi
 
 if [[ "$action" == "verify-archive" ]]; then
-  archive_enc=${3:-$(readlink -f "$BACKUP_ROOT/latest.archive.gz.enc" 2>/dev/null || true)}
-  archive_real=$(readlink -f "$archive_enc" 2>/dev/null || true)
-  backup_base=$(readlink -f "$BACKUP_ROOT")
-  [[ -n "$archive_real" && "$archive_real" == "$backup_base/"* && -f "$archive_real" && -f "$archive_real.sha256" ]] || {
+  archive_real=$(verified_archive "${3:-$BACKUP_ROOT/latest.archive.gz.enc}") || {
     echo "No valid encrypted backup archive or checksum found inside $BACKUP_ROOT" >&2
     exit 1
   }
-  (cd "$(dirname "$archive_real")" && sha256sum -c "$(basename "$archive_real").sha256") >/dev/null
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$archive_real" | gzip -t
   echo "Backup archive checksum & decryption/gzip integrity verified: $archive_real"
   exit 0
 fi
 
 if [[ "$action" == "verify-restore" ]]; then
-  archive_enc=${3:-$(ls -1t "$BACKUP_ROOT"/$stage-*.archive.gz.enc 2>/dev/null | head -n1 || true)}
-  [[ -n "$archive_enc" && -f "$archive_enc" ]] || { echo "No encrypted backup archive found in $BACKUP_ROOT" >&2; exit 1; }
-  : "${ISOLATED_RESTORE_MONGO_URI:?ISOLATED_RESTORE_MONGO_URI required for restore verification}"
-
-  # Safety guard: refuse any non-isolated or production restore URI
-  if [[ ! "$ISOLATED_RESTORE_MONGO_URI" =~ ^mongodb://127\.0\.0\.1:[0-9]+/inquiryexperts_restore_verify_[a-zA-Z0-9_]+$ ]]; then
-    echo "Refusing restore test: ISOLATED_RESTORE_MONGO_URI must target local loopback restore_verify database only" >&2
-    exit 1
-  fi
-
-  (cd "$(dirname "$archive_enc")" && sha256sum -c "$(basename "$archive_enc").sha256") >/dev/null
-  tmp_dec=$(mktemp "$BACKUP_ROOT/.verify-XXXXXX.archive.gz")
-  trap 'rm -f "$tmp_dec"' EXIT
-  openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$archive_enc" -out "$tmp_dec"
-  run_mongorestore "$ISOLATED_RESTORE_MONGO_URI" "$tmp_dec"
-  echo "Isolated restore verification succeeded against $ISOLATED_RESTORE_MONGO_URI"
+  archive_enc=$(verified_archive "${3:-$BACKUP_ROOT/latest.archive.gz.enc}") || exit 1
+  exec 9>"$CI_LOCK"
+  flock -w 120 9 || exit 75
+  container=$(docker run -d --network none mongo:7 --bind_ip 127.0.0.1)
+  trap 'docker rm -fv "$container" >/dev/null' EXIT
+  ready=false
+  for _ in {1..30}; do
+    if docker exec "$container" mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)' >/dev/null 2>&1; then
+      ready=true
+      break
+    fi
+    sleep 1
+  done
+  [[ "$ready" == true ]] || exit 1
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$archive_enc" |
+    docker exec -i "$container" mongorestore --archive --gzip --quiet
+  docker exec "$container" mongosh --quiet --eval 'const d = db.adminCommand({listDatabases:1}); quit(d.databases.some(x => !["admin","local","config"].includes(x.name) && !x.empty) ? 0 : 1)'
+  echo "Isolated restore verification succeeded"
   exit 0
 fi
 

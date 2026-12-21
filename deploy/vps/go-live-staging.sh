@@ -18,6 +18,10 @@ usage() {
 
 [[ "$MODE" == "prep" || "$MODE" == "verify" ]] || usage
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root." >&2; exit 1; }
+if [[ "$MODE" == prep && -e /usr/local/lib/inquiry-ci/ci-common.sh ]]; then
+  echo 'CI access is managed by setup-ci-access.sh. Existing staging runtime is preserved.' >&2
+  exit 1
+fi
 for bin in git docker curl openssl ssh ssh-keyscan python3 awk grep sed; do
   command -v "$bin" >/dev/null || { echo "ERROR: Missing required binary: $bin" >&2; exit 1; }
 done

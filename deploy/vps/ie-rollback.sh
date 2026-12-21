@@ -14,27 +14,32 @@ target=${2:-last-known-good}
 [[ "$stage" =~ ^(staging|production)$ ]] || usage
 [[ "$target" == "last-known-good" || "$target" == "previous-release" || "$target" =~ ^[0-9a-f]{40}$ ]] || usage
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root (via least-privilege sudo)." >&2; exit 1; }
+cd /
+source /usr/local/lib/inquiry-ci/ci-common.sh
 
 root="/srv/inquiry/$stage"
 envfile="/etc/inquiry/$stage/runtime.env"
 audit_log="$root/audit.log"
-mkdir -p "$root"
+trusted_path "$root" && trusted_path "$envfile" || exit 1
+for log in "$audit_log" "$root/release-history.log"; do
+  if [[ -e "$log" || -L "$log" ]]; then trusted_path "$log" && [[ -f "$log" ]] || exit 1; fi
+done
 
-exec 9>/run/lock/inquiry-release.lock
+exec 9>"$CI_LOCK"
 flock -w 90 9 || { echo "ERROR: Another deployment/backup/rollback holds /run/lock/inquiry-release.lock." >&2; exit 75; }
 
 if [[ "$target" == "last-known-good" || "$target" == "previous-release" ]]; then
   [[ -L "$root/$target" ]] || { echo "ERROR: No $target symlink found for $stage." >&2; exit 1; }
-  target_dir=$(readlink -f "$root/$target")
+  target_dir=$(approved_pointer "$stage" "$root/$target") || { echo 'ERROR: Rollback pointer is not root-approved.' >&2; exit 1; }
   target_sha=$(basename "$target_dir")
 else
-  target_dir=$(readlink -f "$root/releases/$target")
+  target_dir=$(approved_release "$stage" "$target") || { echo 'ERROR: Rollback bundle is not root-approved.' >&2; exit 1; }
   target_sha="$target"
 fi
 
 # Path containment guard: rollback target must live strictly inside /srv/inquiry/$stage/releases/.
-releases_base=$(readlink -f "$root/releases")
-[[ "$target_dir" == "$releases_base/"* && "$target_sha" =~ ^[0-9a-f]{40}$ ]] || {
+releases_base="$CI_ROOT/releases/$stage"
+[[ "$target_dir" == "$releases_base/$target_sha" && "$target_sha" =~ ^[0-9a-f]{40}$ ]] || {
   echo "ERROR: Rollback target escaped releases directory or invalid SHA: $target_dir" >&2
   exit 1
 }
@@ -87,7 +92,7 @@ for host in "$domain" "admin.$domain" "webapi.$domain" "api.$domain"; do
   fi
 done
 
-ln -sfn "$target_dir" "$root/current"
+ln -sfnT "$target_dir" "$root/current"
 printf '%s %s %s (rollback)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stage" "$target_sha" >> "$root/release-history.log"
 printf '%s stage=%s sha=%s op=rollback status=succeeded detail="app_only_db_untouched"\n' \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stage" "$target_sha" >> "$audit_log"

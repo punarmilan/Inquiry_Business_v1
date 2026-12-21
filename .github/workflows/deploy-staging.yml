@@ -23,6 +23,7 @@ concurrency:
 jobs:
   deploy-staging:
     name: Promote Verified Release Bundle to Staging
+    if: vars.VPS_DEPLOY_ENABLED == 'true'
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -33,12 +34,17 @@ jobs:
           sparse-checkout: deploy/vps
 
       - name: Validate inputs
-        env:
-          RELEASE_SHA: ${{ inputs.release_sha }}
-          CI_RUN_ID: ${{ inputs.ci_run_id }}
         run: |
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid release_sha" >&2; exit 64; }
           [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid ci_run_id" >&2; exit 64; }
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID")
+          jq -e --arg sha "$RELEASE_SHA" --arg repo "$GITHUB_REPOSITORY" \
+            '.head_sha == $sha and .head_repository.full_name == $repo and .path == ".github/workflows/deploy.yml" and .conclusion == "success" and .event != "pull_request"' \
+            <<< "$run" >/dev/null
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          GH_TOKEN: ${{ github.token }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -46,7 +52,7 @@ jobs:
           run-id: ${{ inputs.ci_run_id }}
           github-token: ${{ github.token }}
 
-      - name: Upload, deploy & verify staging release
+      - name: Deploy and verify root-approved staging release
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -59,21 +65,20 @@ jobs:
           [[ -n "$VPS_SSH_KNOWN_HOSTS" ]] || { echo "VPS_SSH_KNOWN_HOSTS secret required" >&2; exit 1; }
           [[ "$VPS_SSH_PORT" =~ ^[0-9]+$ ]] || { echo "Invalid VPS_SSH_PORT" >&2; exit 1; }
           sha256sum -c candidate-staging.sha256
+          digest=$(sha256sum candidate-staging.tgz | cut -d ' ' -f1)
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy
           chmod 644 ~/.ssh/known_hosts
           SSH_OPTS=(-i ~/.ssh/id_deploy -p "$VPS_SSH_PORT" -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=15)
-          SCP_OPTS=(-i ~/.ssh/id_deploy -P "$VPS_SSH_PORT" -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=15)
-
-          ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" "mkdir -p /srv/inquiry/staging/releases/$RELEASE_SHA"
-          scp "${SCP_OPTS[@]}" candidate-staging.tgz candidate-staging.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/staging/releases/$RELEASE_SHA/"
           ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" \
-            "cd /srv/inquiry/staging/releases/$RELEASE_SHA && sha256sum -c candidate-staging.sha256 && tar xzf candidate-staging.tgz && sudo /usr/local/sbin/ie-release staging $RELEASE_SHA"
+            "sudo -n /usr/local/sbin/ie-release staging $RELEASE_SHA $digest"
+          verify_rc=0
           ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" \
-            "sudo /usr/local/sbin/ie-verify staging $RELEASE_SHA" > verify-raw.txt || true
+            "sudo -n /usr/local/sbin/ie-verify staging $RELEASE_SHA" > verify-raw.txt || verify_rc=$?
           node deploy/vps/format-verify-summary.cjs verify-raw.txt staging-verify-report.json
+          exit "$verify_rc"
 
       - uses: actions/upload-artifact@v4
         if: always()

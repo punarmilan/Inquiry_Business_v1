@@ -339,18 +339,15 @@ jobs:
           [[ -n "$VPS_SSH_KNOWN_HOSTS" ]] || { echo "VPS_SSH_KNOWN_HOSTS secret required for pinned SSH host key verification" >&2; exit 1; }
           [[ "$VPS_SSH_PORT" =~ ^[0-9]+$ ]] || { echo "Invalid VPS_SSH_PORT" >&2; exit 1; }
           sha256sum -c candidate-staging.sha256
+          digest=$(sha256sum candidate-staging.tgz | cut -d ' ' -f1)
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy
           chmod 644 ~/.ssh/known_hosts
           SSH_OPTS=(-i ~/.ssh/id_deploy -p "$VPS_SSH_PORT" -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=15)
-          SCP_OPTS=(-i ~/.ssh/id_deploy -P "$VPS_SSH_PORT" -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=15)
-
-          ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" "mkdir -p /srv/inquiry/staging/releases/$GITHUB_SHA"
-          scp "${SCP_OPTS[@]}" candidate-staging.tgz candidate-staging.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/staging/releases/$GITHUB_SHA/"
           ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" \
-            "cd /srv/inquiry/staging/releases/$GITHUB_SHA && sha256sum -c candidate-staging.sha256 && tar xzf candidate-staging.tgz && sudo /usr/local/sbin/ie-release staging $GITHUB_SHA"
+            "sudo -n /usr/local/sbin/ie-release staging $GITHUB_SHA $digest"
           ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" \
             "sudo /usr/local/sbin/ie-verify staging $GITHUB_SHA" > staging-verify-raw.txt || true
           node deploy/vps/format-verify-summary.cjs staging-verify-raw.txt staging-verify-report.json
@@ -405,13 +402,13 @@ jobs:
           [[ -n "$VPS_SSH_KNOWN_HOSTS" ]] || { echo "VPS_SSH_KNOWN_HOSTS secret required" >&2; exit 1; }
           [[ "$VPS_SSH_PORT" =~ ^[0-9]+$ ]] || { echo "Invalid VPS_SSH_PORT" >&2; exit 1; }
           sha256sum -c candidate-production.sha256
+          digest=$(sha256sum candidate-production.tgz | cut -d ' ' -f1)
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy
           chmod 644 ~/.ssh/known_hosts
           SSH_OPTS=(-i ~/.ssh/id_deploy -p "$VPS_SSH_PORT" -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=15)
-          SCP_OPTS=(-i ~/.ssh/id_deploy -P "$VPS_SSH_PORT" -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=15)
 
           backup_status="FAILED"
           deploy_status="NOT_RUN"
@@ -422,11 +419,8 @@ jobs:
             "sudo /usr/local/sbin/ie-db-backup-restore backup production && sudo /usr/local/sbin/ie-db-backup-restore verify-archive production"
           backup_status="VERIFIED"
 
-          ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" "mkdir -p /srv/inquiry/production/releases/$GITHUB_SHA"
-          scp "${SCP_OPTS[@]}" candidate-production.tgz candidate-production.sha256 "$VPS_USER@$VPS_HOST:/srv/inquiry/production/releases/$GITHUB_SHA/"
-
           if ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" \
-            "cd /srv/inquiry/production/releases/$GITHUB_SHA && sha256sum -c candidate-production.sha256 && tar xzf candidate-production.tgz && sudo /usr/local/sbin/ie-release production $GITHUB_SHA"; then
+            "sudo -n /usr/local/sbin/ie-release production $GITHUB_SHA $digest"; then
             deploy_status="SUCCEEDED"
           else
             deploy_status="FAILED"

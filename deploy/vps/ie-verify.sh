@@ -13,13 +13,24 @@ usage() {
 stage=$1
 expected_sha=${2:-}
 [[ "$stage" =~ ^(staging|production)$ ]] || usage
-if [[ -n "$expected_sha" && ! "$expected_sha" =~ ^[0-9a-f]{40}$ ]]; then
+if [[ $# -eq 2 && ! "$expected_sha" =~ ^[0-9a-f]{40}$ ]]; then
   echo "ERROR: expected_sha must be a full 40-hex commit SHA." >&2
   exit 64
 fi
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root (via least-privilege sudo)." >&2; exit 1; }
+cd /
+source /usr/local/lib/inquiry-ci/ci-common.sh
+trusted_path "/srv/inquiry/$stage" || exit 1
+envfile="/etc/inquiry/$stage/runtime.env"
+if [[ -e "$envfile" || -L "$envfile" ]]; then trusted_path "$envfile" && [[ -f "$envfile" ]] || exit 1; fi
+approved=""
+if [[ -n "$expected_sha" ]]; then
+  approved=$(approved_release "$stage" "$expected_sha") || { echo 'ERROR: Expected release is not root-approved.' >&2; exit 1; }
+  [[ "$(approved_pointer "$stage" "/srv/inquiry/$stage/current")" == "$approved" ]] ||
+    { echo 'ERROR: Expected release is not active.' >&2; exit 1; }
+fi
 
-python3 - "$stage" "$expected_sha" <<'PY'
+python3 - "$stage" "$expected_sha" "$approved" <<'PY'
 import datetime, json, os, re, ssl, socket, subprocess, sys, urllib.request, urllib.error
 from urllib.parse import urlparse
 
@@ -127,7 +138,7 @@ add("Docker container health", "PASS" if not bad_containers else "FAIL", f"proje
 
 # 7. Running image digest parity
 if expected_sha:
-    images_file = os.path.join(root, "releases", expected_sha, "images.env")
+    images_file = os.path.join(sys.argv[3], "images.env")
     if os.path.isfile(images_file):
         exp = load_env_file(images_file)
         mapping = {
@@ -257,10 +268,13 @@ add("CPU, RAM and disk availability", res_status, f"load1={load1:.2f}, avail_ram
 
 # 18. Backup freshness (production mandatory)
 if stage == "production":
-    latest = os.path.realpath("/var/backups/inquiryexperts/production/latest.archive.gz.enc")
-    if os.path.isfile(latest) and os.path.isfile(latest + ".sha256"):
+    backup_root = "/var/backups/inquiryexperts/production"
+    latest = os.path.realpath(f"{backup_root}/latest.archive.gz.enc")
+    if (os.path.dirname(latest) == backup_root and
+            re.fullmatch(r"production-[0-9]{8}T[0-9]{6}Z\.archive\.gz\.enc", os.path.basename(latest))
+            and os.path.isfile(latest) and os.path.isfile(latest + ".sha256")):
         age_h = (datetime.datetime.now().timestamp() - os.path.getmtime(latest)) / 3600.0
-        rc_sum, _, _ = run(["bash", "-c", f"cd '{os.path.dirname(latest)}' && sha256sum -c '{os.path.basename(latest)}.sha256'"])
+        rc_sum, _, _ = run(["/usr/local/sbin/ie-db-backup-restore", "verify-archive", "production", latest], timeout=30)
         b_status = "PASS" if (rc_sum == 0 and age_h <= 24) else ("WARNING" if (rc_sum == 0 and age_h <= 48) else "FAIL")
         add("Backup freshness", b_status, f"age_hours={age_h:.1f}, checksum_rc={rc_sum}")
     else:
@@ -271,7 +285,8 @@ else:
 # 19. Rollback readiness
 lkg = os.path.realpath(os.path.join(root, "last-known-good"))
 legacy_rb = "/root/ie-backups/rollback-20261221T095301Z.sT7N7f/pre-cutover-images.env"
-if os.path.isdir(lkg) and os.path.isfile(os.path.join(lkg, "images.env")):
+if (os.path.dirname(lkg) == f"/var/lib/inquiry-ci/releases/{stage}"
+        and os.path.isfile(os.path.join(lkg, ".approved-sha256"))):
     add("Rollback readiness", "PASS", f"last-known-good={os.path.basename(lkg)}")
 elif stage == "production" and os.path.isfile(legacy_rb):
     add("Rollback readiness", "WARNING", "Using legacy pre-cutover-images.env until first ie-production deploy", mandatory=False)

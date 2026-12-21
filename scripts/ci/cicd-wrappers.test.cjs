@@ -94,13 +94,22 @@ test('VPS shell wrappers enforce locking, secret safety, and fail-closed guards'
   const backupSrc = fs.readFileSync(path.join(repoRoot, 'deploy/vps/db-backup-restore.sh'), 'utf8');
   assert.match(backupSrc, /flock -w 120 9/);
   assert.match(backupSrc, /verify-archive/);
-  assert.match(backupSrc, /backup_base/);
+  assert.match(backupSrc, /verified_archive/);
+  assert.match(backupSrc, /--network none/);
+  assert.doesNotMatch(backupSrc, /mongorestore --uri/);
 
   const sudoSrc = fs.readFileSync(path.join(repoRoot, 'deploy/vps/setup-ci-access.sh'), 'utf8');
   assert.doesNotMatch(sudoSrc, /ALL=\(ALL\)/);
   assert.match(sudoSrc, /Defaults:iedeploy env_reset, !setenv/);
   assert.doesNotMatch(sudoSrc, /ie-db-backup-restore verify-archive production \*/);
   assert.match(sudoSrc, /visudo -cf/);
+  assert.match(sudoSrc, /ie-release \^staging \[0-9a-f\]\{40\} \[0-9a-f\]\{64\}\$/);
+  assert.match(releaseSrc, /approved_release "\$stage" "\$release_sha"/);
+  for (const workflow of ['deploy.yml', 'deploy-staging.yml']) {
+    const raw = fs.readFileSync(path.join(workflowDir, workflow), 'utf8');
+    assert.doesNotMatch(raw, /scp|tar xzf/i);
+    assert.match(raw, /sudo -n \/usr\/local\/sbin\/ie-release staging \$\w+ \$digest/);
+  }
 });
 
 test('format-verify-summary.cjs outputs Markdown summary and exits non-zero on FAIL', (t) => {

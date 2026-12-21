@@ -165,6 +165,10 @@ for (const [name, app] of Object.entries(s)) {
 }
 
 s.gateway.ports = [stage === 'staging' ? '127.0.0.1:8089:80' : '127.0.0.1:8088:80'];
+if (stage === 'staging') {
+  base.networks['staging-edge'] = { external: true, name: 'ie-staging-edge' };
+  s.gateway.networks.push('staging-edge');
+}
 
 for (const [service, count] of [['mobile-backend', mobileReplicas], ['website-backend', webReplicas]]) {
   s[service].deploy = { replicas: count };

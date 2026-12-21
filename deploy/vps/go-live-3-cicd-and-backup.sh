@@ -17,6 +17,10 @@ echo " InquiryExperts Script 3: CI/CD Infra & DB Backup Drill"
 echo "============================================================"
 
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root." >&2; exit 1; }
+if [[ -e /usr/local/lib/inquiry-ci/ci-common.sh && "$RESUME_RESTORE_ONLY" != true ]]; then
+  echo 'CI access is managed by setup-ci-access.sh. Use the installed root-only backup wrapper.' >&2
+  exit 1
+fi
 for bin in git docker curl openssl sha256sum gzip visudo; do
   command -v "$bin" >/dev/null || { echo "ERROR: Missing required binary: $bin" >&2; exit 1; }
 done
