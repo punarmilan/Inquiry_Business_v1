@@ -29,7 +29,7 @@ if (stage === 'staging' && process.env.STAGING_USE_ATLAS !== 'true') {
     init: true,
     mem_limit: '384m',
     cpus: 0.25,
-    command: ['mongod', '--wiredTigerCacheSizeGB', '0.15'],
+    command: ['mongod', '--wiredTigerCacheSizeGB', '0.25'],
     environment: {
       MONGO_INITDB_ROOT_USERNAME: 'staging_admin',
       MONGO_INITDB_ROOT_PASSWORD: required('STAGING_MONGO_PASSWORD'),
