@@ -1,0 +1,68 @@
+name: Rollback Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: 'Optional 40-hex SHA to roll back to (defaults to last-known-good)'
+        type: string
+        default: 'last-known-good'
+        required: true
+      confirm_rollback:
+        description: 'Type ROLLBACK to confirm application-only rollback (database is never overwritten)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ie-production-ops
+  cancel-in-progress: false
+
+jobs:
+  rollback-production:
+    name: Application-Only Production Rollback
+    if: github.event.inputs.confirm_rollback == 'ROLLBACK'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/vps
+
+      - name: Execute application-only rollback & verify restored health
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+          VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT || '22' }}
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" == "last-known-good" || "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "ERROR: target_sha must be 'last-known-good' or a 40-hex commit SHA." >&2
+            exit 64
+          }
+          [[ -n "$VPS_SSH_KNOWN_HOSTS" ]] || { echo "VPS_SSH_KNOWN_HOSTS secret required" >&2; exit 1; }
+          [[ "$VPS_SSH_PORT" =~ ^[0-9]+$ ]] || { echo "Invalid VPS_SSH_PORT" >&2; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy
+          chmod 644 ~/.ssh/known_hosts
+          SSH_OPTS=(-i ~/.ssh/id_deploy -p "$VPS_SSH_PORT" -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=15)
+
+          ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" "sudo /usr/local/sbin/ie-rollback production $TARGET_SHA"
+          ssh "${SSH_OPTS[@]}" "$VPS_USER@$VPS_HOST" "sudo /usr/local/sbin/ie-verify production" > verify-raw.txt || true
+          node deploy/vps/format-verify-summary.cjs verify-raw.txt rollback-verify-report.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rollback-verify-report-${{ github.run_id }}
+          path: rollback-verify-report.json
+          if-no-files-found: ignore
