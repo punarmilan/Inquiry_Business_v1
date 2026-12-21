@@ -289,9 +289,18 @@ test('Dreamz SMS timeout does not retry and pre-connect failure retries at most 
       fetcher: async (_url, opts) => {
         timeoutCalls += 1;
         return new Promise((_resolve, reject) => {
-          opts.signal.addEventListener('abort', () => {
-            reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' }));
-          });
+          // Node 22's AbortSignal.timeout() timer is unref'd; keep the loop alive until it fires.
+          const keepAlive = setTimeout(() => {
+            reject(new Error('Expected AbortSignal.timeout to abort the request'));
+          }, 1000);
+          opts.signal.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(keepAlive);
+              reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' }));
+            },
+            { once: true }
+          );
         });
       },
       logger: timeoutLogger,
