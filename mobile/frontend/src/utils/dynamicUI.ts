@@ -3,6 +3,7 @@ import presentation from './uiPresentation.json';
 import { UI_ANIMATION_MAX_BYTES } from './uiAnimationLimits';
 import { blockAssetId, needsVisualRenderer, uiVisual } from './uiVisual';
 import { isHomeHeader, validHomeLink } from './uiHomeHeader';
+import { collectStudioAssetRefs, isValidStudioConfig } from './uiStudioValidator';
 import { UI_ACTIONS, UI_COLOR_KEYS, UI_MAX_BYTES, UI_PAGE_KEYS, type UIBlock, type UIPageKey, type UIRuntime, type UITheme } from '../types/dynamicUI';
 
 type RecordValue = Record<string, unknown>;
@@ -16,6 +17,17 @@ const integer = (value: unknown, min: number, max = Number.MAX_SAFE_INTEGER) => 
 const localized = (value: unknown) => object(value) && keys(value, ['en', 'hi']) && text(value.en) && optional(value, 'hi', text);
 const text = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 500
   && !/<\/?[a-z][^>]*>|javascript\s*:|data\s*:|\{\{|\}\}/i.test(value);
+const feeds = ['all', 'popular', 'offers', 'nearby'];
+const validTab = (tab: unknown) => object(tab) && keys(tab, ['iconImage', 'frames', 'frameMs', 'bannerHeight', 'label', 'headline', 'icon', 'color', 'motion', 'effect'])
+  && optional(tab, 'iconImage', id)
+  && optional(tab, 'frames', v => Array.isArray(v) && v.length >= 1 && v.length <= 5 && v.every(id))
+  && optional(tab, 'frameMs', v => integer(v, 200, 8000))
+  && optional(tab, 'bannerHeight', v => integer(v, 60, 240))
+  && optional(tab, 'label', localized) && optional(tab, 'headline', localized)
+  && optional(tab, 'icon', value => typeof value === 'string' && value.length <= 12 && text(value))
+  && optional(tab, 'color', value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))
+  && optional(tab, 'motion', value => member(value, ['none', 'bounce', 'pulse']))
+  && optional(tab, 'effect', value => member(value, ['none', 'lights', 'sparks', 'snow', 'confetti']));
 const foreground = ['text', 'textSecondary'];
 const background = ['background', 'surface', 'primary', 'primaryDark', 'accent'];
 const section = (props: RecordValue) => optional(props, 'colorToken', (v) => member(v, foreground)) && optional(props, 'backgroundToken', (v) => member(v, background));
@@ -32,7 +44,7 @@ export const jsonBytes = (value: string) => {
   return bytes;
 };
 const safeJSON = (value: unknown, depth = 0): boolean => {
-  if (depth > 10) return false;
+  if (depth > 16) return false;
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
   if (!Array.isArray(value) && !object(value)) return false;
@@ -63,7 +75,8 @@ export function parseUIBlock(value: unknown, pageKey: UIPageKey): UIBlock | null
   let valid = false;
   switch (value.type) {
     case 'homeCard': valid = pageKey === 'offersHome'
-      && keys(props, ['placement', 'title', 'subtitle', 'compactSubtitle', 'badge', 'buttonLabel', 'homeAction', 'linkUrl', 'media', 'bundled', 'assetId', 'offerId', 'limit', 'height', 'speed', 'loopCount', 'fit', 'showCopy'])
+      && keys(props, ['feed', 'placement', 'title', 'subtitle', 'compactSubtitle', 'badge', 'buttonLabel', 'homeAction', 'linkUrl', 'media', 'bundled', 'assetId', 'offerId', 'limit', 'height', 'speed', 'loopCount', 'fit', 'showCopy'])
+      && optional(props, 'feed', v => props.placement === 'promo' && member(v, feeds))
       && member(props.placement, ['promo', 'aboveTrending', 'belowTrending', 'trending', 'offer']) && localized(props.title)
       && optional(props, 'compactSubtitle', localized) && optional(props, 'badge', localized)
       && optional(props, 'subtitle', localized) && optional(props, 'buttonLabel', localized)
@@ -129,16 +142,23 @@ const freeze = <T>(value: T): T => {
 export function parseUIRuntime(input: unknown): UIRuntime {
   if (!object(input) || !safeJSON(input) || jsonBytes(JSON.stringify(input)) > UI_MAX_BYTES || !keys(input, ['success', 'releaseId', 'generation', 'schemaVersion',
     'rendererVersion', 'enabled', 'useNativeFallback', 'fallbackReason', 'serverTime', 'refreshAfter', 'validUntil', 'base', 'overlay', 'assets', 'campaign', 'nextTransitionAt'])) return fail();
-  if (input.success !== true || input.schemaVersion !== 1 || !member(input.rendererVersion, [1, 2, 3, 4, 5, 6]) || !integer(input.generation, 0)
+  if (input.success !== true || input.schemaVersion !== 1 || !member(input.rendererVersion, [1, 2, 3, 4, 5, 6, 7, 8]) || !integer(input.generation, 0)
     || !(input.releaseId === null || id(input.releaseId)) || typeof input.enabled !== 'boolean' || input.useNativeFallback !== !input.enabled
     || !timestamp(input.serverTime) || !timestamp(input.refreshAfter) || !timestamp(input.validUntil) || input.overlay !== null
     || !object(input.assets) || Object.keys(input.assets).length > uiVisual.maxAssets) return fail();
   for (const [key, asset] of Object.entries(input.assets)) {
-    if (!id(key) || !object(asset) || !keys(asset, ['id', 'sha256', 'width', 'height', 'fps', 'duration', 'size', 'kind', 'mimeType']) || asset.id !== key
+    if (!id(key) || !object(asset) || !keys(asset, ['id', 'sha256', 'width', 'height', 'fps', 'duration', 'size', 'kind', 'mimeType', 'animated', 'hasAlpha', 'frameCount']) || asset.id !== key
       || typeof asset.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(asset.sha256) || !integer(asset.width, 1, 2048) || !integer(asset.height, 1, 2048)
-      || !integer(asset.size, 1, asset.kind === 'image' ? uiVisual.imageMaxBytes : UI_ANIMATION_MAX_BYTES)) return fail();
+      || !integer(asset.size, 1, asset.kind === 'image' || asset.kind === 'svg' ? uiVisual.imageMaxBytes : UI_ANIMATION_MAX_BYTES)
+      || !optional(asset, 'animated', v => typeof v === 'boolean')
+      || !optional(asset, 'hasAlpha', v => typeof v === 'boolean')
+      || !optional(asset, 'frameCount', v => integer(v, 0, 500))) return fail();
     if (asset.kind === 'image') {
-      if (Number(input.rendererVersion) < 4 || !member(asset.mimeType, ['image/png', 'image/jpeg']) || asset.fps !== 0 || asset.duration !== 0) return fail();
+      if (Number(input.rendererVersion) < 4 || !member(asset.mimeType, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'])) return fail();
+      if (member(asset.mimeType, ['image/png', 'image/jpeg']) && (asset.fps !== 0 || asset.duration !== 0)) return fail();
+      if (member(asset.mimeType, ['image/webp', 'image/gif']) && Number(input.rendererVersion) < 8) return fail();
+    } else if (asset.kind === 'svg') {
+      if (Number(input.rendererVersion) < 8 || asset.mimeType !== 'image/svg+xml' || asset.fps !== 0 || asset.duration !== 0) return fail();
     } else if ((asset.kind !== undefined && asset.kind !== 'lottie') || has(asset, 'mimeType') || typeof asset.fps !== 'number' || asset.fps <= 0 || asset.fps > 60
       || typeof asset.duration !== 'number' || asset.duration <= 0 || asset.duration > 30) return fail();
   }
@@ -161,10 +181,32 @@ export function parseUIRuntime(input: unknown): UIRuntime {
   const referenced = new Set<string>();
   for (const key of UI_PAGE_KEYS) {
     const page = input.base.pages[key];
-    if (!object(page) || !keys(page, ['schemaVersion', 'rendererVersion', 'kind', 'key', 'slots', 'presentation', 'homeHeader']) || page.schemaVersion !== 1
-      || !member(page.rendererVersion, [1, 2, 3, 4, 5, 6]) || Number(page.rendererVersion) > Number(input.rendererVersion) || page.kind !== 'page' || page.key !== key || !object(page.slots)
+    if (!object(page) || !keys(page, ['schemaVersion', 'rendererVersion', 'kind', 'key', 'slots', 'presentation', 'homeHeader', 'feedTabs', 'studio']) || page.schemaVersion !== 1
+      || !member(page.rendererVersion, [1, 2, 3, 4, 5, 6, 7, 8]) || Number(page.rendererVersion) > Number(input.rendererVersion) || page.kind !== 'page' || page.key !== key || !object(page.slots)
       || !keys(page.slots, ['beforeContent', 'afterContent']) || !Array.isArray(page.slots.beforeContent) || !Array.isArray(page.slots.afterContent)) return fail();
+    if (has(page, 'studio') && (key !== 'offersHome' || Number(page.rendererVersion) < 8 || !isValidStudioConfig(page.studio))) return fail();
+    if (has(page, 'studio') && object(page.studio)) {
+      for (const ref of collectStudioAssetRefs(page.studio as import('../types/uiStudio').UIStudioConfig)) {
+        const asset = input.assets[ref.id];
+        if (!object(asset)) return fail();
+        if (ref.kind === 'image' && asset.kind !== 'image' && asset.kind !== 'svg') return fail();
+        if (ref.kind === 'lottie' && (asset.kind === 'image' || asset.kind === 'svg')) return fail();
+        referenced.add(ref.id);
+      }
+    }
     if (has(page, 'presentation') && (Number(page.rendererVersion) < 3 || !isUIPresentation(page.presentation, key))) return fail();
+    if (has(page, 'feedTabs') && (key !== 'offersHome' || Number(page.rendererVersion) < 7 || !object(page.feedTabs)
+      || !keys(page.feedTabs, feeds) || !Object.values(page.feedTabs).every(validTab))) return fail();
+    if (object(page.feedTabs)) {
+      for (const tab of Object.values(page.feedTabs) as import('../types/dynamicUI').FeedTab[]) {
+        for (const assetKey of [tab.iconImage, ...(tab.frames ?? [])]) {
+          if (!assetKey) continue;
+          const image = input.assets[assetKey];
+          if (!object(image) || (image.kind !== 'image' && image.kind !== 'svg')) return fail();
+          referenced.add(assetKey);
+        }
+      }
+    }
     if (has(page, 'homeHeader') && (key !== 'offersHome' || Number(page.rendererVersion) < 6 || !isHomeHeader(page.homeHeader))) return fail();
     const blocks = [...page.slots.beforeContent, ...page.slots.afterContent];
     if (blocks.some((block) => block.type === 'illustration') && Number(page.rendererVersion) < 3) return fail();
@@ -172,6 +214,7 @@ export function parseUIRuntime(input: unknown): UIRuntime {
     if (Number(page.rendererVersion) < 4 && blocks.some((block) => needsVisualRenderer(block as UIBlock))) return fail();
     if (Number(page.rendererVersion) < 2 && blocks.some((block) => has(block, 'hidden'))) return fail();
     const nativeHome = blocks.filter(block => block.type === 'homeCard');
+    if (nativeHome.some(block => block.props.feed) && Number(page.rendererVersion) < 7) return fail();
     if (nativeHome.length && Number(page.rendererVersion) < 5) return fail();
     if (nativeHome.some(block => block.props.homeAction === 'link') && Number(page.rendererVersion) < 6) return fail();
     if (nativeHome.filter(b => b.props.placement === 'promo').length > 8 || nativeHome.filter(b => b.props.placement === 'offer').length > 12) return fail();
@@ -184,7 +227,7 @@ export function parseUIRuntime(input: unknown): UIRuntime {
       const assetId = blockAssetId(block);
       if (!assetId) continue;
       const asset = input.assets[assetId];
-      if (!object(asset) || ((block.type === 'lottie' || (block.type === 'homeCard' && block.props.media === 'lottie')) === (asset.kind === 'image'))) return fail();
+      if (!object(asset) || ((block.type === 'lottie' || (block.type === 'homeCard' && block.props.media === 'lottie')) === (asset.kind === 'image' || asset.kind === 'svg'))) return fail();
       referenced.add(assetId);
     }
     for (const mode of ['light', 'dark'] as const) {

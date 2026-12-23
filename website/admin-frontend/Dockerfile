@@ -16,6 +16,8 @@ RUN npm run build
 
 FROM nginx:alpine
 
+RUN apk upgrade --no-cache
+
 COPY --from=build /app/website/admin-frontend/dist /usr/share/nginx/html
 COPY website/admin-frontend/nginx.conf /etc/nginx/conf.d/default.conf
 

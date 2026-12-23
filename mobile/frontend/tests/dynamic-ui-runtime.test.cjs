@@ -14,7 +14,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 function loader({ mocks = {}, fetch = globalThis.fetch, react = React, dev = false } = {}) {
   const cache = new Map();
   const native = { Platform: { OS: 'android' }, StyleSheet: { create: (styles) => styles, absoluteFill: {}, absoluteFillObject: {} }, View: 'View', Text: 'Text', ScrollView: 'ScrollView',
-    Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator', AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } };
+    Animated: { Value: class { constructor(v) { this.v = v; } setValue() {} interpolate() { return 0; } stopAnimation() {} }, View: 'Animated.View', Text: 'Animated.Text', createAnimatedComponent: (c) => c, timing: () => ({ start() {}, stop() {} }), loop: () => ({ start() {}, stop() {} }), sequence: () => ({ start() {}, stop() {} }), parallel: () => ({ start() {}, stop() {} }), spring: () => ({ start() {}, stop() {} }), multiply: () => 0 }, Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator', AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } };
   function load(relative) {
     let file = path.isAbsolute(relative) ? relative : path.resolve(root, relative);
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((suffix) => file + suffix).find(fs.existsSync);
@@ -31,8 +31,12 @@ function loader({ mocks = {}, fetch = globalThis.fetch, react = React, dev = fal
       if (name === 'lucide-react-native') return new Proxy({}, { get: (_target, key) => (props) => React.createElement(String(key), props) });
       if (name === '@react-navigation/native') return { useIsFocused: () => true };
       if (name === '@react-native-async-storage/async-storage') return storage();
-      if (name === 'expo-constants') return { expoConfig: { extra: { apiBaseUrl: 'https://ui.test' } } };
+      if (name === 'expo-constants') return { expoConfig: { extra: { apiBaseUrl: 'https://ui.test' } }, ExecutionEnvironment: { StoreClient: 'storeClient', Bare: 'bare', Standalone: 'standalone' } };
       if (name === 'expo-linear-gradient') return { LinearGradient: 'LinearGradient' };
+      if (name === 'react-native-svg') return new Proxy({ __esModule: true, default: 'Svg' }, { get: (_t, key) => key === '__esModule' ? true : String(key) });
+      if (name === 'expo-secure-store') return { getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} };
+      if (name === 'lottie-react-native') return 'LottieView';
+      if (name === 'expo') return {};
       if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name));
       return require(name);
     };
@@ -101,6 +105,7 @@ test('home restores saved hearts, prevents duplicate toggles and rolls back a fa
     '../../components/HyperlocalHeader': { HyperlocalHeader: 'Header' },
     '../../components/HomeMotion': { Reveal: 'Reveal', TrendingFlame: 'Flame' },
     '../../components/UIHomeBanner': { UIHomeBanner: 'HomeBanner' },
+    '../../components/studio/StudioBanner': { StudioBanner: 'StudioBanner' },
     '../../components/OfferCard': { OfferCard: 'OfferCard' },
     '../../components/NeonUI': { SectionHeading: 'Heading' },
     '../../navigation/hideTabBarOnScroll': { showTabBar() {} },
@@ -682,7 +687,7 @@ test('runtime parser matches Phase 2 defaults and rejects incompatible/unsafe co
   assert.equal(parseUIRuntime(runtime).generation, 1);
   assert.ok(Object.isFrozen(parseUIRuntime(runtime).base.pages.offersHome));
   for (const change of [
-    (r) => { r.schemaVersion = 2; }, (r) => { r.rendererVersion = 7; }, (r) => { r.overlay = {}; },
+    (r) => { r.schemaVersion = 2; }, (r) => { r.rendererVersion = 9; }, (r) => { r.overlay = {}; },
     (r) => { delete r.base.pages.login; }, (r) => { r.assets.file = 'remote'; },
     (r) => { r.base.theme.modes.light.colors.text = '#FFFFFF'; },
     (r) => { r.base.theme.modes.dark.colors.secondary = '#112233'; },
@@ -730,7 +735,7 @@ test('transport reuses the API URL, sends ETags, treats 304 as bodyless and leav
   api.setAuthTokens({ accessToken: 'private', refreshToken: 'private' });
   api.setRequestLifecycleHandlers({ onRequestStart: () => hooks++, onRequestEnd: () => hooks++ });
   assert.equal((await api.fetchUIRuntime({ locale: 'hi' })).status, 200);
-  assert.equal(requests[0].url, 'https://ui.test/ui/runtime?rendererVersion=6&locale=hi&campaignVersion=1');
+  assert.equal(requests[0].url, 'https://ui.test/ui/runtime?rendererVersion=8&locale=hi&campaignVersion=1');
   assert.equal(requests[0].options.headers.Authorization, undefined);
   status = 304;
   const cached = await api.fetchUIRuntime({ locale: 'hi', etag: 'W/"v1"' });
@@ -1056,6 +1061,41 @@ test('native and backend vector validation agree on expressions, media, cycles a
   }
 });
 
+test('Lottie AI vector exports keep parent transforms and discard exporter-only metadata', () => {
+  const { parseUIAnimation } = loader().load('src/utils/uiAnimation');
+  const source = {
+    v: '5.7.4', fr: 30, ip: 0, op: 240, w: 1200, h: 420, assets: [],
+    meta: { g: '@lottiefiles/lottie-ai', digitalSourceType: 'http://example.test/provenance' },
+    layers: [
+      { ty: 3, ind: 1, nm: 'santa_rig', ks: { p: { a: 1, k: Array.from({ length: 240 }, (_, t) => ({ t, s: [t, 0] })) } } },
+      ...Array.from({ length: 45 }, (_, i) => ({ ty: 4, ind: i + 2, parent: 1, shapes: [],
+        ks: { r: { a: 1, k: Array.from({ length: 240 }, (_, t) => ({ t, s: [t], i: { x: 1, y: 1 }, o: { x: 0, y: 0 } })) } } })),
+    ],
+  };
+  for (const parse of [parseUIAnimation, ...['website', 'mobile'].map(dir =>
+    input => require(`../../../${dir}/backend/src/validators/uiAnimation`).validateAnimation(input).animation)]) {
+    const result = parse(source);
+    assert.equal(result.meta, undefined);
+    assert.deepEqual(result.layers, source.layers);
+    for (const extra of [{ refId: 'media' }, { expression: 'run' }, { href: 'http://example.test' }]) {
+      assert.throws(() => parse({ ...source, layers: [{ ty: 3, ...extra }] }));
+    }
+    assert.throws(() => parse({ ...source, layers: [...source.layers, ...source.layers, ...source.layers] }));
+    const tooManyNodes = {
+      v: '5.7.4', fr: 30, ip: 0, op: 60, w: 100, h: 100, assets: [],
+      layers: [{ ty: 4, shapes: [{ ty: 'sh', ks: { a: 0, k: { c: false, v: Array.from({ length: 170000 }, () => [0, 0]), i: [], o: [] } } }] }],
+    };
+    assert.throws(() => parse(tooManyNodes));
+  }
+  const { compactUIAnimation, normalizeUIAnimationEasings } = loader().load('src/utils/uiAnimation');
+  const compacted = compactUIAnimation({ v: '5.7.4', meta: { g: 'drop' }, p: [12.34567, 0.123456] });
+  assert.equal(compacted.meta, undefined);
+  assert.deepEqual(compacted.p, [12.35, 0.123]);
+  const mixed = normalizeUIAnimationEasings({ layers: [{ shapes: [{ ty: 'sh', ks: { a: 1, k: [{ t: 0, i: { x: 1, y: 1 }, o: { x: [0], y: [0] }, s: [] }] } }] }] });
+  assert.deepEqual(mixed.layers[0].shapes[0].ks.k[0].o, { x: 0, y: 0 });
+  assert.deepEqual(mixed.layers[0].shapes[0].ks.k[0].i, { x: 1, y: 1 });
+});
+
 test('renderer 4 shares visual styles, managed image identity and icon validation with the API', () => {
   const { load } = loader();
   const { parseUIRuntime, parseUIBlock } = load('src/utils/dynamicUI');
@@ -1092,7 +1132,7 @@ test('native image and icon components use only published media and render edite
   } });
   const { UIUploadedImage, UINativeIcon } = load('src/components/UIVisualAssets');
   const image = UIUploadedImage({ assetId: id, alt: 'Festival image', height: 200, fit: 'contain' });
-  assert.equal(image.props.resizeMode, 'contain'); assert.match(image.props.source.uri, /\/ui\/assets\/507f1f77bcf86cd799439044\?rendererVersion=6&campaignVersion=1/);
+  assert.equal(image.props.resizeMode, 'contain'); assert.match(image.props.source.uri, /\/ui\/assets\/507f1f77bcf86cd799439044\?rendererVersion=8&campaignVersion=1/);
   assert.equal(image.props.accessibilityLabel, 'Festival image');
   const missing = UIUploadedImage({ assetId: 'not-published', alt: 'Static fallback' });
   assert.equal(missing.props.children.props.children, 'Static fallback');
@@ -1135,7 +1175,8 @@ test('lazy animation transport deduplicates requests, validates identity and rec
   const offline = loader({ mocks: { '@react-native-async-storage/async-storage': saved }, fetch: async () => { throw new Error('Offline'); } }).load('src/services/uiAnimations');
   assert.deepEqual(await offline.loadUIAnimation(asset), animation);
   saved.rows.set([...saved.rows.keys()][0], '{bad');
-  await assert.rejects(offline.loadUIAnimation(asset));
+  const coldCorrupt = loader({ mocks: { '@react-native-async-storage/async-storage': saved }, fetch: async () => { throw new Error('Offline'); } }).load('src/services/uiAnimations');
+  await assert.rejects(coldCorrupt.loadUIAnimation(asset));
 });
 
 test('large animations download without overflowing Android storage; response limits still apply', async () => {
@@ -1181,6 +1222,36 @@ function hookRenderer() {
     return tree;
   }, dispose() { slots.forEach(slot => slot?.cleanup?.()); } };
 }
+
+test('renderer 7 validates independent home tab settings and scoped promos with both APIs', () => {
+  const { load } = loader();
+  const { parseUIRuntime } = load('src/utils/dynamicUI');
+  const runtime = fixture(load);
+  const page = runtime.base.pages.offersHome;
+  page.rendererVersion = runtime.rendererVersion = 7;
+  const frames = ['a', 'b', 'c', 'd', 'e'].map(c => c.repeat(24));
+  for (const id of frames) runtime.assets[id] = { id, kind: 'image', mimeType: 'image/png', width: 320, height: 110,
+    size: 1024, sha256: 'a'.repeat(64), fps: 0, duration: 0 };
+  page.feedTabs = { offers: { iconImage: frames[0], frames, frameMs: 500, bannerHeight: 110 }, popular: { icon: '🔥', label: { en: 'Hot' }, headline: { en: 'Popular picks' }, motion: 'bounce', effect: 'snow', color: '#501453' } };
+  page.slots.beforeContent = [load('src/utils/uiHome').defaultHomeCards()[0]];
+  page.slots.beforeContent[0].props.feed = 'nearby';
+  for (const api of [require('../../../website/backend/src/validators/ui.validator'), require('../../backend/src/validators/ui.validator')]) {
+    assert.deepEqual(parseUIRuntime(runtime).base.pages.offersHome, api.validateConfig(page));
+    const invalid = clone(runtime);
+    for (const change of [{ frames: [] }, { frames: [...frames, frames[0]] }, { frameMs: 1 }, { iconImage: 'invalid' }]) {
+      const bad = clone(runtime);
+      Object.assign(bad.base.pages.offersHome.feedTabs.offers, change);
+      assert.throws(() => api.validateConfig(bad.base.pages.offersHome));
+      assert.throws(() => parseUIRuntime(bad));
+    }
+    const missing = clone(runtime);
+    delete missing.assets[frames[1]];
+    assert.throws(() => parseUIRuntime(missing));
+    invalid.base.pages.offersHome.feedTabs.popular.effect = 'invalid';
+    assert.throws(() => api.validateConfig(invalid.base.pages.offersHome));
+    assert.throws(() => parseUIRuntime(invalid));
+  }
+});
 
 test('renderer 6 accepts all header presets and only valid web destinations, matching both APIs', async () => {
   const { load, native } = loader();
@@ -1389,6 +1460,7 @@ test('existing auth/boot branches and conditional Post tab remain unchanged', ()
   const hooks = { ...React, useEffect: () => {}, useCallback: (callback) => callback, useRef: (value) => ({ current: value }), useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}] };
   const mocks = {
     '../context/AppContext': { useApp: () => appState },
+    '../hooks/useUIConfig': { useUIConfig: () => ({ state: { config: { enabled: false, useNativeFallback: true } } }) },
     '../components/HomeMotion': { Motion: { Provider: 'MotionProvider' }, useMotionPreference: () => true },
     'lottie-react-native': { __esModule: true, default: 'LottieView' },
     '@react-navigation/bottom-tabs': { createBottomTabNavigator: () => ({ Navigator: 'Tabs', Screen: 'TabScreen' }) },
@@ -1429,6 +1501,9 @@ test('existing auth/boot branches and conditional Post tab remain unchanged', ()
 
 test('home campaigns animate each letter and route distinct tab actions', () => {
   const { load } = loader({ mocks: {
+    '../../components/UIVisualAssets': { UIUploadedImage:'UploadedImage' },
+    '../../components/studio/StudioSceneCanvas': { StudioSceneCanvas: 'StudioSceneCanvas' },
+    '../../components/studio/StudioPromoCards': { StudioPromoCards: 'StudioPromoCards' },
     '../../components/HomeMotion': { Reveal:'Reveal', useLiveMotion:()=>true },
     '../../components/UIHomeMedia': { UIHomeMedia:'Media' },
     'lottie-react-native':'Player', '@expo/vector-icons':{ MaterialCommunityIcons:'Icon' },
@@ -1455,8 +1530,124 @@ test('home campaigns animate each letter and route distinct tab actions', () => 
   assert.equal(sets.size, 4);
   cards[0].props.title.en = 'Weekend campaign';
   const props = { feed:'all', cards, offers:[], locale:'en' };
+  const tab = { frames: ['a'.repeat(24), 'b'.repeat(24)], frameMs: 500 };
+  const banner = elements(HomeCampaign({ ...props, tab })).find(node => node.props?.tab === tab);
+  assert.equal(banner.props.active, true);
+  assert.equal(banner.props.label, campaigns.all.title);
   const hasPromo = () => elements(HomeCampaign(props)).some(n => n.props?.accessibilityLabel === 'Weekend campaign');
+  assert.equal(hasPromo(), true);
+  cards[0].props.feed = 'nearby';
+  assert.equal(hasPromo(), false);
+  props.feed = 'nearby';
   assert.equal(hasPromo(), true);
   cards[0].hidden = true;
   assert.equal(hasPromo(), false);
+});
+
+
+test('normalizeUIAnimationEasings moves shape ty first, fixes 3D anchors, and guards final shape end states', () => {
+  const { load } = loader();
+  const { normalizeUIAnimationEasings } = load('src/utils/uiAnimation.ts');
+  const anim = {
+    v: '5.7.4',
+    fr: 30,
+    ip: 0,
+    op: 60,
+    w: 1200,
+    h: 420,
+    assets: [],
+    layers: [
+      {
+        ty: 4,
+        ks: {
+          o: {
+            a: 1,
+            k: [
+              { t: 0, i: { x: 1, y: 1 }, o: { x: [0], y: [0] }, s: [0] },
+              { t: 30, s: [100] },
+            ],
+          },
+        },
+        shapes: [
+          {
+            it: [
+              {
+                ks: {
+                  a: 1,
+                  k: [
+                    { t: 0, i: { x: 1, y: 1 }, o: { x: [0], y: [0] }, s: [{ c: false, v: [[0, 0]], i: [[0, 0]], o: [[0, 0]] }] },
+                    { t: 30, s: [{ c: false, v: [[10, 20]], i: [[0, 0]], o: [[0, 0]] }] },
+                  ],
+                },
+                ty: 'sh',
+              },
+              {
+                a: { a: 0, k: [0, 0, 0] },
+                p: { a: 0, k: [0, 0] },
+                s: { a: 0, k: [100, 100] },
+                ty: 'tr',
+              },
+            ],
+            nm: 'Group',
+            np: 2,
+            ty: 'gr',
+          },
+        ],
+      },
+    ],
+  };
+  const normalized = normalizeUIAnimationEasings(anim);
+  const group = normalized.layers[0].shapes[0];
+  assert.equal(Object.keys(group)[0], 'ty');
+  assert.equal(Object.keys(group.it[0])[0], 'ty');
+  assert.equal(Object.keys(group.it[1])[0], 'ty');
+  assert.deepEqual(normalized.layers[0].ks.o.k[0].o, { x: 0, y: 0 });
+  assert.deepEqual(group.it[0].ks.k[0].o, { x: 0, y: 0 });
+  assert.equal(group.it[0].ks.k[1].h, 1);
+  assert.deepEqual(group.it[0].ks.k[1].e[0].v, [[10, 20]]);
+  assert.deepEqual(group.it[1].a.k, [0, 0]);
+});
+
+
+test('compactUIAnimation strips harmless empty exporter fields while parseUIAnimation gives exact errors', () => {
+  const { load } = loader();
+  const { compactUIAnimation, parseUIAnimation } = load('src/utils/uiAnimation.ts');
+  const raw = {
+    v: '5.7.4',
+    w: 200,
+    h: 200,
+    fr: 30,
+    ip: 0,
+    op: 60,
+    meta: { g: 'exporter' },
+    markers: [{ cm: 'intro', tm: 0, dr: 10 }],
+    fonts: { list: [] },
+    chars: [],
+    assets: [{ id: 'comp_1', w: 200, h: 200, fr: 30, ddd: 0, layers: [{ ty: 4, nm: 'Inner', ef: [], cl: 'hero', shapes: [] }] }],
+    layers: [{ ty: 0, nm: 'Precomp', refId: 'comp_1', ef: [] }],
+  };
+  const cleaned = parseUIAnimation(compactUIAnimation(raw));
+  assert.equal('markers' in cleaned, false);
+  assert.equal('fonts' in cleaned, false);
+  assert.equal('chars' in cleaned, false);
+  assert.equal('w' in cleaned.assets[0], false);
+  assert.equal('ef' in cleaned.layers[0], false);
+  assert.equal('cl' in cleaned.assets[0].layers[0], false);
+  assert.throws(() => parseUIAnimation({ ...cleaned, layers: [{ ty: 4, ef: [{ ty: 5 }] }] }), /"ef" at layers\[0\]\.ef/);
+  assert.throws(() => parseUIAnimation({ ...cleaned, layers: [{ ty: 4, cm: 'bad' }] }), /"cm" at layers\[0\]\.cm/);
+});
+
+
+test('parseUIAnimation accepts Lottie stroke dash codes d[].n and rejects invalid n strings', () => {
+  const { load } = loader();
+  const { parseUIAnimation } = load('src/utils/uiAnimation.ts');
+  const dashed = {
+    v: '5.7.4', w: 200, h: 200, fr: 30, ip: 0, op: 60, assets: [],
+    layers: [{ ty: 4, shapes: [{ ty: 'st', d: [{ n: 'd', nm: 'dash', v: { a: 0, k: 8 } }, { n: 'g', nm: 'gap', v: { a: 0, k: 6 } }, { n: 'o', nm: 'offset', v: { a: 0, k: 0 } }] }] }],
+  };
+  assert.equal(parseUIAnimation(dashed).layers[0].shapes[0].d[0].n, 'd');
+  assert.throws(() => parseUIAnimation({
+    ...dashed,
+    layers: [{ ty: 4, shapes: [{ ty: 'st', d: [{ n: 'bad', v: { a: 0, k: 8 } }] }] }],
+  }), /Unsupported stroke dash code "bad"/);
 });

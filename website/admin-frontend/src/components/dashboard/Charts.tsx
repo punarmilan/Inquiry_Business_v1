@@ -51,7 +51,7 @@ export const PerformanceChart = ({ series, range, onRangeChange, loading }: Perf
   const first = points[0];
   const last = points[points.length - 1];
   return (
-    <DashboardCard className="flex flex-col">
+    <DashboardCard className="flex min-w-0 flex-col">
       <DashboardCardHeader
         icon={ChartLineUp}
         title="Platform Performance"
@@ -105,12 +105,12 @@ export const PerformanceChart = ({ series, range, onRangeChange, loading }: Perf
       </div>
 
       {/* Fixed height: a flex-grown box would feed back into ResponsiveContainer's measurement and keep growing. */}
-      <div className="h-[240px]">
+      <div className="h-[200px]">
         {loading && !points.length ? (
           <CardSkeleton className="h-full" />
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={points} margin={{ top: 8, right: 4, left: -18, bottom: 0 }}>
+            <AreaChart data={points} margin={{ top: 8, right: 0, left: -6, bottom: 0 }}>
               <defs>
                 {SERIES.map((item) => (
                   <linearGradient key={item.key} id={`perf-${item.key}`} x1="0" y1="0" x2="0" y2="1">
@@ -119,11 +119,10 @@ export const PerformanceChart = ({ series, range, onRangeChange, loading }: Perf
                   </linearGradient>
                 ))}
               </defs>
-              <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="0" />
+              <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="4 4" />
               <XAxis dataKey="date" tickFormatter={formatDayShort} tick={AXIS_TICK} axisLine={false} tickLine={false} minTickGap={24} />
               <YAxis yAxisId="count" tickFormatter={formatCountShort} tick={AXIS_TICK} axisLine={false} tickLine={false} width={48} allowDecimals={false} />
-              {/* Revenue is rupees, not a count — it gets its own (hidden) scale so it doesn't flatten the others. */}
-              <YAxis yAxisId="revenue" orientation="right" hide />
+              <YAxis yAxisId="revenue" orientation="right" tickFormatter={formatINRShort} tick={AXIS_TICK} tickLine={false} axisLine={false} width={56} />
               <Tooltip
                 cursor={{ stroke: 'hsl(var(--border))' }}
                 content={({ active, payload, label }) =>
@@ -144,7 +143,7 @@ export const PerformanceChart = ({ series, range, onRangeChange, loading }: Perf
                   stroke={item.color}
                   strokeWidth={2.5}
                   fill={`url(#perf-${item.key})`}
-                  dot={false}
+                  dot={points.length <= 7 ? { r: 3, fill: item.color, stroke: 'hsl(var(--card))', strokeWidth: 1.5 } : false}
                   activeDot={{ r: 5, strokeWidth: 2, stroke: '#fff' }}
                 />
               ))}
@@ -167,14 +166,14 @@ export const CategoryDistributionCard = ({ data, loading }: { data?: DashboardIn
     share: total ? Math.round((row.count / total) * 100) : 0,
   }));
   return (
-    <DashboardCard>
-      <DashboardCardHeader icon={ChartPie} title="Service Category Distribution" action={<ViewAllLink to="/businesses" />} />
+    <DashboardCard className="flex min-w-0 flex-col">
+      <DashboardCardHeader icon={ChartPie} title="Businesses by category" action={<ViewAllLink to="/businesses" />} />
       {loading ? (
         <CardSkeleton className="h-[260px]" />
       ) : total === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">No businesses registered yet.</p>
       ) : (
-        <div className="flex flex-col items-center gap-4 sm:flex-row">
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 sm:flex-row lg:flex-col xl:flex-row min-[1400px]:flex-col min-[1700px]:flex-row">
           <div className="relative h-[176px] w-[176px] shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -199,12 +198,13 @@ export const CategoryDistributionCard = ({ data, loading }: { data?: DashboardIn
               <span className="text-xs text-muted-foreground">Businesses</span>
             </div>
           </div>
-          <ul className="w-full min-w-0 flex-1 space-y-3">
+          <ul className="w-full min-w-0 space-y-3">
             {slices.map((slice) => (
               <li key={slice.category} className="flex items-center gap-2.5 text-[13px]">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: slice.color }} />
                 <span className="min-w-0 flex-1 truncate text-foreground/80" title={slice.category}>{slice.category}</span>
-                <span className="font-semibold text-foreground">{slice.share}%</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{formatCount(slice.count)}</span>
+                <span className="w-11 text-right font-semibold tabular-nums text-foreground">{slice.share}%</span>
               </li>
             ))}
           </ul>

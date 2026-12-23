@@ -52,6 +52,38 @@ test('start inclusive/end exclusive scheduling, expiry, current default and gene
   assert.equal(Object.hasOwn(legacy, 'nextTransitionAt'), false);
 });
 
+test('studio snapshots an unpublished home design for the campaign window only', async (t) => {
+  const { input, baseline } = await setup(t);
+  const design = page('Weekend specials');
+  const row = await service.save(null, { ...input, releaseId: baseline.releaseId, homePage: design }, ACTOR);
+  design.slots.beforeContent[0].props.title.en = 'Later edit';
+  assert.equal(title(await runtime.getRuntime({}, () => NOW)), 'Current default');
+  assert.equal(title(await runtime.getRuntime({}, () => NOW + 60_000)), 'Weekend specials');
+  assert.equal(title(await runtime.getRuntime({}, () => NOW + 120_000)), 'Current default');
+  assert.throws(() => service.validate({ ...input, homePage: { ...design, key: 'plans' } }), /home page/);
+  const stopped = await service.save(row._id, { ...input, releaseId: baseline.releaseId,
+    state: 'disabled', enabled: false, expectedVersion: row.version }, ACTOR);
+  assert.equal(stopped.homePage.slots.beforeContent[0].props.title.en, 'Weekend specials');
+});
+
+test('a scheduled promo resolves its own animation and protects the asset from archival', async (t) => {
+  const { input, baseline } = await setup(t);
+  const assets = require('../src/services/uiAssetService');
+  const asset = await assets.createAsset({ name: 'Snow', mimeType: 'application/json',
+    animation: { v: '5.7.4', fr: 30, ip: 0, op: 30, w: 100, h: 100, layers: [] } }, ACTOR);
+  const homePage = page('Winter offers');
+  homePage.rendererVersion = 5;
+  homePage.slots.beforeContent.push({
+    id: 'winter', type: 'homeCard', props: { placement: 'promo', title: { en: 'Winter' },
+      homeAction: 'offers', media: 'lottie', bundled: 'offers', assetId: asset._id },
+  });
+  await service.save(null, { ...input, releaseId: baseline.releaseId, homePage }, ACTOR);
+  const result = await runtime.getRuntime({}, () => NOW + 60_000);
+  assert.equal(result.assets[asset._id].sha256, asset.sha256);
+  await assert.rejects(assets.archiveAsset(asset._id, { expectedVersion: 1 }), { code: 'UI_ASSET_IN_USE' });
+  assert.deepEqual((await runtime.getRuntime({}, () => NOW + 120_000)).assets, {});
+});
+
 test('priority overlaps and deterministic ties recover lower campaign after a higher campaign expires', async (t) => {
   const { input, state } = await setup(t);
   const low = await service.save(null, input, ACTOR);
@@ -71,7 +103,8 @@ test('explicit offset dates cross IST midnight correctly; timestamps without tim
   assert.equal(new Date(campaign.startsAt).toISOString(), '2030-10-20T18:30:00.000Z');
   assert.equal((await runtime.getRuntime({}, () => Date.parse('2030-10-20T18:29:59Z'))).campaign, null);
   assert.ok((await runtime.getRuntime({}, () => Date.parse('2030-10-20T18:30:00Z'))).campaign);
-  for (const body of [{ startsAt: '2030-10-21T00:00:00' }, { endsAt: input.startsAt }, { timezone: 'Europe/London' }, { startsAt: 'bad' }]) assert.throws(() => service.validate({ ...input, ...body }), { code: 'UI_CAMPAIGN_INVALID' });
+  for (const body of [{ startsAt: '2030-10-21T00:00:00' }, { endsAt: input.startsAt }, { timezone: 'Invalid/Timezone' }, { startsAt: 'bad' }]) assert.throws(() => service.validate({ ...input, ...body }), { code: 'UI_CAMPAIGN_INVALID' });
+  assert.equal(service.validate({ ...input, timezone: 'Europe/London' }).timezone, 'Europe/London');
 });
 
 test('selected supported cities are eligible, unknown/missing cities receive default, global campaigns apply everywhere', async (t) => {

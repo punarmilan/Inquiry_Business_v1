@@ -5,6 +5,7 @@ import { UI_COLOR_KEYS, UI_ACTIONS } from '../../../../mobile/frontend/src/types
 import type { UITheme, UIRuntime, UIPage } from '../../../../mobile/frontend/src/types/dynamicUI';
 import type { UIConfig } from '../api/ui';
 import { blockAssetId } from '../../../../mobile/frontend/src/utils/uiVisual';
+import { collectStudioAssetIds } from '../../../../mobile/frontend/src/utils/uiStudioValidator';
 export { UI_COLOR_KEYS, UI_ACTIONS, palettes };
 export type { UITheme, UIPage, UIRuntime };
 export const emptyBase = () => structuredClone(defaultUIRuntime().base);
@@ -12,7 +13,11 @@ export const validateUIEditor = (config: UIConfig, base: UIRuntime['base'], libr
   const candidate = structuredClone(base);
   if (config.kind === 'theme') candidate.theme = config;
   else candidate.pages[config.key] = config;
-  const ids = [...new Set(Object.values(candidate.pages).flatMap((page) => [...page.slots.beforeContent, ...page.slots.afterContent]).map(blockAssetId).filter((id): id is string => Boolean(id)))];
+  const ids = [...new Set(Object.values(candidate.pages).flatMap(page => [
+    ...[...page.slots.beforeContent, ...page.slots.afterContent].map(blockAssetId),
+    ...Object.values(page.feedTabs ?? {}).flatMap(tab => [tab.iconImage, ...(tab.frames ?? [])]),
+    ...collectStudioAssetIds(page.studio),
+  ]).filter((id): id is string => Boolean(id)))];
   const assets = Object.fromEntries(ids.filter((id) => library[id]).map((id) => [id, library[id]]));
   return parseUIRuntime({ ...defaultUIRuntime(), enabled: true, useNativeFallback: false, fallbackReason: null,
     releaseId: '000000000000000000000001', generation: 1, rendererVersion: Math.max(...Object.values(candidate.pages).map((page) => page.rendererVersion)), base: candidate, assets });

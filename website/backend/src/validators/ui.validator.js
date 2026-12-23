@@ -3,8 +3,9 @@ const Joi = require('joi');
 const ApiError = require('../utils/ApiError');
 
 const SCHEMA_VERSION = 1;
-const RENDERER_VERSION = 6;
+const RENDERER_VERSION = 8;
 const { validHomeLink, homeHeader } = require('./uiHomeHeader');
+const { isValidStudioConfig } = require('./uiStudio');
 const visual = require('./uiVisual.json');
 const presentation = require('./uiPresentation.json');
 const MAX_BYTES = 256 * 1024;
@@ -27,6 +28,7 @@ const background = Joi.string().valid('background', 'surface', 'primary', 'prima
 const action = Joi.string().valid(...ACTIONS);
 const propsByType = {
   homeCard: Joi.object({
+    feed: Joi.when('placement', { is: 'promo', then: Joi.string().valid('all', 'popular', 'offers', 'nearby'), otherwise: Joi.forbidden() }),
     placement: Joi.string().valid('promo', 'aboveTrending', 'belowTrending', 'trending', 'offer').required(),
     title: localized.required(), subtitle: localized, compactSubtitle: localized, badge: localized, buttonLabel: localized,
     homeAction: Joi.string().valid('offers', 'services', 'post', 'events', 'link'),
@@ -66,11 +68,25 @@ const block = Joi.object({
   }),
 }).unknown(false);
 const presentationFor = (key) => Joi.object(Object.fromEntries(Object.entries(key === 'offersHome' ? {} : { ...presentation.common, ...presentation.pages[key] }).map(([field, choices]) => [field, choices ? Joi.string().valid(...choices) : localized]))).unknown(false);
+const tabImage = Joi.string().pattern(/^[a-f0-9]{24}$/);
+const feedTab = Joi.object({
+  iconImage: tabImage, frames: Joi.array().items(tabImage).min(1).max(5),
+  frameMs: Joi.number().integer().min(200).max(8000),
+  bannerHeight: Joi.number().integer().min(60).max(240),
+  label: localized, headline: localized, icon: plainText.max(12),
+  color: Joi.string().pattern(/^#[0-9A-Fa-f]{6}$/),
+  motion: Joi.string().valid('none', 'bounce', 'pulse'),
+  effect: Joi.string().valid('none', 'lights', 'sparks', 'snow', 'confetti'),
+}).unknown(false);
+const feedTabs = Joi.object({ all: feedTab, popular: feedTab, offers: feedTab, nearby: feedTab }).unknown(false);
+const studioSchema = Joi.object().custom((value, helpers) => isValidStudioConfig(value) ? value : helpers.error('any.invalid'));
 const pageConfig = Joi.object({
   presentation: Joi.alternatives().conditional('key', { switch: PAGE_KEYS.map((is) => ({ is, then: presentationFor(is) })) }),
   schemaVersion: Joi.number().valid(SCHEMA_VERSION).required(), kind: Joi.string().valid('page').required(),
-  key: Joi.string().valid(...PAGE_KEYS).required(), rendererVersion: Joi.number().valid(1, 2, 3, 4, 5, RENDERER_VERSION).required(),
+  key: Joi.string().valid(...PAGE_KEYS).required(), rendererVersion: Joi.number().valid(1, 2, 3, 4, 5, 6, 7, RENDERER_VERSION).required(),
+  feedTabs: Joi.when('key', { is: 'offersHome', then: feedTabs, otherwise: Joi.forbidden() }),
   homeHeader: Joi.when('key', { is: 'offersHome', then: homeHeader, otherwise: Joi.forbidden() }),
+  studio: Joi.when('key', { is: 'offersHome', then: studioSchema, otherwise: Joi.forbidden() }),
   slots: Joi.object({ beforeContent: Joi.array().items(block).max(40).required(), afterContent: Joi.array().items(block).max(40).required() }).required().unknown(false),
 }).unknown(false);
 const colors = Joi.object(Object.fromEntries(COLOR_KEYS.map((key) => [key, Joi.string().pattern(/^#[a-fA-F0-9]{6}$/)]))).unknown(false);
@@ -85,7 +101,7 @@ const strictOptions = { abortEarly: false, allowUnknown: false, stripUnknown: fa
 const fail = (message, details) => { throw new ApiError(422, message, 'UI_CONFIG_INVALID', details); };
 const assertSafeJSON = (input) => {
   const walk = (value, depth) => {
-    if (depth > 10) fail('UI configuration is too deeply nested');
+    if (depth > 16) fail('UI configuration is too deeply nested');
     if (value === null || typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return;
     if (typeof value !== 'object' || (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) fail('Only plain JSON data is supported');
     for (const [key, child] of Object.entries(value)) {
@@ -130,6 +146,8 @@ const validateConfig = (input) => {
   if (value.kind === 'page') {
     const blocks = [...value.slots.beforeContent, ...value.slots.afterContent];
     const nativeHome = blocks.filter(item => item.type === 'homeCard');
+    if (value.studio && value.rendererVersion < 8) fail('Experience Studio scenes require renderer 8');
+    if ((value.feedTabs || nativeHome.some(item => item.props.feed)) && value.rendererVersion < 7) fail('Feed tab settings require renderer 7');
     if (value.homeHeader && value.rendererVersion < 6) fail('Header styles require renderer 6');
     if (nativeHome.some(item => item.props.homeAction === 'link' && (value.rendererVersion < 6 || !['promo', 'aboveTrending', 'belowTrending'].includes(item.props.placement)))) fail('Card links require renderer 6 and a promotional card or banner');
     if (nativeHome.length && (value.key !== 'offersHome' || value.rendererVersion < 5)) fail('Home cards require offersHome renderer 5');
@@ -162,7 +180,7 @@ const checkBase = (base) => {
   return base;
 };
 const buildBase = (release, revisions) => {
-  if (release.schemaVersion !== SCHEMA_VERSION || ![1, 2, 3, 4, 5, RENDERER_VERSION].includes(release.rendererVersion) || release.campaignRevisionIds?.length) fail('Unsupported UI release version');
+  if (release.schemaVersion !== SCHEMA_VERSION || ![1, 2, 3, 4, 5, 6, 7, RENDERER_VERSION].includes(release.rendererVersion) || release.campaignRevisionIds?.length) fail('Unsupported UI release version');
   const base = defaultBase();
   const byId = new Map(revisions.map((revision) => [String(revision._id), revision]));
   const read = (id, kind, key) => {
@@ -187,7 +205,7 @@ const requestSchema = (body = Joi.object({}), query = Joi.object({}), params = J
 const pagination = { cursor: Joi.string().max(256), page: integer.min(1).default(1), limit: integer.min(1).max(100).default(20) };
 const listConfigs = requestSchema(undefined, Joi.object({ ...pagination, kind: Joi.string().valid('page', 'theme'), status: Joi.string().valid('draft', 'published') }).prefs({ convert: true }));
 const getById = requestSchema(undefined, undefined, Joi.object({ id }));
-const assetRead = requestSchema(undefined, Joi.object({ cityId: id.optional(), campaignVersion: integer.valid(1), rendererVersion: integer.valid(1, 2, 3, 4, 5, 6) }).prefs({ convert: true }), Joi.object({ id }));
+const assetRead = requestSchema(undefined, Joi.object({ cityId: id.optional(), campaignVersion: integer.valid(1), rendererVersion: integer.valid(1, 2, 3, 4, 5, 6, 7, 8) }).prefs({ convert: true }), Joi.object({ id }));
 const createDraft = requestSchema(Joi.object({ config: configSchema, sourceRevisionId: id.optional() }).required());
 const updateDraft = requestSchema(Joi.object({ config: configSchema, expectedDraftVersion }).required(), undefined, Joi.object({ id }));
 const validateInput = requestSchema(Joi.object({ config: configSchema }).required());
@@ -195,12 +213,39 @@ const validateDraft = requestSchema(Joi.object({ expectedDraftVersion }).require
 const publish = requestSchema(Joi.object({ expectedDraftVersion, expectedGeneration: integer.required(), reason }).required(), undefined, Joi.object({ id }));
 const listReleases = requestSchema(undefined, Joi.object(pagination).prefs({ convert: true }));
 const rollback = requestSchema(Joi.object({ expectedGeneration: integer.required(), reason }).required(), undefined, Joi.object({ id }));
-const runtime = requestSchema(undefined, Joi.object({ rendererVersion: integer.min(1).default(RENDERER_VERSION), campaignVersion: integer.valid(1), cityId: id.optional(), locale: Joi.string().valid('en', 'hi').default('en') }).prefs({ convert: true }));
-const assetCreate = requestSchema(Joi.object({ name: plainText.max(120).required(), mimeType: Joi.string().valid('application/json').required(), animation: Joi.object().required() }).required());
-const imageCreate = requestSchema(Joi.object({ name: plainText.max(120).required(), mimeType: Joi.string().valid('image/png', 'image/jpeg').required(), dataBase64: Joi.string().max(Math.ceil(visual.imageMaxBytes / 3) * 4).required() }).required());
-const assetUpdate = requestSchema(Joi.object({ name: plainText.max(120).required(), enabled: Joi.boolean().required(), expectedVersion: integer.min(1).required() }).required(), undefined, Joi.object({ id }));
+const runtime = requestSchema(undefined, Joi.object({
+  rendererVersion: integer.min(1).default(RENDERER_VERSION),
+  campaignVersion: integer.valid(1),
+  cityId: id.optional(),
+  locale: Joi.string().valid('en', 'hi').default('en'),
+  platform: Joi.string().valid('android', 'ios', 'web').optional(),
+  appVersion: Joi.string().max(32).pattern(/^[0-9]+(?:\.[0-9]+){0,3}$/).optional(),
+}).prefs({ convert: true }));
+const assetCreate = requestSchema(Joi.object({
+  name: plainText.max(120).required(), mimeType: Joi.string().valid('application/json').required(), animation: Joi.object().required(),
+  folder: plainText.max(60).optional(), tags: Joi.array().items(plainText.max(32)).max(12).optional(),
+}).required());
+const imageCreate = requestSchema(Joi.object({
+  name: plainText.max(120).required(),
+  mimeType: Joi.string().valid('image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml').required(),
+  dataBase64: Joi.string().max(Math.ceil(visual.imageMaxBytes / 3) * 4).required(),
+  folder: plainText.max(60).optional(), tags: Joi.array().items(plainText.max(32)).max(12).optional(),
+}).required());
+const assetUpdate = requestSchema(Joi.object({
+  name: plainText.max(120).required(), enabled: Joi.boolean().required(), expectedVersion: integer.min(1).required(),
+  folder: plainText.max(60).allow('').optional(),
+  tags: Joi.array().items(plainText.max(32)).max(12).optional(),
+  favorite: Joi.boolean().optional(),
+}).required(), undefined, Joi.object({ id }));
 const assetArchive = requestSchema(Joi.object({ expectedVersion: integer.min(1).required() }).required(), undefined, Joi.object({ id }));
-const listAssets = requestSchema(undefined, Joi.object(pagination).prefs({ convert: true }));
+const listAssets = requestSchema(undefined, Joi.object({
+  ...pagination,
+  folder: Joi.string().max(60).optional(),
+  search: Joi.string().max(80).optional(),
+  kind: Joi.string().valid('lottie', 'image', 'svg').optional(),
+  favorite: Joi.string().valid('true', 'false').optional(),
+  tag: Joi.string().max(32).optional(),
+}).prefs({ convert: true }));
 const validate = (schema) => (req, _res, next) => {
   try {
     const { error, value } = schema.validate({ body: req.body || {}, query: req.query || {}, params: req.params || {} });

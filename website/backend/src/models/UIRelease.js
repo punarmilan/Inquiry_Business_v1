@@ -4,7 +4,7 @@ const { PAGE_KEYS } = require('../validators/ui.validator');
 
 const schema = new mongoose.Schema({
   schemaVersion: { type: Number, enum: [1], required: true },
-  rendererVersion: { type: Number, enum: [1, 2, 3, 4, 5, 6], required: true },
+  rendererVersion: { type: Number, enum: [1, 2, 3, 4, 5, 6, 7, 8], required: true },
   generation: { type: Number, min: 1, required: true },
   pageRevisionIds: { type: mongoose.Schema.Types.Mixed, required: true, default: () => ({}), validate: {
     validator: (value) => value && Object.getPrototypeOf(value) === Object.prototype

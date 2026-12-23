@@ -1510,5 +1510,15 @@
     "options": {
       "background": true
     }
+  },
+  {
+    "collection": "uitemplates",
+    "key": {
+      "archived": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
   }
 ]

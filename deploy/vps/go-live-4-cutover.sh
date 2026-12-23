@@ -5,8 +5,19 @@ set -euo pipefail
 umask 077
 
 IE_DIR="/var/www/Inquiry_Business_v1"
+RELEASE_DIR="/opt/inquiryexperts-release"
+REPO_URL="https://github.com/punarmilan/Inquiry_Business_v1.git"
 BACKUP_DIR=$(readlink -f /root/ie-backups/latest 2>/dev/null || true)
+if [[ -z "$BACKUP_DIR" && -d /root/ie-backups/20261219T143122Z ]]; then
+  BACKUP_DIR="/root/ie-backups/20261219T143122Z"
+fi
 DB_BACKUP=$(readlink -f /var/backups/inquiryexperts/production/latest.archive.gz.enc 2>/dev/null || true)
+ROLLBACK_IMAGES_FILE=${ROLLBACK_IMAGES_FILE:-$BACKUP_DIR/pre-cutover-images.env}
+RELEASE_SHA=${RELEASE_SHA:-}
+if [[ -n "$RELEASE_SHA" && ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+  echo 'ERROR: RELEASE_SHA must be a full Git commit SHA.' >&2
+  exit 64
+fi
 
 : "${MOBILE_IMAGE:?Set verified immutable MOBILE_IMAGE (repo@sha256:...)}"
 : "${WEBSITE_IMAGE:?Set verified immutable WEBSITE_IMAGE (repo@sha256:...)}"
@@ -26,8 +37,8 @@ echo " InquiryExperts Script 4: Production Cutover & Verification"
 echo "============================================================"
 
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root." >&2; exit 1; }
-[[ -n "$BACKUP_DIR" && -f "$BACKUP_DIR/pre-cutover-images.env" ]] || {
-  echo "ERROR: Script 1 backup missing (/root/ie-backups/latest/pre-cutover-images.env)." >&2
+[[ -n "$BACKUP_DIR" && -f "$ROLLBACK_IMAGES_FILE" ]] || {
+  echo "ERROR: Rollback image manifest missing: $ROLLBACK_IMAGES_FILE" >&2
   exit 1
 }
 [[ -n "$DB_BACKUP" && -f "$DB_BACKUP" && -f "${DB_BACKUP}.sha256" ]] || {
@@ -44,14 +55,33 @@ echo "Available RAM before pull: ${avail_mb} MiB"
   exit 1
 }
 
-source "$BACKUP_DIR/pre-cutover-images.env"
+source "$ROLLBACK_IMAGES_FILE"
+for entry in MOBILE:mobile-backend WEBSITE:website-backend WEBSITE_FRONTEND:website-frontend ADMIN_FRONTEND:admin-frontend GATEWAY:gateway; do
+  key="PREV_${entry%%:*}_IMAGE"
+  service="${entry#*:}"
+  ref="${!key:-}"
+  if [[ "$key" == PREV_GATEWAY_IMAGE && -z "$ref" ]]; then ref=nginx:alpine; fi
+  recorded=$(docker image inspect --format '{{.Id}}' "$ref")
+  live=$(docker inspect --format '{{.Image}}' "inquiryexperts-$service-1")
+  [[ "$recorded" == "$live" ]] || {
+    echo "ERROR: Rollback image does not match the running $service image." >&2
+    exit 1
+  }
+done
 
-echo "[1/5] Syncing latest Compose/Nginx/Monitoring manifests & preserving existing secrets..."
-[[ -d "$IE_DIR/.git" ]] || { echo "ERROR: Missing git checkout at $IE_DIR." >&2; exit 1; }
-cd "$IE_DIR"
-git -c safe.directory="$IE_DIR" fetch origin release/candidate-v1
-git -c safe.directory="$IE_DIR" checkout FETCH_HEAD -- docker-compose.yml docker-compose.monitoring.yml monitoring deploy/vps
-SECRETS_ENV="$IE_DIR/.env.production.runtime"
+echo "[1/5] Fetching verified Compose/Ops manifests into isolated release checkout ($RELEASE_DIR) & preserving live secrets..."
+[[ -d "$IE_DIR" ]] || { echo "ERROR: Existing production directory missing at $IE_DIR." >&2; exit 1; }
+mkdir -p "$RELEASE_DIR" /etc/inquiry/production
+chmod 755 "$RELEASE_DIR"
+chmod 700 /etc/inquiry /etc/inquiry/production
+if [[ ! -d "$RELEASE_DIR/.git" ]]; then
+  git clone --no-checkout --filter=blob:none --branch release/candidate-v1 "$REPO_URL" "$RELEASE_DIR"
+fi
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" remote set-url origin "$REPO_URL"
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" fetch origin release/candidate-v1
+git -c safe.directory="$RELEASE_DIR" -C "$RELEASE_DIR" checkout -f "${RELEASE_SHA:-FETCH_HEAD}" -- docker-compose.yml docker-compose.monitoring.yml monitoring deploy/vps
+
+SECRETS_ENV="/etc/inquiry/production/runtime.env"
 if [[ ! -f "$SECRETS_ENV" ]]; then
   touch "$SECRETS_ENV"
   chmod 600 "$SECRETS_ENV"
@@ -80,6 +110,17 @@ capture_var inquiryexperts-mobile-backend-1 TWILIO_AUTH_TOKEN
 capture_var inquiryexperts-mobile-backend-1 TWILIO_FROM
 capture_var inquiryexperts-mobile-backend-1 OTP_WEBHOOK_URL
 capture_var inquiryexperts-mobile-backend-1 OTP_WEBHOOK_SECRET
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_ENABLED
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_URL
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_USERNAME
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_PASSWORD
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_APIKEY
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_PEID
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_SENDER_ID
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_TEMPLATE_ID
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_RESTYPE
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_MESSAGE_TEMPLATE
+capture_var inquiryexperts-mobile-backend-1 DREAMZ_SMS_APP_HASH
 capture_var inquiryexperts-mobile-backend-1 RAZORPAY_KEY_ID
 capture_var inquiryexperts-mobile-backend-1 RAZORPAY_KEY_SECRET
 capture_var inquiryexperts-mobile-backend-1 RAZORPAY_WEBHOOK_SECRET
@@ -122,6 +163,49 @@ for s in MOBILE_JWT_ACCESS_SECRET MOBILE_JWT_REFRESH_SECRET MOBILE_OTP_PEPPER WE
   sval="${!s:-}"
   [[ ${#sval} -ge 32 ]] || { echo "BLOCKED: $s must be >= 32 characters for production." >&2; exit 2; }
 done
+if [[ "${OTP_DEV_RESPONSE_ENABLED:-false}" == "true" ]]; then
+  echo "BLOCKED: OTP_DEV_RESPONSE_ENABLED must never be true in production." >&2
+  exit 2
+fi
+if [[ "${RAZORPAY_MODE:-test}" == "test" && ! "${RAZORPAY_KEY_ID:-}" =~ ^rzp_test_ ]]; then
+  echo "BLOCKED: RAZORPAY_KEY_ID must use Test Mode (rzp_test_*) while RAZORPAY_MODE=test." >&2
+  exit 2
+fi
+case "${OTP_DELIVERY_PROVIDER,,}" in
+  msg91)
+    [[ -n "${MSG91_AUTH_KEY:-}" && -n "${MSG91_TEMPLATE_ID:-}" ]] || {
+      echo "BLOCKED: OTP_DELIVERY_PROVIDER=msg91 requires MSG91_AUTH_KEY and MSG91_TEMPLATE_ID." >&2; exit 2;
+    } ;;
+  twilio)
+    [[ -n "${TWILIO_ACCOUNT_SID:-}" && -n "${TWILIO_AUTH_TOKEN:-}" && -n "${TWILIO_FROM:-}" ]] || {
+      echo "BLOCKED: OTP_DELIVERY_PROVIDER=twilio requires TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_FROM." >&2; exit 2;
+    } ;;
+  webhook)
+    [[ "${OTP_WEBHOOK_URL:-}" =~ ^https:// ]] || {
+      echo "BLOCKED: OTP_DELIVERY_PROVIDER=webhook requires an https:// OTP_WEBHOOK_URL." >&2; exit 2;
+    } ;;
+  dreamz)
+    [[ "${DREAMZ_SMS_ENABLED:-false}" == "true" ]] || {
+      echo "BLOCKED: OTP_DELIVERY_PROVIDER=dreamz requires DREAMZ_SMS_ENABLED=true." >&2; exit 2;
+    }
+    [[ "${DREAMZ_SMS_URL:-}" =~ ^https:// && ! "${DREAMZ_SMS_URL:-}" =~ ^https://[^/]*@ ]] || {
+      echo "BLOCKED: DREAMZ_SMS_URL must be an https:// URL without embedded credentials." >&2; exit 2;
+    }
+    [[ -n "${DREAMZ_SMS_APIKEY:-}" || ( -n "${DREAMZ_SMS_USERNAME:-}" && -n "${DREAMZ_SMS_PASSWORD:-}" ) ]] || {
+      echo "BLOCKED: Dreamz SMS requires DREAMZ_SMS_APIKEY or both DREAMZ_SMS_USERNAME and DREAMZ_SMS_PASSWORD." >&2; exit 2;
+    }
+    for dq in DREAMZ_SMS_PEID DREAMZ_SMS_SENDER_ID DREAMZ_SMS_TEMPLATE_ID; do
+      [[ -n "${!dq:-}" ]] || { echo "BLOCKED: Missing $dq for Dreamz SMS." >&2; exit 2; }
+    done
+    if [[ -n "${DREAMZ_SMS_MESSAGE_TEMPLATE:-}" && "${DREAMZ_SMS_MESSAGE_TEMPLATE}" != *"{otp}"* ]]; then
+      echo "BLOCKED: DREAMZ_SMS_MESSAGE_TEMPLATE must contain {otp}." >&2; exit 2;
+    fi
+    if [[ -n "${DREAMZ_SMS_APP_HASH:-}" && ! "${DREAMZ_SMS_APP_HASH}" =~ ^[A-Za-z0-9+/]{11}$ ]]; then
+      echo "BLOCKED: DREAMZ_SMS_APP_HASH must be an 11-character base64 SMS Retriever hash." >&2; exit 2;
+    fi ;;
+  *)
+    echo "BLOCKED: Unsupported OTP_DELIVERY_PROVIDER '${OTP_DELIVERY_PROVIDER}'." >&2; exit 2 ;;
+esac
 
 OVERRIDE_FILE="/root/ie-backups/latest/docker-compose.cutover.yml"
 write_override() {
@@ -146,14 +230,21 @@ EOF
 rollback_cutover() {
   echo "CUTOVER FAILED — rolling back application containers to recorded previous images (DB preserved)..." >&2
   docker stop inquiryexperts-redis-1 inquiryexperts-redis-ratelimit-1 >/dev/null 2>&1 || true
-  [[ -f "$BACKUP_DIR/docker-compose.yml.bak" ]] && cp -a "$BACKUP_DIR/docker-compose.yml.bak" "$IE_DIR/docker-compose.yml"
+  local rollback_compose="$IE_DIR/docker-compose.yml"
+  local rollback_dir
+  rollback_dir=$(dirname "$ROLLBACK_IMAGES_FILE")
+  if [[ -f "$rollback_dir/docker-compose.yml.bak" ]]; then
+    rollback_compose="$rollback_dir/docker-compose.yml.bak"
+  elif [[ -f "$BACKUP_DIR/docker-compose.yml.bak" ]]; then
+    rollback_compose="$BACKUP_DIR/docker-compose.yml.bak"
+  fi
   write_override \
     "${PREV_MOBILE_IMAGE}" \
     "${PREV_WEBSITE_IMAGE}" \
     "${PREV_WEBSITE_FRONTEND_IMAGE}" \
     "${PREV_ADMIN_FRONTEND_IMAGE}" \
     "${PREV_GATEWAY_IMAGE:-nginx:alpine}"
-  docker compose -p inquiryexperts --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" up -d --wait --wait-timeout 300 || true
+  docker compose -p inquiryexperts --project-directory "$IE_DIR" --env-file "$SECRETS_ENV" -f "$rollback_compose" -f "$OVERRIDE_FILE" up -d --wait --wait-timeout 300 || true
   curl -fsS --max-time 8 "https://inquiry.business/" >/dev/null && echo "Rollback verified: https://inquiry.business healthy." >&2
 }
 
@@ -169,19 +260,19 @@ for img in "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FR
   docker pull "$img"
 done
 
-echo "[3/5] Applying Redis cache/ratelimit + updated application containers (preserving DB volumes)..."
-trap on_cutover_exit EXIT
+echo "[3/5] Applying Redis cache/ratelimit + updated application containers (preserving DB volumes & $IE_DIR files)..."
 write_override "$MOBILE_IMAGE" "$WEBSITE_IMAGE" "$WEBSITE_FRONTEND_IMAGE" "$ADMIN_FRONTEND_IMAGE" "$GATEWAY_IMAGE"
-docker compose -p inquiryexperts --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" config --quiet
+docker compose -p inquiryexperts --project-directory "$IE_DIR" --env-file "$SECRETS_ENV" -f "$RELEASE_DIR/docker-compose.yml" -f "$OVERRIDE_FILE" config --quiet
 
 # Include local-db/local-ai profiles automatically only if those existing containers exist in inquiryexperts project
 EXTRA_PROFILES=()
 docker inspect inquiryexperts-mongodb-1 >/dev/null 2>&1 && EXTRA_PROFILES+=(--profile local-db)
 docker inspect inquiryexperts-ollama-1 >/dev/null 2>&1 && EXTRA_PROFILES+=(--profile local-ai)
 
-docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" \
+trap on_cutover_exit EXIT
+docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --project-directory "$IE_DIR" --env-file "$SECRETS_ENV" -f "$RELEASE_DIR/docker-compose.yml" -f "$OVERRIDE_FILE" \
   up -d --no-recreate mongodb ollama 2>/dev/null || true
-docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --env-file "$SECRETS_ENV" -f docker-compose.yml -f "$OVERRIDE_FILE" \
+docker compose -p inquiryexperts "${EXTRA_PROFILES[@]}" --project-directory "$IE_DIR" --env-file "$SECRETS_ENV" -f "$RELEASE_DIR/docker-compose.yml" -f "$OVERRIDE_FILE" \
   up -d --wait --wait-timeout 300 redis redis-ratelimit mobile-backend website-backend website-frontend admin-frontend gateway
 
 echo "[4/5] Verifying live production HTTPS routes, APIs, Redis, Socket.IO & security headers..."

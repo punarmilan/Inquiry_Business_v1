@@ -1,16 +1,15 @@
 import {
-  Calendar,
   ChartBar,
+  Pulse,
+  Wallet,
+  PaintBrush,
   Buildings,
   CreditCard,
   FileText,
   House,
-  GridFour,
   Image,
   MapPin,
   GearSix,
-  Palette,
-  Sparkle,
   Tag,
   Ticket,
   Users,
@@ -43,28 +42,8 @@ export const navGroups: NavGroup[] = [
     icon: House,
     items: [
       { to: '/', label: 'Overview', description: 'Core operational KPIs, quick stats & daily trends', icon: House, end: true, keywords: 'home overview dashboard' },
-      { to: '/monitoring', label: 'System Monitoring', description: 'Infrastructure health, metrics and alerts', icon: ChartBar, keywords: 'monitoring system database redis alerts performance' },
-    ],
-  },
-  {
-    label: 'App content',
-    description: 'Edit what customers see in the mobile app',
-    icon: GridFour,
-    items: [
-      { to: '/app-content', label: 'App content overview', description: 'Choose what you want to change in the app', icon: GridFour, end: true, keywords: 'home manage app content help' },
-      { to: '/home-content', label: 'Home cards & banners', description: 'Change existing home cards, banner images and text', icon: House, keywords: 'home banner carousel image content' },
-      { to: '/home-showcase', label: 'Trending offers', description: 'Choose and reorder offer posters shown on home', icon: Ticket, keywords: 'home showcase featured posters trending' },
-    ],
-  },
-  {
-    label: 'Dynamic UI',
-    description: 'Screen layout, appearance and scheduled app experiences',
-    icon: GridFour,
-    items: [
-      { to: '/ui/pages/offersHome', label: 'Dynamic UI editor', description: 'Add extra sections and change screen layout', icon: GridFour, keywords: 'page builder visual editor layout sections screens dynamic ui' },
-      { to: '/ui/themes', label: 'App colors', description: 'Change app colors in light and dark mode', icon: Palette, keywords: 'theme studio palette appearance' },
-      { to: '/ui/animations', label: 'Animations', description: 'Upload and preview Lottie animations', icon: Sparkle, keywords: 'animation studio lottie motion assets' },
-      { to: '/ui/campaigns', label: 'Scheduled campaigns', description: 'Schedule festival content for selected cities', icon: Calendar, keywords: 'festival campaigns diwali holi schedule' },
+      { to: '/monitoring', label: 'System Monitoring', description: 'Infrastructure health, metrics and alerts', icon: Pulse, keywords: 'monitoring system database redis alerts performance' },
+      { to: '/experience-studio', label: 'Experience Studio', description: 'Design and schedule mobile home campaigns', icon: PaintBrush, keywords: 'app home theme header cards animation lottie festivals' },
     ],
   },
   {
@@ -101,7 +80,7 @@ export const navGroups: NavGroup[] = [
     description: 'Payments and transaction history',
     icon: CreditCard,
     items: [
-      { to: '/payments', label: 'Payments', description: 'Razorpay transactions, settlements and refunds', icon: CreditCard, keywords: 'razorpay orders refunds finance' },
+      { to: '/payments', label: 'Payments', description: 'Razorpay transactions, settlements and refunds', icon: Wallet, keywords: 'razorpay orders refunds finance' },
     ],
   },
   {

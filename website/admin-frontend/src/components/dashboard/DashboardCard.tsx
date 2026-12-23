@@ -17,11 +17,11 @@ interface CardHeaderProps {
 }
 
 export const DashboardCardHeader = ({ icon: Icon, title, action }: CardHeaderProps) => (
-  <div className="mb-4 flex items-center gap-3">
+  <div className="mb-4 flex flex-wrap items-center gap-2">
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
       <Icon className="h-[18px] w-[18px]" />
     </span>
-    <h3 className="min-w-0 flex-1 truncate text-[13px] font-bold text-foreground">{title}</h3>
+    <h3 className="min-w-[80px] flex-1 text-sm font-bold text-foreground">{title}</h3>
     {action ? <div className="shrink-0">{action}</div> : null}
   </div>
 );
@@ -35,7 +35,8 @@ export const ViewAllLink = ({ to, children }: { to: string; children?: ReactNode
 
 export const TrendChip = ({ change }: { change: number | null }) => {
   if (change === null) return <span className="text-[11px] text-muted-foreground">—</span>;
-  const positive = change >= 0;
+  if (change === 0) return <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">0.0%</span>;
+  const positive = change > 0;
   return (
     <span className={cn('inline-flex items-center gap-0.5 text-[11px] font-bold', positive ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500')}>
       {positive ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}

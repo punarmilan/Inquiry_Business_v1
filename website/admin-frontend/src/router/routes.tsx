@@ -20,52 +20,17 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           {
+            path: '/experience-studio',
+            lazy: async () => {
+              const { ExperienceStudioPage } = await import('@/pages/admin/ExperienceStudioPage');
+              return { Component: ExperienceStudioPage };
+            },
+          },
+          {
             path: '/monitoring',
             lazy: async () => {
               const { MonitoringPage } = await import('@/pages/MonitoringPage');
               return { Component: MonitoringPage };
-            },
-          },
-          {
-            path: '/home-content',
-            lazy: async () => {
-              const { HomeCardsPage } = await import('@/pages/admin/HomeCardsPage');
-              return { Component: HomeCardsPage };
-            },
-          },
-          {
-            path: '/app-content',
-            lazy: async () => {
-              const { AppContentPage } = await import('@/pages/admin/AppContentPage');
-              return { Component: AppContentPage };
-            },
-          },
-          {
-            path: '/ui/campaigns',
-            lazy: async () => {
-              const { CampaignManagerPage } = await import('@/pages/admin/CampaignManagerPage');
-              return { Component: CampaignManagerPage };
-            },
-          },
-          {
-            path: '/ui/themes',
-            lazy: async () => {
-              const { ThemeStudioPage } = await import('@/pages/admin/ThemeStudioPage');
-              return { Component: ThemeStudioPage };
-            },
-          },
-          {
-            path: '/ui/pages/offersHome',
-            lazy: async () => {
-              const { UIPageBuilderPage } = await import('@/pages/admin/UIPageBuilderPage');
-              return { Component: UIPageBuilderPage };
-            },
-          },
-          {
-            path: '/ui/animations',
-            lazy: async () => {
-              const { AnimationStudioPage } = await import('@/pages/admin/AnimationStudioPage');
-              return { Component: AnimationStudioPage };
             },
           },
           {
@@ -115,13 +80,6 @@ export const router = createBrowserRouter([
             lazy: async () => {
               const { OffersPage } = await import('@/pages/hyperlocal/OffersPage');
               return { Component: OffersPage };
-            },
-          },
-          {
-            path: '/home-showcase',
-            lazy: async () => {
-              const { HomeShowcasePage } = await import('@/pages/hyperlocal/HomeShowcasePage');
-              return { Component: HomeShowcasePage };
             },
           },
           {

@@ -51,7 +51,7 @@ test('unsupported renderers, disabled/corrupt references, missing revisions and 
   const store = installStore(t, [root, adminRoot]);
   const draft = await admin.createDraft({ config: page() }, ACTOR);
   const published = await admin.publish(draft._id, publishInput, ACTOR);
-  const unsupported = await getRuntime({ rendererVersion: 7 });
+  const unsupported = await getRuntime({ rendererVersion: 9 });
   assert.equal(unsupported.fallbackReason, 'unsupported_renderer');
   assert.equal(unsupported.base.pages.offersHome.slots.beforeContent.length, 0);
   store.head().enabled = false;
@@ -92,7 +92,7 @@ test('registered mobile endpoint is public, validates query dimensions and suppo
   for (const query of ['role=admin', 'rendererVersion=-1', 'cityId=bad', 'locale=xx', 'rendererVersion=1&rendererVersion=2']) {
     assert.equal((await request('GET', `/ui/runtime?${query}`)).status, 422, query);
   }
-  assert.equal((await request('GET', '/ui/runtime?rendererVersion=7')).body.fallbackReason, 'unsupported_renderer');
+  assert.equal((await request('GET', '/ui/runtime?rendererVersion=9')).body.fallbackReason, 'unsupported_renderer');
   assert.equal((await request('GET', '/ui/configs')).status, 404);
   assert.equal((await request('GET', `/ui/releases/${ACTOR}`)).status, 404);
   assert.equal((await request('POST', '/ui/configs', { config: page() })).status, 404);

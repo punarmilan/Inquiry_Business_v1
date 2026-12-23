@@ -144,7 +144,9 @@ Bottom navigation remains owned by `MainTabNavigator`: 48dp plus native inset,
 labels, and approved-business-only Post. This file was left unchanged during
 the scenic-home iteration.
 
-## Home content administration
+## Former home content administration
+
+The App content and Appearance & campaigns pages have been removed from the admin panel. This section records their previous design.
 
 Admin navigation uses a persistent grouped sidebar on desktop and a labelled
 Menu drawer on smaller screens. Shared `AdminNavigation` uses `navigation.ts`
@@ -162,9 +164,8 @@ variant: Hindi, image library/animation and other appearance settings are collap
 Defaults are editable immediately; the first change seeds local home controls.
 A compact shared publication bar saves and validates when Publish is clicked,
 with a descriptive audit reason. Draft saving remains separate and explicit.
-`UIPageBuilderPage` remains the separate Dynamic UI editor for screen selection,
-extra sections and layout; home cards are absent from its library and editable
-canvas. Both use the existing draft/validate/publish workspace. Renderer 5 adds
+Publishing applies the full saved home draft, including existing extra sections.
+Renderer 5 adds
 `homeCard` controls for ordered promos, the two banner positions, trending
 presentation and individual eligible-offer artwork. `uiHome.defaultHomeCards`
 seeds the current layout without changing live content. Named content rows identify

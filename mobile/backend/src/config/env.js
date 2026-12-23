@@ -4,6 +4,67 @@ const dotenv = require('dotenv');
 dotenv.config({ path: path.resolve(__dirname, '../../.env.local') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+const parseBoolean = (raw, fallback = false) => {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+  return String(raw).trim().toLowerCase() === 'true';
+};
+
+const DEFAULT_DREAMZ_MESSAGE_TEMPLATE =
+  '<#> Dear User, Inquiry Business registration verification code is {otp}. Valid for 5 minutes. Do not share. {app_hash}';
+
+const APP_HASH_PATTERN = /^[A-Za-z0-9+/]{11}$/;
+
+const validateDreamzEnv = (envVars = process.env) => {
+  const issues = [];
+  const enabled = parseBoolean(envVars.DREAMZ_SMS_ENABLED, false);
+  if (!enabled) issues.push('DREAMZ_SMS_ENABLED must be true');
+
+  const rawUrl = String(envVars.DREAMZ_SMS_URL || '').trim();
+  if (!rawUrl) {
+    issues.push('DREAMZ_SMS_URL is required');
+  } else {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:') {
+        issues.push('DREAMZ_SMS_URL must use https://');
+      }
+      if (parsed.username || parsed.password) {
+        issues.push('DREAMZ_SMS_URL must not embed credentials');
+      }
+    } catch {
+      issues.push('DREAMZ_SMS_URL must be a valid URL');
+    }
+  }
+
+  const apiKey = String(envVars.DREAMZ_SMS_APIKEY || '').trim();
+  const username = String(envVars.DREAMZ_SMS_USERNAME || '').trim();
+  const password = String(envVars.DREAMZ_SMS_PASSWORD || '').trim();
+  if (!apiKey && !(username && password)) {
+    issues.push('DREAMZ_SMS_APIKEY or both DREAMZ_SMS_USERNAME and DREAMZ_SMS_PASSWORD are required');
+  }
+
+  if (!String(envVars.DREAMZ_SMS_PEID || '').trim()) issues.push('DREAMZ_SMS_PEID is required');
+  if (!String(envVars.DREAMZ_SMS_SENDER_ID || '').trim()) issues.push('DREAMZ_SMS_SENDER_ID is required');
+  if (!String(envVars.DREAMZ_SMS_TEMPLATE_ID || '').trim()) issues.push('DREAMZ_SMS_TEMPLATE_ID is required');
+
+  const resType = String(envVars.DREAMZ_SMS_RESTYPE || 'json').trim().toLowerCase();
+  if (!['json', 'text'].includes(resType)) {
+    issues.push('DREAMZ_SMS_RESTYPE must be json or text');
+  }
+
+  const msgTemplate = String(envVars.DREAMZ_SMS_MESSAGE_TEMPLATE || DEFAULT_DREAMZ_MESSAGE_TEMPLATE).trim();
+  if (!msgTemplate.includes('{otp}')) {
+    issues.push('DREAMZ_SMS_MESSAGE_TEMPLATE must include {otp}');
+  }
+
+  const appHash = String(envVars.DREAMZ_SMS_APP_HASH || '').trim();
+  if (appHash && !APP_HASH_PATTERN.test(appHash)) {
+    issues.push('DREAMZ_SMS_APP_HASH must be an 11-character base64 SMS Retriever hash');
+  }
+
+  return { ok: issues.length === 0, issues };
+};
+
 const toNumber = (value, fallback) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -114,6 +175,7 @@ module.exports = {
   otpResendCooldownSeconds: parseBoundedInt(process.env.OTP_RESEND_COOLDOWN_SECONDS, 'OTP_RESEND_COOLDOWN_SECONDS', 30, 0, 3600),
   otpPepper: process.env.OTP_PEPPER || 'dev-otp-pepper-change-me',
   otpDeliveryProvider: process.env.OTP_DELIVERY_PROVIDER?.trim().toLowerCase() || '',
+  otpDevResponseEnabled: parseBoolean(process.env.OTP_DEV_RESPONSE_ENABLED, false),
   msg91AuthKey: process.env.MSG91_AUTH_KEY?.trim() || '',
   msg91TemplateId: process.env.MSG91_TEMPLATE_ID?.trim() || '',
   twilioAccountSid: process.env.TWILIO_ACCOUNT_SID?.trim() || '',
@@ -121,6 +183,17 @@ module.exports = {
   twilioFrom: process.env.TWILIO_FROM?.trim() || '',
   otpWebhookUrl: process.env.OTP_WEBHOOK_URL?.trim() || '',
   otpWebhookSecret: process.env.OTP_WEBHOOK_SECRET?.trim() || '',
+  dreamzSmsEnabled: parseBoolean(process.env.DREAMZ_SMS_ENABLED, false),
+  dreamzSmsUrl: process.env.DREAMZ_SMS_URL?.trim() || '',
+  dreamzSmsUsername: process.env.DREAMZ_SMS_USERNAME?.trim() || '',
+  dreamzSmsPassword: process.env.DREAMZ_SMS_PASSWORD?.trim() || '',
+  dreamzSmsApiKey: process.env.DREAMZ_SMS_APIKEY?.trim() || '',
+  dreamzSmsPeid: process.env.DREAMZ_SMS_PEID?.trim() || '',
+  dreamzSmsSenderId: process.env.DREAMZ_SMS_SENDER_ID?.trim() || '',
+  dreamzSmsTemplateId: process.env.DREAMZ_SMS_TEMPLATE_ID?.trim() || '',
+  dreamzSmsResType: process.env.DREAMZ_SMS_RESTYPE?.trim().toLowerCase() || 'json',
+  dreamzSmsMessageTemplate: process.env.DREAMZ_SMS_MESSAGE_TEMPLATE?.trim() || DEFAULT_DREAMZ_MESSAGE_TEMPLATE,
+  dreamzSmsAppHash: process.env.DREAMZ_SMS_APP_HASH?.trim() || '',
   corsOrigin: nodeEnv === 'production' ? (process.env.CORS_ORIGIN || '') : (process.env.CORS_ORIGIN || '*'),
   trustProxy: toTrustProxy(process.env.TRUST_PROXY, 1),
   rateLimitWindowMs: toNumber(process.env.RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000),
@@ -224,13 +297,20 @@ const assertProductionReadiness = (envVars = process.env) => {
     }
   }
 
+  if (parseBoolean(envVars.OTP_DEV_RESPONSE_ENABLED, false)) {
+    throw new Error('Production must not enable OTP_DEV_RESPONSE_ENABLED');
+  }
+
   const otpProvider = String(envVars.OTP_DELIVERY_PROVIDER || '').trim().toLowerCase();
+  const dreamzValidation = otpProvider === 'dreamz' ? validateDreamzEnv(envVars) : { ok: false, issues: [] };
   const otpValid =
     (otpProvider === 'msg91' && envVars.MSG91_AUTH_KEY?.trim() && envVars.MSG91_TEMPLATE_ID?.trim()) ||
     (otpProvider === 'twilio' && envVars.TWILIO_ACCOUNT_SID?.trim() && envVars.TWILIO_AUTH_TOKEN?.trim() && envVars.TWILIO_FROM?.trim()) ||
-    (otpProvider === 'webhook' && /^https:\/\//i.test(String(envVars.OTP_WEBHOOK_URL || '').trim()));
+    (otpProvider === 'webhook' && /^https:\/\//i.test(String(envVars.OTP_WEBHOOK_URL || '').trim())) ||
+    (otpProvider === 'dreamz' && dreamzValidation.ok);
   if (!otpValid) {
-    throw new Error('Production requires a configured OTP_DELIVERY_PROVIDER (msg91, twilio, or https webhook)');
+    const detail = otpProvider === 'dreamz' && dreamzValidation.issues.length ? `: ${dreamzValidation.issues.join('; ')}` : '';
+    throw new Error(`Production requires a configured OTP_DELIVERY_PROVIDER (msg91, twilio, dreamz, or https webhook)${detail}`);
   }
 
   if (String(envVars.METRICS_ENABLED || 'true').trim().toLowerCase() !== 'false') {
@@ -245,3 +325,5 @@ const assertProductionReadiness = (envVars = process.env) => {
 module.exports.isRateLimitDisabled = isRateLimitDisabled;
 module.exports.parseMongoPoolConfig = parseMongoPoolConfig;
 module.exports.assertProductionReadiness = assertProductionReadiness;
+module.exports.validateDreamzEnv = validateDreamzEnv;
+module.exports.DEFAULT_DREAMZ_MESSAGE_TEMPLATE = DEFAULT_DREAMZ_MESSAGE_TEMPLATE;

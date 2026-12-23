@@ -103,7 +103,7 @@ export function UIReleaseControls({ workspace: w, publicationDisabled = false, c
       <p className="text-xs text-muted-foreground">
         Save draft keeps changes private. Publish to app makes them visible to customers. Draft options let you start a new draft or reload saved changes.
       </p>
-      {w.config.kind === 'page' && w.config.key === 'offersHome' && <p className="text-xs text-muted-foreground">Publication includes the full home-screen draft: saved cards, banners and extra Dynamic UI sections. Both editors preserve each other’s content.</p>}
+      {w.config.kind === 'page' && w.config.key === 'offersHome' && <p className="text-xs text-muted-foreground">Publication includes the full home-screen draft: saved cards, banners and extra Dynamic UI sections.</p>}
 
       {/* Error alert */}
       {w.error && (

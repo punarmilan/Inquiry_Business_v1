@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Pressable, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import LottieView from 'lottie-react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -35,6 +35,25 @@ export function useLiveMotion() {
 }
 
 const native = { useNativeDriver: true, isInteraction: false };
+export function FeedIcon({ icon, motion, selected, children }: { children?: React.ReactNode; icon: string; motion?: 'none' | 'bounce' | 'pulse'; selected: boolean }) {
+  const live = useLiveMotion();
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    progress.setValue(0);
+    if (!live || !selected || !motion || motion === 'none') return;
+    const animation = Animated.loop(Animated.sequence([
+      Animated.timing(progress, { ...native, toValue: 1, duration: 320 }),
+      Animated.timing(progress, { ...native, toValue: 0, duration: 320 }),
+    ]), { iterations: 3 });
+    animation.start();
+    return () => animation.stop();
+  }, [live, selected, motion, progress]);
+  const transform = motion === 'bounce'
+    ? [{ translateY: Animated.multiply(progress, -5) }]
+    : [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] }) }];
+  return <Animated.View style={{ transform }}>{children ?? <Text allowFontScaling={false} style={{ fontSize: 23 }}>{icon}</Text>}</Animated.View>;
+}
+
 const AnimatedPress = Animated.createAnimatedComponent(Pressable);
 
 export function MotionTab({ selected, ...props }: React.ComponentProps<typeof Pressable> & { selected: boolean }) {
@@ -88,28 +107,62 @@ export function FolderHighlight({ index, fill }: { index: number; fill: string }
       borderTopLeftRadius:15, borderTopRightRadius:15, transform:[{translateX:x}]}} />;
 }
 
-export function SearchHint({ labels }: { labels: string[] }) {
+export function SearchHint({ labels, mode = 'slide', intervalMs = 3400, color }: {
+  labels: string[]; mode?: 'slide' | 'fade' | 'typewriter' | 'static'; intervalMs?: number; color?: string;
+}) {
   const live = useLiveMotion();
   const [index, setIndex] = useState(0);
+  const [typed, setTyped] = useState('');
   const y = useRef(new Animated.Value(0)).current;
+  const opacity = useRef(new Animated.Value(1)).current;
+  const labelsKey = labels.join('\u0000');
+  const labelsRef = useRef(labels);
+  labelsRef.current = labels;
   useEffect(() => {
     y.setValue(0);
-    if (!live || labels.length < 2) return;
+    opacity.setValue(1);
+    const items = labelsRef.current;
+    if (!live || items.length === 0 || mode === 'static') return;
+    if (mode === 'typewriter') {
+      let charIdx = 0;
+      let pauseTimer: ReturnType<typeof setTimeout> | undefined;
+      const target = items[index % items.length] || '';
+      setTyped('');
+      const typeTimer = setInterval(() => {
+        charIdx += 1;
+        setTyped(target.slice(0, charIdx));
+        if (charIdx >= target.length) {
+          clearInterval(typeTimer);
+          pauseTimer = setTimeout(() => setIndex(i => (i + 1) % items.length), Math.max(1000, intervalMs - 1000));
+        }
+      }, 55);
+      return () => { clearInterval(typeTimer); if (pauseTimer) clearTimeout(pauseTimer); };
+    }
+    if (items.length < 2) return;
     let running = true;
     const timer = setInterval(() => {
-      Animated.timing(y, { ...native, toValue:-23, duration:170 }).start(({finished}) => {
-        if (!running || !finished) return;
-        setIndex(i => (i+1)%labels.length);
-        y.setValue(23);
-        Animated.timing(y, { ...native, toValue:0, duration:220 }).start();
-      });
-    }, 3400);
-    return () => { running = false; clearInterval(timer); y.stopAnimation(); };
-  }, [live, labels.length, y]);
+      if (mode === 'fade') {
+        Animated.timing(opacity, { ...native, toValue: 0, duration: 200 }).start(({ finished }) => {
+          if (!running || !finished) return;
+          setIndex(i => (i + 1) % items.length);
+          Animated.timing(opacity, { ...native, toValue: 1, duration: 260 }).start();
+        });
+      } else {
+        Animated.timing(y, { ...native, toValue: -23, duration: 170 }).start(({ finished }) => {
+          if (!running || !finished) return;
+          setIndex(i => (i + 1) % items.length);
+          y.setValue(23);
+          Animated.timing(y, { ...native, toValue: 0, duration: 220 }).start();
+        });
+      }
+    }, Math.max(1200, intervalMs));
+    return () => { running = false; clearInterval(timer); y.stopAnimation(); opacity.stopAnimation(); };
+  }, [live, labelsKey, index, mode, intervalMs, y, opacity]);
+  const display = mode === 'typewriter' && live ? `${typed}|` : labels[live ? index % labels.length : 0];
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
     style={{position:'absolute', left:0, right:0, height:22, overflow:'hidden'}}>
-    <Animated.Text numberOfLines={1} style={{fontSize:13.5,lineHeight:22,color:theme.colors.textSecondary,transform:[{translateY:y}]}}>
-      {labels[live ? index % labels.length : 0]}
+    <Animated.Text numberOfLines={1} style={{fontSize:13.5,lineHeight:22,color: color || theme.colors.textSecondary,opacity,transform:[{translateY:y}]}}>
+      {display}
     </Animated.Text>
   </View>;
 }

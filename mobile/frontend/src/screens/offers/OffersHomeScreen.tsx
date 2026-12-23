@@ -16,6 +16,9 @@ import { CityPickerModal } from '../../components/CityPickerModal';
 import { OfferCard } from '../../components/OfferCard';
 import { DynamicRenderer } from '../../components/DynamicRenderer';
 import { UIHomeBanner } from '../../components/UIHomeBanner';
+import { StudioBanner } from '../../components/studio/StudioBanner';
+import { executeStudioAction, type StudioActionHandlers } from '../../services/studioActions';
+import type { StudioAction, StudioBannerPlacement } from '../../types/uiStudio';
 import { homeCards, homeCopy } from '../../utils/uiHome';
 import type { UIHomeCard } from '../../types/dynamicUI';
 import { useUIConfig } from '../../hooks/useUIConfig';
@@ -66,7 +69,8 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
   );
   const bottomBanner = managedHome.find(card => card.props.placement === 'belowTrending');
   const trendingSettings = managedHome.find(card => card.props.placement === 'trending');
-  const season = homeSeason(trendingSettings?.style?.backgroundColor);
+  const feedTabs = uiState?.config.enabled && !uiState.config.useNativeFallback ? uiState.config.base.pages.offersHome.feedTabs : undefined;
+  const studio = uiState?.config.enabled && !uiState.config.useNativeFallback ? uiState.config.base.pages.offersHome.studio : undefined;
   const showTrending = !homeControlled || Boolean(trendingSettings && !trendingSettings.hidden);
   const locationState = useHyperlocalLocation();
   const { width: windowWidth } = useWindowDimensions();
@@ -86,6 +90,15 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
   const budgetOnly = quickFilter === 'budget';
   const [sortTab, setSortTab] = useState<SortTab>('topOffers');
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
+  const selectedTab = feedTabs?.[feedFilter];
+  const selectedStudioTab = studio?.tabs?.[feedFilter];
+  const season = homeSeason(selectedStudioTab?.backgroundThemeColor ?? selectedTab?.color ?? trendingSettings?.style?.backgroundColor);
+  const allStudioBanners = useMemo(() => [...(studio?.globalBanner ?? []), ...(selectedStudioTab?.banners ?? [])].filter(b => !b.hidden), [studio?.globalBanner, selectedStudioTab?.banners]);
+  const bannersAt = (placement: StudioBannerPlacement) => {
+    const items = allStudioBanners.filter(b => b.placement === placement);
+    if (!items.length) return null;
+    return items.map(banner => <StudioBanner key={banner.id} banner={banner} locale={uiLocale} width={windowWidth} active={!pastCampaign} onAction={handleStudioAction} />);
+  };
   const [homeShowcase, setHomeShowcase] = useState<{ configured: boolean; banner: HomeShowcaseBanner | null; trendingOffers: Offer[] } | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const savedRequestId = useRef(0);
@@ -382,6 +395,32 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
     else if (card.props.homeAction === 'events') showUpcoming('quickTileEvent');
     else openAllOffers();
   };
+  const studioHandlers: StudioActionHandlers = {
+    openOffer,
+    openBusiness: (businessId) => navigation.navigate('BusinessDetails', { businessId }),
+    openService: (categoryId, categoryName) => {
+      if (categoryId && categoryName && locationState.location?.city) {
+        navigation.getParent<NavigationProp<MainTabParamList>>()?.navigate('ServicesTab', {
+          screen: 'ServiceProviders',
+          params: { cityId: locationState.location.city._id, cityName: locationState.location.city.name, locality: locationState.location.locality || '', categoryId, categoryName },
+        });
+      } else openServices();
+    },
+    openCategory: (cat) => { setCategory(cat); scrollRef.current?.scrollTo({ y: Math.max(0, campaign.current.bottom - 46), animated: true }); },
+    openSearch: (q) => { if (q) setSearch(q); searchRef.current?.focus(); },
+    openTab: (tab) => {
+      if (tab === 'all' || tab === 'popular' || tab === 'offers' || tab === 'nearby') setFeedFilter(tab);
+      else if (tab === 'servicesTab') openServices();
+      else if (tab === 'postTab') openPost();
+      else if (tab === 'profileTab') openProfile();
+      else if (tab === 'moreTab') navigation.getParent<NavigationProp<MainTabParamList>>()?.navigate('MoreTab', { screen: 'MoreHome' });
+    },
+    openSavedOffers: openWishlist, openWallet, openProfile,
+    applyFilter: (opts) => { if (opts.quickFilter) setQuickFilter(opts.quickFilter); if (opts.category) setCategory(opts.category); if (opts.radiusKm) setRadiusKm(opts.radiusKm); },
+    applyCoupon: (code) => setSearch(code),
+    openCreatePost: openPost, openEvents: () => showUpcoming('quickTileEvent'), openAllOffers, onFeedChange: setFeedFilter,
+  };
+  const handleStudioAction = (action: StudioAction) => { void executeStudioAction(action, studioHandlers, uiLocale); };
 
   const bargains = visibleHeroOffers.filter(offer => offer.offerPrice < 299);
   const splitRows = quickFilter === 'all' && bargains.length >= 2 && visibleHeroOffers.length > bargains.length;
@@ -398,7 +437,7 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
         stickyHeaderIndices={[1]}
         onScroll={onFeedScroll}
         scrollEventThrottle={32}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); loadHomeShowcase(); void refreshUI(); }} />}
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={studio?.sections?.refreshTintColor || theme.colors.primary} progressBackgroundColor={studio?.sections?.refreshBackgroundColor} onRefresh={() => { setRefreshing(true); load(); loadHomeShowcase(); void refreshUI(); }} />}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -422,6 +461,14 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
         onWalletPress={openWallet}
         onFilterPress={openFilter}
         filterCount={filterCount}
+        feedTabs={feedTabs}
+        studioHeader={studio?.header}
+        studioSearch={studio?.search}
+        studioTabs={studio?.tabs}
+        belowLocationSlot={bannersAt('belowLocationHeader')}
+        belowTabsSlot={bannersAt('belowMainTabs')}
+        belowSearchSlot={bannersAt('belowSearchBar')}
+        feedLocale={uiLocale}
         feedFilter={feedFilter}
         pastCampaign={pastCampaign}
         seasonColor={season.base}
@@ -434,14 +481,17 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
           <View style={[styles.quickRow, { backgroundColor: pastCampaign ? theme.colors.surface : season.base }]}>
             {(['all','deals','budget'] as const).map(key => {
               const selected = quickFilter === key;
-              const color = pastCampaign ? (selected ? theme.colors.primary : theme.colors.textSecondary) : (selected ? season.accent : '#FFFFFFCB');
+              const qf = studio?.quickFilters;
+              const qfItem = qf?.items?.[key];
+              const color = pastCampaign ? (selected ? theme.colors.primary : theme.colors.textSecondary) : (selected ? (qf?.activeColor || season.accent) : (qf?.inactiveColor || '#FFFFFFCB'));
+              const qfLabel = qfItem?.label?.[uiLocale] || qfItem?.label?.en || (key === 'all' ? t('filterAll') : key === 'deals' ? '30%+ OFF' : uiLocale === 'hi' ? '₹299 से कम' : 'Under ₹299');
               return <Pressable key={key} accessibilityRole="tab" accessibilityState={{selected}}
-                style={[styles.quickItem,{borderBottomColor:selected ? color : 'transparent'}]}
+                style={[styles.quickItem, qf?.indicatorStyle === 'pill' ? { borderBottomWidth: 0, borderRadius: qf.borderRadius ?? 99, backgroundColor: selected ? (qf.activeBackground || season.tile) : (qf.inactiveBackground || 'transparent'), marginVertical: 5, marginHorizontal: 2 } : { borderBottomColor: selected ? (qf?.indicatorColor || color) : 'transparent' }]}
                 onPress={() => setQuickFilter(key)}>
-                {!pastCampaign && windowWidth >= 360 && (
+                {qfItem?.emoji ? <Text allowFontScaling={false} style={{ fontSize: 13 }}>{qfItem.emoji}</Text> : !pastCampaign && windowWidth >= 360 && (
                   <MaterialCommunityIcons name={key === 'all' ? 'view-grid' : key === 'deals' ? 'lightning-bolt' : 'tag-outline'} size={16} color={color} />
                 )}
-                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{flexShrink:1,fontSize:pastCampaign ? 12 : 11,fontWeight:'700',color}}>{key === 'all' ? t('filterAll') : key === 'deals' ? '30%+ OFF' : uiLocale === 'hi' ? '₹299 से कम' : 'Under ₹299'}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{flexShrink:1,fontSize:pastCampaign ? 12 : 11,fontWeight:'700',color}}>{qfLabel}</Text>
               </Pressable>;
             })}
             <Pressable accessibilityRole="button" accessibilityLabel={t('openFilters')} onPress={openFilter} style={styles.quickSettings}>
@@ -450,20 +500,27 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
             </Pressable>
           </View>
         </View>
+        {bannersAt('belowQuickFilters')}
         <DynamicRenderer pageKey="offersHome" slot="beforeContent" actions={uiActions} data={uiData}
           isVisible={(block) => block.type !== 'offerRail' || Boolean(locationState.location && !loading && !error && !comingSoon)} />
         <LinearGradient
-          colors={[season.base,season.end]}
+          colors={(selectedStudioTab?.backgroundGradient?.colors?.length ? selectedStudioTab.backgroundGradient.colors : [season.base, season.end]) as [string, string, ...string[]]}
           onLayout={({ nativeEvent: { layout } }) => {
             campaign.current.bottom = layout.y + layout.height;
             syncCampaign();
           }}
           style={{ borderBottomLeftRadius: 26, borderBottomRightRadius: 26, paddingBottom: 12 }}
         >
+          {bannersAt('campaignHeadline')}
           <HomeCampaign
             feed={feedFilter}
             seasonColor={season.base}
-            headline={homeCopy(trendingSettings?.props.badge,uiLocale)}
+            tab={selectedTab}
+            studioTab={selectedStudioTab}
+            windowWidth={windowWidth}
+            onStudioAction={handleStudioAction}
+            effect={selectedTab?.effect}
+            headline={homeCopy(selectedTab?.headline ?? (feedFilter === 'all' ? trendingSettings?.props.badge : undefined), uiLocale)}
             active={!pastCampaign}
             locale={uiLocale}
             offers={showTrending && locationState.location && !loading && !error && !comingSoon ? visibleHeroOffers : []}
@@ -476,6 +533,8 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
             })[action]()}
           />
         </LinearGradient>
+        {bannersAt('belowPromoCards')}
+        {bannersAt('aboveTrending')}
         {homeControlled && topBanner ? (
           <Reveal delay={105} style={styles.managedBannerWrap}>
             <UIHomeBanner card={topBanner} locale={uiLocale} width={bannerWidth} onPress={() => homeAction(topBanner)} />
@@ -511,7 +570,7 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
                 <View style={styles.sectionTitleTextWrap}>
                   <Text style={styles.sectionTitle} numberOfLines={1}>
-                    {trendingSettings ? homeCopy(trendingSettings.props.title, uiLocale) : 'Local Offers'}
+                    {homeCopy(studio?.sections?.trending?.title, uiLocale, trendingSettings ? homeCopy(trendingSettings.props.title, uiLocale) : 'Local Offers')}
                   </Text>
                   <Text style={styles.sectionSubtitle} numberOfLines={1}>
                     Amazing deals from nearby businesses
@@ -552,7 +611,7 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
             {!error && (comingSoon || (!loading && !sortedOffers.length)) && (
               <View style={styles.emptyCard}>
                 <MaterialCommunityIcons name="map-marker-alert-outline" size={38} color={theme.colors.primary} />
-                <Text style={styles.emptyTitle}>{comingSoon ? t('offerComingSoon') : hasFeedFilters ? t('noOffersMatch') : t('noNearbyOffers')}</Text>
+                <Text style={[styles.emptyTitle, studio?.sections?.emptyStateColor ? { color: studio.sections.emptyStateColor } : null]}>{comingSoon ? t('offerComingSoon') : hasFeedFilters ? t('noOffersMatch') : homeCopy(studio?.sections?.emptyStateTitle, uiLocale, t('noNearbyOffers'))}</Text>
                 <Text style={styles.emptyText}>{t(hasFeedFilters && !comingSoon ? 'noOffersMatchHint' : 'tryAnotherEnabledCity')}</Text>
                 <Pressable accessibilityRole="button" onPress={() => {
                   if (hasFeedFilters && !comingSoon) { setQuickFilter('all'); setSortTab('topOffers'); setSearch(''); setCategory('All'); setFeedFilter('all'); setRadiusKm(10); }
@@ -563,8 +622,9 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
           </Reveal>
         ) : null}
 
+        {bannersAt('betweenOfferSections')}
         {showTrending && <View style={styles.sectionBlock}>
-          <Text style={styles.sectionTitle}>{uiLocale === 'hi' ? 'क्या ढूँढ रहे हैं?' : 'Explore by category'}</Text>
+          <Text style={[styles.sectionTitle, studio?.sections?.categories?.headingColor ? { color: studio.sections.categories.headingColor } : null]}>{homeCopy(studio?.sections?.categories?.title, uiLocale, uiLocale === 'hi' ? 'क्या ढूँढ रहे हैं?' : 'Explore by category')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6,paddingVertical:10}}>
             {offerCategories.map(item => (
               <Pressable key={item.label} accessibilityRole="button" accessibilityState={{selected:category === item.label}}
@@ -579,6 +639,7 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
           </ScrollView>
         </View>}
 
+        {bannersAt('belowCategories')}
         <View style={styles.sectionBlock}>
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionTitleGroup}>
@@ -674,6 +735,7 @@ export const OffersHomeScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         ) : null}
 
+        {bannersAt('aboveBottomNav')}
         <DynamicRenderer pageKey="offersHome" slot="afterContent" actions={uiActions} data={uiData}
           isVisible={(block) => block.type !== 'offerRail' || Boolean(locationState.location && !loading && !error && !comingSoon)} />
       </ScrollView>

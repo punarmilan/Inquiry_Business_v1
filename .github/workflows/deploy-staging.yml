@@ -30,8 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # The formatter lives with the verified VPS wrappers.
-          ref: 0d83525b3e6578c391b82cf381b5af93d247e2e3
           persist-credentials: false
           sparse-checkout: deploy/vps
 

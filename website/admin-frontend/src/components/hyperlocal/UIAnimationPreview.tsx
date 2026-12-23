@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { getUIAsset } from '@/api/ui';
 import { parseUIAnimation } from '../../../../../mobile/frontend/src/utils/uiAnimation';
 
-export function UIAnimationPreview({ assetId, speed = 1, loop = false, loopCount = 1, height = 160, controls = true, autoPlay = false, onPlaybackEnd }: { assetId: string; speed?: number; loop?: boolean; loopCount?: number; height?: number; controls?: boolean; autoPlay?: boolean; onPlaybackEnd?: (result: 'finished' | 'failed') => void }) {
+export function UIAnimationPreview({ assetId, speed = 1, loop = false, loopCount = 1, height = 160, controls = true, autoPlay = false, onPlaybackEnd }: { assetId: string; speed?: number; loop?: boolean; loopCount?: number; height?: number | '100%'; controls?: boolean; autoPlay?: boolean; onPlaybackEnd?: (result: 'finished' | 'failed') => void }) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<AnimationItem | null>(null);
   const [error, setError] = useState('');
@@ -21,7 +21,7 @@ export function UIAnimationPreview({ assetId, speed = 1, loop = false, loopCount
       if (cancelled || !host.current) return;
       if (!asset.enabled || asset.archived) throw new Error('Animation is disabled.');
       const animationData = parseUIAnimation(asset.animation);
-      const animation = module.default.loadAnimation({ container: host.current, renderer: 'svg', loop: loop ? Math.max(0, Math.min(loopCount, 3) - 1) : false, autoplay: false, animationData });
+      const animation = module.default.loadAnimation({ container: host.current, renderer: 'svg', loop: loop ? (loopCount === 0 ? true : Math.max(0, Math.min(loopCount, 20) - 1)) : false, autoplay: false, animationData });
       player.current = animation; animation.setSpeed(speed);
       animation.addEventListener('data_failed', () => { setError('Animation preview failed.'); endCallback.current?.('failed'); animation.destroy(); });
       animation.addEventListener('complete', () => { setPlaying(false); endCallback.current?.('finished'); });
@@ -29,7 +29,7 @@ export function UIAnimationPreview({ assetId, speed = 1, loop = false, loopCount
     }).catch(() => { if (!cancelled) { setError('Animation unavailable. A static fallback will appear in the app.'); endCallback.current?.('failed'); } });
     return () => { cancelled = true; player.current?.destroy(); player.current = null; motion.removeEventListener('change', stop); document.removeEventListener('visibilitychange', visibility); };
   }, [assetId, speed, loop, loopCount, autoPlay]);
-  return <div className="space-y-2">
+  return <div className={height === '100%' ? 'h-full w-full' : 'space-y-2'}>
     <div ref={host} className="w-full overflow-hidden rounded-md" style={{ height }} aria-label="Animation preview" />
     {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : controls ? <Button size="sm" variant="outline" onClick={() => {
       if (!player.current) return;

@@ -61,53 +61,6 @@ test('screen-specific phone previews render all pages, protected controls and su
   }
 });
 
-test('one builder selects all supported screens and loads each workspace with the correct key', () => {
-  const React = require('react'); let selected = 'offersHome'; const keys = [];
-  const hooks = { ...React, useEffect: () => {}, useRef: (value) => ({ current: value }), useState: (initial) => initial === 'offersHome' ? [selected, (next) => { selected = next; }] : [typeof initial === 'function' ? initial() : initial, () => {}] };
-  const load = loader({ react: hooks, './client': {}, '@phosphor-icons/react': { DotsSixVertical: () => null }, '@/hooks/useUIWorkspace': { useUIWorkspace: (_kind, key) => {
-    keys.push(key); const base = load('src/utils/uiConfigSchema').emptyBase();
-    return { config: base.pages[key], base, assets: {}, busy: false, ready: true, draft: null, head: null, drafts: [], releases: [], dirty: false, reason: '', historyPage: 1, historyPages: 1 };
-  } } });
-  const Component = load('src/pages/admin/UIPageBuilderPage').UIPageBuilderPage;
-  const walk = (node) => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(walk) : [node, ...walk(node.props?.children)];
-  let outer = Component(); let tree = outer.type(outer.props);
-  const selector = walk(tree).find((node) => node.type === 'select' && node.props.value === 'offersHome');
-  assert.equal(selector.props.children.length, 13); selector.props.onChange({ target: { value: 'plans' } });
-  outer = Component(); tree = outer.type(outer.props);
-  assert.equal(keys.at(-1), 'plans');
-  assert.ok(walk(tree).some((node) => node.props?.page?.key === 'plans'));
-});
-
-test('actual builder handlers support drag/drop, undo/redo, visibility and asset properties', (t) => {
-  const React = require('react'), state = []; let cursor = 0;
-  const hooks = { ...React, useEffect() {}, useState(initial) { const i = cursor++; if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial; return [state[i], (next) => { state[i] = typeof next === 'function' ? next(state[i]) : next; }]; }, useRef(initial) { const i = cursor++; return state[i] ||= { current: initial }; } };
-  const id = '507f1f77bcf86cd799439011'; let workspace;
-  const load = loader({ react: hooks, './client': {}, '@phosphor-icons/react': { DotsSixVertical: () => null }, '@/hooks/useUIWorkspace': { useUIWorkspace: () => workspace } });
-  const base = load('src/utils/uiConfigSchema').emptyBase();
-  workspace = { config: base.pages.offersHome, base, assets: { [id]: { id } }, busy: false, ready: true, dirty: true, draft: null, head: null, drafts: [], releases: [], reason: '', historyPage: 1, historyPages: 1, setConfig: (value) => { workspace.config = value; } };
-  const outer = load('src/pages/admin/UIPageBuilderPage').UIPageBuilderPage(); state.length = 0;
-  const walk = (node) => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(walk) : [node, ...walk(node.props?.children)];
-  const render = () => { cursor = 0; return walk(outer.type(outer.props)); };
-  const button = (label) => render().find((node) => [].concat(node.props?.children).flat(Infinity).filter((part) => typeof part === 'string').join('') === label && node.props?.onClick);
-  button('Add Text').props.onClick(); button('Add Hero banner').props.onClick();
-  const first = workspace.config.slots.beforeContent[0];
-  const doc = global.document;
-  global.document = { elementFromPoint: () => ({ closest: (selector) => selector === '[data-ui-slot]' ? { dataset: { uiSlot: 'afterContent' } } : null }) };
-  t.after(() => { if (doc === undefined) delete global.document; else global.document = doc; });
-  const handle = render().find((node) => node.props?.['aria-label'] === 'Drag text section 1');
-  const event = { clientX: 0, clientY: 0, pointerId: 1, currentTarget: { setPointerCapture() {}, releasePointerCapture() {} } };
-  handle.props.onPointerDown(event); handle.props.onPointerMove({ ...event, clientY: 100 }); handle.props.onPointerUp(event);
-  assert.equal(workspace.config.slots.afterContent[0].id, first.id);
-  button('Undo').props.onClick(); assert.equal(workspace.config.slots.beforeContent[0].id, first.id);
-  button('Redo').props.onClick(); assert.equal(workspace.config.slots.afterContent[0].id, first.id);
-  button('Add Lottie animation').props.onClick();
-  const inspector = render().find((node) => node.props?.block?.type === 'lottie' && node.props?.onChange);
-  const controls = walk(inspector.type(inspector.props));
-  controls.find((node) => node.type === 'input' && node.props.type === 'checkbox').props.onChange({ target: { checked: false } });
-  assert.equal(workspace.config.slots.beforeContent.at(-1).hidden, true);
-  assert.equal(workspace.config.slots.beforeContent.at(-1).props.assetId, id);
-});
-
 test('page builder creates valid renderer 3 sections without allowing auth actions or cross-screen rails', () => {
   const load = loader(); const utils = load('src/utils/uiPageBuilder'), { emptyBase, validateUIEditor } = load('src/utils/uiConfigSchema');
   const backend = require('../../backend/src/validators/ui.validator'); const base = emptyBase();
@@ -130,15 +83,6 @@ test('campaign admin transport preserves optimistic versions and preview contrac
   assert.equal(calls[2].args[1].params.page, 2);
 });
 
-test('campaign manager renders inside the existing admin design system with labelled controls and studio links', () => {
-  const React = require('react');
-  const { renderToStaticMarkup } = require('react-dom/server');
-  const { MemoryRouter } = require('react-router-dom');
-  const load = loader({ './client': {} });
-  const Component = load('src/pages/admin/CampaignManagerPage.tsx').CampaignManagerPage;
-  const markup = renderToStaticMarkup(React.createElement(MemoryRouter, {}, React.createElement(Component)));
-  for (const text of ['Scheduled campaigns', 'App colors', 'Animations', 'Dynamic UI editor', 'Asia/Kolkata', 'Festival template', 'Priority', 'Schedule campaign', 'Campaign schedule']) assert.ok(markup.includes(text), text);
-});
 test('all manual theme presets satisfy the shared native and backend contract in both modes', () => {
   const { themePresets, emptyBase, validateUIEditor } = loader()('src/utils/uiConfigSchema');
   const backend = require('../../backend/src/validators/ui.validator');
@@ -220,129 +164,14 @@ test('animation assignment and duplication cannot exceed the same runtime and pa
   assert.throws(() => addUIBlock(full, 'afterContent', newUIBlock('text')));
 });
 
-test('new admin routes and navigation entries are unique and preserve the existing editors', () => {
+test('removed app content routes are absent and offer templates remain available', () => {
   for (const [file, field] of [['src/router/routes.tsx', 'path'], ['src/components/layout/navigation.ts', 'to']]) {
     const source = fs.readFileSync(path.join(root, file), 'utf8');
-    for (const url of ['/ui/themes', '/ui/animations', '/ui/pages/offersHome', '/home-content', '/home-showcase', '/offer-templates']) {
-      assert.equal(source.split(`${field}: '${url}'`).length - 1, 1, `${url} in ${file}`);
+    for (const url of ['/app-content', '/home-content', '/home-showcase', '/ui/themes', '/ui/animations', '/ui/campaigns', '/ui/pages/offersHome']) {
+      assert.ok(!source.includes(`${field}: '${url}'`), `${url} in ${file}`);
     }
+    assert.equal(source.split(`${field}: '/offer-templates'`).length - 1, 1, file);
   }
-});
-
-test('theme, animation and builder pages render their real components without a backend or browser', () => {
-  const React = require('react');
-  const { renderToStaticMarkup } = require('react-dom/server');
-  const { MemoryRouter } = require('react-router-dom');
-  const load = loader({ './client': {}, '@phosphor-icons/react': { DotsSixVertical: () => null }, '@/components/shared/UnsavedChangesGuard': { UnsavedChangesGuard: () => null } });
-  for (const [name, title] of [['ThemeStudioPage', 'App colors'], ['AnimationStudioPage', 'Animations'], ['UIPageBuilderPage', 'Dynamic UI editor']]) {
-    const Component = load(`src/pages/admin/${name}.tsx`)[name];
-    const markup = renderToStaticMarkup(React.createElement(MemoryRouter, {}, React.createElement(Component)));
-    assert.ok(markup.includes(title));
-    assert.ok(markup.includes('Publish to app'));
-    assert.ok(markup.includes('Release history and rollback'));
-    assert.equal(markup.includes('dangerouslySetInnerHTML'), false);
-  }
-});
-
-function animationUploadHarness(upload) {
-  const React = require('react');
-  const state = []; let cursor = 0;
-  const calls = [], registered = [];
-  const asset = { _id: '507f1f77bcf86cd799439011', name: 'Festival', enabled: true, width: 100, height: 100, size: 100 };
-  const load = loader({
-    react: { ...React, useEffect() {}, useState(initial) {
-      const i = cursor++;
-      if (!(i in state)) state[i] = initial;
-      return [state[i], (next) => { state[i] = typeof next === 'function' ? next(state[i]) : next; }];
-    } },
-    './client': {},
-    '@phosphor-icons/react': { Archive: () => null, FloppyDisk: () => null, Sparkle: () => null, UploadSimple: () => null },
-    sonner: { toast: { success() {} } },
-    '@/hooks/useUIWorkspace': { useUIWorkspace: () => ({ registerAsset: (value) => registered.push(value) }) },
-    '@/api/ui': {
-      listUIAssets: async () => ({ data: [asset], pagination: { pages: 1 } }),
-      uploadUIAsset: async (...args) => { calls.push(args); if (upload) await upload(...args); return asset; },
-      uiError: (error) => error.message,
-    },
-  });
-  const Component = load('src/pages/admin/AnimationStudioPage').AnimationStudioPage;
-  const walk = (node) => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(walk) : [node, ...walk(node.props?.children)];
-  const render = () => { cursor = 0; return walk(Component()); };
-  const input = () => render().find((node) => node.props?.type === 'file');
-  const selectFile = (file) => {
-    const target = { files: file ? [file] : [], value: file?.name || '' };
-    input().props.onChange({ target });
-    assert.equal(target.value, '', 'allow selecting the same file again after an error');
-  };
-  return { calls, registered, asset, render, input, selectFile };
-}
-
-test('animation upload reads JSON regardless of OS MIME type, filename case or UTF-8 BOM', async () => {
-  const animation = { v: '5.7.4', fr: 30, ip: 0, op: 30, w: 100, h: 100, layers: [] };
-  for (const type of ['application/json', '', 'text/plain', 'application/octet-stream', 'application/x-json']) {
-    const h = animationUploadHarness();
-    h.selectFile(new File(['\uFEFF' + JSON.stringify(animation)], 'Festival.JSON', { type }));
-    assert.equal(h.input().props.disabled, true);
-    assert.equal(h.input().props['aria-busy'], true);
-    await new Promise(setImmediate);
-    assert.deepEqual(h.calls, [['Festival', animation]], type);
-    assert.deepEqual(h.registered, [h.asset]);
-    assert.equal(h.input().props.disabled, false);
-    assert.equal(h.input().props['aria-busy'], false);
-    assert.equal(h.input().props['aria-invalid'], false);
-  }
-});
-
-test('animation upload explains file failures before calling the API', async () => {
-  for (const [file, message] of [
-    [new File(['{}'], 'festival.lottie'), /\.json Lottie file/],
-    [new File(['{}'], 'festival.json.zip'), /\.json Lottie file/],
-    [new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.json'), /limit is 10 MB/],
-    [new File([], 'empty.json'), /empty/],
-    [new File(['<html>Not JSON</html>'], 'invalid.json', { type: 'application/json' }), /invalid JSON/],
-  ]) {
-    const h = animationUploadHarness();
-    h.selectFile(file);
-    await new Promise(setImmediate);
-    assert.deepEqual(h.calls, []);
-    assert.equal(h.input().props.disabled, false);
-    assert.equal(h.input().props['aria-invalid'], true);
-    assert.match(h.input().props['aria-describedby'], /animation-upload-error/);
-    const error = h.render().find((node) => node.props?.id === 'animation-upload-error');
-    assert.equal(error.props.role, 'alert');
-    assert.match(error.props.children, message);
-  }
-});
-
-test('animation upload preserves server validation errors and recovers when the file is retried', async () => {
-  let attempts = 0;
-  const h = animationUploadHarness(async () => { if (++attempts === 1) throw new Error('Use a self-contained vector Lottie JSON'); });
-  const file = new File(['{}'], 'festival.json');
-  h.selectFile(file);
-  await new Promise(setImmediate);
-  assert.match(h.render().find((node) => node.props?.id === 'animation-upload-error').props.children, /self-contained vector/);
-  assert.deepEqual(h.registered, []);
-  h.selectFile(file);
-  await new Promise(setImmediate);
-  assert.equal(h.calls.length, 2);
-  assert.deepEqual(h.registered, [h.asset]);
-  assert.equal(h.input().props['aria-invalid'], false);
-  assert.equal(h.render().some((node) => node.props?.id === 'animation-upload-error'), false);
-  h.selectFile(null);
-  await new Promise(setImmediate);
-  assert.equal(h.calls.length, 2, 'cancelling the picker does not upload');
-});
-
-test('animation upload accepts files at the 10 MB boundary and matches the API byte budget', async () => {
-  const h = animationUploadHarness();
-  const limit = loader()(path.resolve(root, '../../mobile/frontend/src/utils/uiAnimationLimits')).UI_ANIMATION_MAX_BYTES;
-  assert.equal(limit, require('../../backend/src/validators/uiAnimation').MAX_ANIMATION_BYTES);
-  const animation = require('../../backend/tests/ui-animation.fixture').sizedAnimation(limit);
-  h.selectFile(new File([JSON.stringify(animation)], 'Large.JSON', { type: 'text/plain' }));
-  await new Promise(setImmediate);
-  assert.equal(h.calls.length, 1);
-  assert.equal(Buffer.byteLength(JSON.stringify(h.calls[0][1])), limit);
-  assert.equal(h.input().props['aria-invalid'], false);
 });
 
 test('visual image crop stays within the original frame at each ratio and zoom', () => {
