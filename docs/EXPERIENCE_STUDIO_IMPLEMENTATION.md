@@ -97,3 +97,9 @@
 - Scrubbing samples keyframes, element presets, paths, text reveal and image frames. Lottie and particle playback still use separate clocks.
 - Image sequences share frame order and timing rules across admin and mobile. Run the v8 tests for reverse, ping-pong, variable duration and finite playback.
 - Local Edge testing used a mocked persistence API with the backend config validator. Draft reload and layout checks at 390, 960 and 1280 px passed. Real MongoDB and physical devices still need verification.
+
+## Release Integration Verification (`e04f0b4`)
+- Integration PR #5 (`integrate/experience-studio-v8-main` -> `main`, SHA `e04f0b415d5f344966eefe9b08ddd26157f66deb`) passed GitHub Actions run #73 (`51353384511`, `Quality, Security & Regression Gate`).
+- Verified fixes included in `e04f0b4`: workflow conflict resolution keeping `sudo -n` / `verify_rc` / `release.meta.json` checks, `campaignAnimation.ts` shared `AnimationObject` import for Docker builds, `scroll-and-location-fixes.test.cjs` `useUIConfig` mock, and `uitemplates` `{ archived: 1, createdAt: -1 }` index in `scripts/phase12/schema-indexes.json`.
+- All 4 Docker images built cleanly locally; MongoDB 7 and Redis `8.4.10-alpine` integration suites passed.
+- Pending gates: immutable image build & Trivy CRITICAL scans on `release/experience-studio-v8`, staging TLS setup (`setup-staging-browser.sh`), isolated staging deploy & verification, production OTP/Razorpay runtime confirmation, fresh encrypted backup, and explicit production cutover approval.
