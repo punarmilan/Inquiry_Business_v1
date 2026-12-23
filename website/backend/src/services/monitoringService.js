@@ -14,7 +14,7 @@ const definitions = {
     [
       ['Replicas available', 'up{job="backends"}', 'count'],
       ['Request rate', 'sum by(service)(rate(inquiry_http_requests_total[5m]))', 'req/s'],
-      ['Windows CPU', 'inquiry_windows_host_cpu_ratio*100', '%'],
+      ['Host CPU', 'inquiry_windows_host_cpu_ratio*100 or inquiry_docker_vm_cpu_ratio*100', '%'],
       ['Firing alerts', 'count(ALERTS{alertstate="firing"}) or vector(0)', 'count'],
     ],
   ],
@@ -54,8 +54,10 @@ const definitions = {
     'Containers & gateway',
     [
       ['Container health', 'inquiry_container_healthy', '0/1'],
-      ['Container CPU', 'inquiry_container_cpu_percent', '% of core'],
-      ['Container memory', 'inquiry_container_memory_bytes', 'bytes'],
+      ['Container / process CPU', 'inquiry_container_cpu_percent or (sum by(service,instance)(rate(inquiry_process_cpu_seconds_total[5m]))*100)', '% of core'],
+      ['Container / process memory', 'inquiry_container_memory_bytes or inquiry_process_resident_memory_bytes', 'bytes'],
+      ['Gateway availability', 'inquiry_nginx_available', '0/1'],
+      ['Gateway active connections', 'inquiry_nginx_active_connections', 'count'],
       ['Upstream failures', 'sum by(replica)(rate(inquiry_nginx_upstream_responses_total{status=~"5.."}[5m]))', 'req/s'],
     ],
   ],
@@ -93,13 +95,22 @@ function readDevDatasourceUser() {
   }
 }
 
+function monitoringDisabledError(message = 'External monitoring is disabled on this environment') {
+  const err = Error(message);
+  err.code = 'MONITORING_DISABLED';
+  return err;
+}
+
 function configuration() {
+  if (process.env.MONITORING_ENABLED === 'false') {
+    throw monitoringDisabledError();
+  }
   const production = process.env.NODE_ENV === 'production';
   const url = process.env.MONITORING_PROMETHEUS_URL || (!production ? 'http://127.0.0.1:9095' : null);
   const file = process.env.MONITORING_PROMETHEUS_PASSWORD_FILE || (!production ? path.resolve(__dirname, '../../../../tmp/phase12-step10/private/prometheus-password') : null);
   const user = process.env.MONITORING_PROMETHEUS_USER || (!production ? readDevDatasourceUser() : null);
   const alertFile = process.env.MONITORING_ALERTMANAGER_PASSWORD_FILE || (!production ? path.resolve(__dirname, '../../../../tmp/phase12-step10/private/alertmanager-password') : null);
-  if (!url || !file || !user) throw Error('Monitoring not configured');
+  if (!url || !file || !user) throw monitoringDisabledError('Monitoring not configured');
   const target = new URL(url);
   if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password || target.search || target.hash) {
     throw Error('Invalid monitoring configuration');
@@ -223,11 +234,11 @@ async function readOverview({ config = configuration, fetcher = fetch, now = Dat
   ] = await Promise.all([
     instant('sum(up{job="backends"})'),
     instant('sum(inquiry_expected_replicas)'),
-    instant('inquiry_windows_host_cpu_ratio * 100'),
-    instant('inquiry_windows_host_memory_used_bytes'),
-    instant('inquiry_windows_host_memory_total_bytes'),
-    instant('inquiry_windows_filesystem_available_bytes'),
-    instant('inquiry_windows_filesystem_size_bytes'),
+    instant('inquiry_windows_host_cpu_ratio * 100 or inquiry_docker_vm_cpu_ratio * 100'),
+    instant('inquiry_windows_host_memory_used_bytes or inquiry_docker_vm_memory_used_bytes or (inquiry_docker_vm_memory_total_bytes - inquiry_docker_vm_memory_free_bytes)'),
+    instant('inquiry_windows_host_memory_total_bytes or inquiry_docker_vm_memory_total_bytes'),
+    instant('inquiry_windows_filesystem_available_bytes or inquiry_docker_vm_filesystem_available_bytes'),
+    instant('inquiry_windows_filesystem_size_bytes or inquiry_docker_vm_filesystem_size_bytes'),
     instant('histogram_quantile(.95,sum by(le)(rate(inquiry_http_duration_seconds_bucket[5m])))'),
     instant('sum(rate(inquiry_http_requests_total{status=~"[23].."}[5m]))'),
     instant('min(inquiry_mongo_available)'),
@@ -246,7 +257,7 @@ async function readOverview({ config = configuration, fetcher = fetch, now = Dat
     instant('sum(inquiry_active_business_accounts)'),
     instant('sum(inquiry_active_authenticated_admins)'),
     instant('max(inquiry_active_sessions)'),
-    instant('inquiry_windows_collector_last_success_unixtime'),
+    instant('inquiry_windows_collector_last_success_unixtime or inquiry_docker_vm_collector_last_success_unixtime'),
     fetchBoundedJson(new URL('/api/v1/rules?type=alert', c.url), headers, fetcher),
     c.alertmanagerUrl
       ? fetchBoundedJson(new URL('/api/v2/alerts', c.alertmanagerUrl), alertHeaders, fetcher).catch(() => null)
@@ -330,7 +341,7 @@ async function readOverview({ config = configuration, fetcher = fetch, now = Dat
   const hostStatus =
     collectorAgeSec === null
       ? 'No Data'
-      : collectorAgeSec > 45
+      : collectorAgeSec > 90
         ? 'Stale Data'
         : firingCritical > 0
           ? 'Critical'

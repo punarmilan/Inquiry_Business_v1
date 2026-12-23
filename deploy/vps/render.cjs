@@ -1,18 +1,28 @@
 // Run in a clean CI checkout after npm ci --prefix mobile/frontend.
 // No environment files or credentials are read. Compose interpolates on the host.
 const fs = require('node:fs');
+const path = require('node:path');
 const yaml = require('../../mobile/frontend/node_modules/yaml');
-const read = path => fs.readFileSync(path, 'utf8');
-const write = (path, data) => fs.writeFileSync(path, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
+const read = p => fs.readFileSync(p, 'utf8');
+const write = (p, data) => {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
+};
 
 const stage = process.argv[2];
 if (!['staging', 'production'].includes(stage)) throw Error('Specify staging or production');
 const domain = stage === 'staging' ? 'staging.inquiry.business' : 'inquiry.business';
 const project = 'ie-' + stage;
 const enableOllama = process.env.ENABLE_OLLAMA === 'true';
-const enableMonitoring = stage === 'production' || process.env.ENABLE_STAGING_MONITORING === 'true';
+// Monitoring is mandatory for production and rendered for staging qualification by default.
+// Pass ENABLE_STAGING_MONITORING=false or ENABLE_PRODUCTION_MONITORING=false only to override explicitly.
+const enableMonitoring = stage === 'production'
+  ? process.env.ENABLE_PRODUCTION_MONITORING !== 'false'
+  : process.env.ENABLE_STAGING_MONITORING !== 'false';
+const enableWebhook = process.env.ENABLE_ALERTMANAGER_WEBHOOK === 'true';
 const mobileReplicas = Number(process.env.MOBILE_REPLICAS || (stage === 'staging' ? 1 : 2));
 const webReplicas = Number(process.env.WEB_REPLICAS || 1);
+const grafanaPort = stage === 'staging' ? 3006 : 3005;
 
 const base = yaml.parse(read('docker-compose.yml'));
 const mon = yaml.parse(read('docker-compose.monitoring.yml'));
@@ -142,14 +152,70 @@ if (enableOllama) {
 }
 
 if (enableMonitoring) {
-  s.prometheus.mem_limit = '512m';
-  s.grafana.mem_limit = '256m';
-  if (stage === 'production') {
-    s.grafana.environment.GF_SERVER_ROOT_URL = 'https://monitor.inquiry.business';
+  // Lightweight resource-capped profile for shared 2 vCPU / 7.8 GiB VPS (608 MiB total limits, 0.75 vCPU cap).
+  s.prometheus.mem_limit = '256m';
+  s.prometheus.cpus = 0.25;
+  s.prometheus.environment = { GOMEMLIMIT: '176MiB' };
+  s.prometheus.command = [
+    '--config.file=/etc/prometheus/prometheus.yml',
+    '--web.config.file=/run/secrets/prometheus-web.yml',
+    '--storage.tsdb.path=/prometheus',
+    '--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-3d}',
+    '--storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-512MB}',
+    '--storage.tsdb.wal-segment-size=16MB',
+    '--web.max-connections=32',
+    '--query.max-concurrency=4',
+    '--query.timeout=15s',
+  ];
+  s.prometheus.networks = ['monitoring-private'];
+
+  s.grafana.mem_limit = '192m';
+  s.grafana.cpus = 0.25;
+  Object.assign(s.grafana.environment, {
+    GOMEMLIMIT: '140MiB',
+    GF_UNIFIED_ALERTING_ENABLED: 'false',
+    GF_ALERTING_ENABLED: 'false',
+    GF_METRICS_ENABLED: 'false',
+    GF_LOG_LEVEL: 'warn',
+    GF_DATABASE_CACHE_MODE: 'private',
+    GF_SERVER_ROOT_URL: '${GRAFANA_ROOT_URL:-http://127.0.0.1:' + grafanaPort + '}',
+  });
+  s.grafana.ports = ['127.0.0.1:' + grafanaPort + ':3000'];
+
+  s.alertmanager.mem_limit = '64m';
+  s.alertmanager.cpus = 0.1;
+  s.alertmanager.environment = { GOMEMLIMIT: '40MiB' };
+  s.alertmanager.command = [
+    '--config.file=/etc/alertmanager/alertmanager.yml',
+    '--web.config.file=/run/secrets/alertmanager-web.yml',
+    '--storage.path=/alertmanager',
+    '--data.retention=24h',
+  ];
+  s.alertmanager.networks = enableWebhook ? ['monitoring-private', 'monitoring-access'] : ['monitoring-private'];
+  if (enableWebhook) {
+    s.alertmanager.volumes.push(privateDir + '/notify-url:/run/secrets/notify-url:ro');
   }
+
+  const healthTargets = [];
+  for (let i = 1; i <= mobileReplicas; i++) {
+    healthTargets.push({ service: 'mobile-backend', replica: 'mobile-backend-' + i, url: 'http://' + project + '-mobile-backend-' + i + ':5000/health/ready' });
+  }
+  for (let i = 1; i <= webReplicas; i++) {
+    healthTargets.push({ service: 'website-backend', replica: 'website-backend-' + i, url: 'http://' + project + '-website-backend-' + i + ':5001/health/ready' });
+  }
+  healthTargets.push({ service: 'gateway', replica: 'gateway-1', url: 'http://gateway:8082/nginx_status' });
+
   s['metrics-collector'].image = s['mobile-backend'].image;
+  s['metrics-collector'].mem_limit = '96m';
+  s['metrics-collector'].cpus = 0.15;
+  Object.assign(s['metrics-collector'].environment, {
+    COLLECTOR_POLL_MS: '30000',
+    RATE_LIMIT_REDIS_PASSWORD_FILE: '/run/secrets/ratelimit-password',
+    EXPECTED_MOBILE_REPLICAS: String(mobileReplicas),
+    EXPECTED_WEB_REPLICAS: String(webReplicas),
+    HEALTH_TARGETS_JSON: JSON.stringify(healthTargets),
+  });
   s['metrics-collector'].volumes.push(privateDir + '/ratelimit-password:/run/secrets/ratelimit-password:ro');
-  s.alertmanager.volumes.push(privateDir + '/notify-url:/run/secrets/notify-url:ro');
 }
 
 for (const [name, app] of Object.entries(s)) {
@@ -176,6 +242,9 @@ for (const [service, count] of [['mobile-backend', mobileReplicas], ['website-ba
 
 if (enableMonitoring) {
   const prom = JSON.parse(read('monitoring/prometheus.yml'));
+  prom.global.scrape_interval = '30s';
+  prom.global.evaluation_interval = '30s';
+  prom.global.scrape_timeout = '5s';
   prom.alerting.alertmanagers[0].basic_auth.username = 'monitoring-alert';
   prom.scrape_configs.find(j => j.job_name === 'prometheus').basic_auth.username = 'monitoring-prom';
   const job = prom.scrape_configs.find(j => j.job_name === 'backends');
@@ -192,16 +261,94 @@ if (enableMonitoring) {
   write('prometheus.vps.yml', prom);
   s.prometheus.volumes[0] = './prometheus.vps.yml:/etc/prometheus/prometheus.yml:ro';
 
+  // Adapt alerts for Linux containers (no Windows collector, no file_sd discovery).
+  const alertDoc = JSON.parse(read('monitoring/alerts.yml'));
+  const group = alertDoc.groups[0];
+  group.interval = '30s';
+  const rewriteExpr = expr => expr
+    .replaceAll('inquiry_windows_host_cpu_ratio', 'inquiry_docker_vm_cpu_ratio')
+    .replaceAll('inquiry_windows_host_memory_used_bytes', 'inquiry_docker_vm_memory_used_bytes')
+    .replaceAll('inquiry_windows_host_memory_total_bytes', 'inquiry_docker_vm_memory_total_bytes')
+    .replaceAll('inquiry_windows_filesystem_available_bytes', 'inquiry_docker_vm_filesystem_available_bytes')
+    .replaceAll('inquiry_windows_filesystem_size_bytes', 'inquiry_docker_vm_filesystem_size_bytes')
+    .replaceAll('inquiry_windows_collector_last_success_unixtime', 'inquiry_docker_vm_collector_last_success_unixtime');
+  group.rules = group.rules
+    .filter(r => r.alert !== 'ReplicaDiscoveryStale')
+    .map(r => {
+      const updated = { ...r, expr: rewriteExpr(r.expr) };
+      if (r.alert === 'MonitoringCollectorStale') {
+        updated.expr = 'absent(inquiry_docker_vm_collector_last_success_unixtime) or (time()-inquiry_docker_vm_collector_last_success_unixtime > 90)';
+        updated.for = '1m';
+      }
+      if (!enableWebhook) {
+        updated.annotations = { ...updated.annotations, description: 'Inspect the System Monitoring dashboard, Alertmanager, or Grafana; configure ENABLE_ALERTMANAGER_WEBHOOK=true for external paging.' };
+      } else {
+        updated.annotations = { ...updated.annotations, description: 'Inspect the System Monitoring dashboard or Grafana and follow the incident runbook.' };
+      }
+      return updated;
+    });
+  const backendMemLimitBytes = stage === 'staging' ? 288 * 1048576 : 384 * 1048576;
+  const linuxRule = (alert, expr, severity, duration, summary) => ({
+    alert,
+    expr,
+    for: duration,
+    labels: { severity, system: 'inquiryexperts' },
+    annotations: { summary, description: 'Inspect the matching System Monitoring tab and container logs.' },
+  });
+  group.rules.push(
+    linuxRule('RedisInstanceDown', 'inquiry_redis_instance_available == 0', 'critical', '1m', 'Redis instance {{ $labels.role }} is unreachable'),
+    linuxRule('RedisMemoryHigh', 'inquiry_redis_instance_memory_used_bytes / clamp_min(inquiry_redis_instance_memory_limit_bytes,1) > 0.85', 'warning', '2m', 'Redis {{ $labels.role }} memory above 85%'),
+    linuxRule('GatewayUnavailable', 'inquiry_nginx_available == 0', 'critical', '1m', 'Nginx gateway status endpoint is unreachable'),
+    linuxRule('ServiceUnhealthy', 'inquiry_container_healthy == 0', 'critical', '1m', 'Service {{ $labels.replica }} health probe failed'),
+    linuxRule('HostHighIoWaitWarning', 'inquiry_docker_vm_cpu_iowait_ratio > 0.2', 'warning', '3m', 'Linux host I/O wait above 20%'),
+    linuxRule('HostMemoryPressureWarning', 'inquiry_docker_vm_memory_pressure_some_avg10 > 10', 'warning', '2m', 'Linux host memory pressure (PSI some avg10) above 10'),
+    linuxRule('BackendProcessMemoryWarning', 'inquiry_process_resident_memory_bytes > ' + backendMemLimitBytes, 'warning', '2m', 'Backend {{ $labels.instance }} RSS approaching container limit')
+  );
+  write('alerts.vps.yml', alertDoc);
+  s.prometheus.volumes[1] = './alerts.vps.yml:/etc/prometheus/alerts.yml:ro';
+
   const am = JSON.parse(read('monitoring/alertmanager.yml'));
-  am.route.receiver = 'oncall';
-  am.receivers = [{ name: 'oncall', webhook_configs: [{ url_file: '/run/secrets/notify-url', send_resolved: true }] }];
+  if (enableWebhook) {
+    am.route.receiver = 'oncall';
+    am.receivers = [{ name: 'oncall', webhook_configs: [{ url_file: '/run/secrets/notify-url', send_resolved: true }] }];
+  } else {
+    am.route.receiver = 'local-only';
+    am.receivers = [{ name: 'local-only' }];
+  }
   write('alertmanager.vps.yml', am);
   s.alertmanager.volumes[0] = './alertmanager.vps.yml:/etc/alertmanager/alertmanager.yml:ro';
 
-  const collector = read('monitoring/collector-server.cjs').replace("const secretFile='/run/secrets/redis-password'", "const secretFile=role==='ratelimit'?'/run/secrets/ratelimit-password':'/run/secrets/redis-password'");
-  if (!collector.includes('/run/secrets/ratelimit-password')) throw Error('Collector contract changed');
+  const collector = read('monitoring/collector-server.cjs');
+  if (!collector.includes('RATE_LIMIT_REDIS_PASSWORD_FILE')) throw Error('Collector contract changed');
   write('collector.vps.cjs', collector);
   s['metrics-collector'].volumes[0] = './collector.vps.cjs:/source/monitoring/collector-server.cjs:ro';
+
+  // Render Linux-compatible Grafana dashboards (keeping monitoring/grafana untouched for Windows dev tests).
+  write('grafana-vps/provider.yml', read('monitoring/grafana/provider.yml'));
+  const rewriteDashboard = txt => txt
+    .replaceAll('"refresh": "5s"', '"refresh": "30s"')
+    .replaceAll('inquiry_windows_host_cpu_ratio', 'inquiry_docker_vm_cpu_ratio')
+    .replaceAll('inquiry_windows_host_memory_used_bytes', 'inquiry_docker_vm_memory_used_bytes')
+    .replaceAll('inquiry_windows_host_memory_total_bytes', 'inquiry_docker_vm_memory_total_bytes')
+    .replaceAll('inquiry_windows_filesystem_available_bytes', 'inquiry_docker_vm_filesystem_available_bytes')
+    .replaceAll('inquiry_windows_filesystem_size_bytes', 'inquiry_docker_vm_filesystem_size_bytes')
+    .replaceAll('inquiry_windows_collector_last_success_unixtime', 'inquiry_docker_vm_collector_last_success_unixtime')
+    .replaceAll('inquiry_mongodb_storage_bytes', '(inquiry_mongodb_storage_bytes or inquiry_mongo_db_storage_bytes)')
+    .replaceAll('inquiry_container_cpu_percent', '(inquiry_container_cpu_percent or (sum by(service,instance)(rate(inquiry_process_cpu_seconds_total[5m]))*100))')
+    .replaceAll('inquiry_container_memory_bytes', '(inquiry_container_memory_bytes or inquiry_process_resident_memory_bytes)')
+    .replaceAll('Windows host CPU', 'Linux host CPU')
+    .replaceAll('Windows physical memory used', 'Linux memory used (excl. reclaimable)')
+    .replaceAll('Windows workspace disk free', 'Host filesystem free')
+    .replaceAll('Docker VM memory (separate from Windows)', 'Linux host memory used (excl. reclaimable)')
+    .replaceAll('Docker VM filesystem free', 'Linux host filesystem free')
+    .replaceAll('LIVE Windows CPU', 'LIVE Linux host CPU');
+  for (const file of fs.readdirSync('monitoring/grafana/dashboards')) {
+    if (!file.endsWith('.json')) continue;
+    write('grafana-vps/dashboards/' + file, rewriteDashboard(read('monitoring/grafana/dashboards/' + file)));
+  }
+  s.grafana.volumes = s.grafana.volumes.map(v => v
+    .replace('./monitoring/grafana/provider.yml', './grafana-vps/provider.yml')
+    .replace('./monitoring/grafana/dashboards', './grafana-vps/dashboards'));
 }
 
 let gateway = read('nginx/nginx.conf')

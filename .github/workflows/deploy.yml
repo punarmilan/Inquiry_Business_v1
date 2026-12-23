@@ -276,11 +276,11 @@ jobs:
             node deploy/vps/render.cjs "$target_stage"
             files=(images.env environment release.meta.json compose.vps.json gateway.vps.conf deploy/vps)
             if [[ -f prometheus.vps.yml ]]; then
-              files+=(prometheus.vps.yml alertmanager.vps.yml collector.vps.cjs monitoring/alerts.yml monitoring/grafana)
+              files+=(prometheus.vps.yml alerts.vps.yml alertmanager.vps.yml collector.vps.cjs grafana-vps)
             fi
             tar czf "candidate-$target_stage.tgz" "${files[@]}"
             sha256sum "candidate-$target_stage.tgz" > "candidate-$target_stage.sha256"
-            rm -f environment compose.vps.json gateway.vps.conf prometheus.vps.yml alertmanager.vps.yml collector.vps.cjs
+            rm -rf environment compose.vps.json gateway.vps.conf prometheus.vps.yml alerts.vps.yml alertmanager.vps.yml collector.vps.cjs grafana-vps
           done
 
       - name: Write build summary

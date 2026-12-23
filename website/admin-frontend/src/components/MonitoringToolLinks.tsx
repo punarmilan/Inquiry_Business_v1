@@ -16,14 +16,14 @@ function toolUrl(configured: string | undefined, port: number): string | null {
   } catch { return null; }
 }
 
-export function MonitoringToolLinks() {
+export function MonitoringToolLinks({ disabled = false }: { disabled?: boolean }) {
   return <section aria-label="Monitoring tools" className="rounded-xl border bg-card p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="text-sm font-semibold">Monitoring tools</h2><p className="text-xs text-muted-foreground">Open detailed dashboards in a new tab. Separate tool login may be required.</p></div>
+      <div><h2 className="text-sm font-semibold">Monitoring tools</h2><p className="text-xs text-muted-foreground">{disabled ? 'External monitoring stack is disabled on this environment.' : 'Open detailed dashboards in a new tab. Separate tool login may be required.'}</p></div>
       <div className="flex flex-wrap gap-2">{tools.map(tool => {
-        const href = toolUrl(tool.configured, tool.port);
+        const href = disabled ? null : toolUrl(tool.configured, tool.port);
         return href ? <a key={tool.name} href={href} target="_blank" rel="noopener noreferrer" className="rounded-lg border px-4 py-2 text-sm font-medium hover:bg-accent" aria-label={`Open ${tool.name} in a new tab`}>{tool.name} ↗</a>
-          : <span key={tool.name} className="rounded-lg border px-4 py-2 text-sm text-muted-foreground" title="An approved monitoring URL has not been configured">{tool.name} · Not configured</span>;
+          : <span key={tool.name} className="rounded-lg border px-4 py-2 text-sm text-muted-foreground" title={disabled ? 'External monitoring is disabled on this environment' : 'An approved monitoring URL has not been configured'}>{tool.name} · {disabled ? 'Disabled' : 'Not configured'}</span>;
       })}</div>
     </div>
   </section>;

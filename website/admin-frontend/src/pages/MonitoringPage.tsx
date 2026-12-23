@@ -175,6 +175,9 @@ export function MonitoringPage() {
     void panelQuery.refetch();
   };
 
+  const isDisabledError = (err: unknown) =>
+    (err as { response?: { data?: { error?: { code?: string } } } } | null)?.response?.data?.error?.code === 'MONITORING_DISABLED';
+  const monitoringDisabled = isDisabledError(overviewQuery.error) || isDisabledError(panelQuery.error);
   const ov = overviewQuery.data;
 
   return (
@@ -225,9 +228,7 @@ export function MonitoringPage() {
         </div>
       </div>
 
-      <MonitoringToolLinks />
-
-      <MonitoringToolLinks />
+      <MonitoringToolLinks disabled={monitoringDisabled} />
 
       {ov && (
         <section aria-label="System health and live summary" className="space-y-4">
@@ -249,7 +250,7 @@ export function MonitoringPage() {
 
             <div className="rounded-xl border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Database (Atlas)</span>
+                <span className="text-xs font-medium text-muted-foreground">Database (MongoDB)</span>
                 <StatusBadge status={ov.statuses.database} />
               </div>
               <p className="mt-2 text-lg font-semibold">
@@ -273,7 +274,7 @@ export function MonitoringPage() {
                     : `${ov.metrics.cacheHitRatioPercent}% hit`}
               </p>
               <p className="text-xs text-muted-foreground">
-                {ov.statuses.redis === 'Disabled' ? 'REDIS_ENABLED=false in dev' : 'Cache & distributed rate-limit'}
+                {ov.statuses.redis === 'Disabled' ? 'Redis disabled' : 'Cache & distributed rate-limit'}
               </p>
             </div>
 
@@ -292,7 +293,7 @@ export function MonitoringPage() {
 
             <div className="rounded-xl border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Workspace Disk (E:)</span>
+                <span className="text-xs font-medium text-muted-foreground">Host Disk</span>
                 <StatusBadge status={ov.metrics.diskUsedPercent === null ? 'No Data' : ov.metrics.diskUsedPercent >= 95 ? 'Critical' : ov.metrics.diskUsedPercent >= 85 ? 'Warning' : 'Healthy'} />
               </div>
               <p className="mt-2 text-lg font-semibold">{formatNumber(ov.metrics.diskUsedPercent, '% used')}</p>
@@ -363,7 +364,13 @@ export function MonitoringPage() {
       </div>
 
       {panelQuery.isPending && <p role="status">Loading monitoring…</p>}
-      {(panelQuery.isError || overviewQuery.isError) && panelQuery.isError && (
+      {monitoringDisabled && (
+        <div role="status" className="rounded-xl border bg-card p-5 text-sm">
+          <p className="font-medium">External monitoring is disabled on this environment.</p>
+          <p className="mt-1 text-muted-foreground">Enable MONITORING_ENABLED with Prometheus, Grafana, and Alertmanager credentials to view live telemetry.</p>
+        </div>
+      )}
+      {!monitoringDisabled && (panelQuery.isError || overviewQuery.isError) && panelQuery.isError && (
         <div role="alert" className="rounded-xl border border-destructive/30 bg-card p-5">
           <p>Monitoring is unavailable. Check that the monitoring services are running, then retry.</p>
           <button className="mt-3 underline" onClick={refreshAll}>Retry</button>
@@ -384,7 +391,7 @@ export function MonitoringPage() {
               onClick={() => setShowAllRules((v) => !v)}
               className="rounded-lg border px-3 py-1 text-xs font-medium"
             >
-              {showAllRules ? 'Hide all 22 rules' : 'Show all 22 rules'}
+              {showAllRules ? `Hide all ${ov.alerts.totalRules} rules` : `Show all ${ov.alerts.totalRules} rules`}
             </button>
           </div>
 

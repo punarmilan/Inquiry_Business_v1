@@ -19,7 +19,10 @@ function createMonitoringRouter({ auth = [requireAdminAuth, requireAdminRole('ad
     try {
       const overview = await readOverview();
       return s.json({ success: true, ...overview });
-    } catch {
+    } catch (err) {
+      if (err?.code === 'MONITORING_DISABLED') {
+        return s.status(503).json({ success: false, error: { code: 'MONITORING_DISABLED', message: 'External monitoring is disabled on this environment.' } });
+      }
       return s.status(503).json({ success: false, error: { message: 'Monitoring is unavailable. Please try again later.' } });
     }
   });
@@ -37,7 +40,10 @@ function createMonitoringRouter({ auth = [requireAdminAuth, requireAdminRole('ad
       const data = await read(q.params.dashboard, { range });
       if (!data) return s.status(404).json({ success: false, error: { message: 'Dashboard not found' } });
       return s.json({ success: true, ...data });
-    } catch {
+    } catch (err) {
+      if (err?.code === 'MONITORING_DISABLED') {
+        return s.status(503).json({ success: false, error: { code: 'MONITORING_DISABLED', message: 'External monitoring is disabled on this environment.' } });
+      }
       return s.status(503).json({ success: false, error: { message: 'Monitoring is unavailable. Please try again later.' } });
     }
   });
