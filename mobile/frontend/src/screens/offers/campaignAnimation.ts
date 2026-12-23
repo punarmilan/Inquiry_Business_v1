@@ -57,8 +57,35 @@ export function campaignAnimation(feed: Feed, tint?: string): AnimationObject {
 }
 
 // Small four-point glints behind the headline, independent of the title's script.
-export function marketLights(tint: string): AnimationObject {
+export function marketLights(tint: string, effect?: 'sparks' | 'snow' | 'confetti'): AnimationObject {
   const color = [1,3,5].map(i => parseInt(tint.slice(i,i+2),16)/255).concat(1);
+  if (effect) {
+    const colors = [color, [0.45,1,0.94,1], [1,0.38,0.6,1], [0.76,0.6,1,1]];
+    const layers = Array.from({ length: 24 }, (_, index) => {
+      const start = index % 12 * 5;
+      const x = 6 + (index * 47) % 307;
+      const drift = index % 2 ? 9 : -9;
+      const rising = effect === 'sparks';
+      const confetti = effect === 'confetti';
+      const fill = confetti ? colors[index % colors.length] : effect === 'snow' ? [1,1,1,1] : color;
+      const size = 2 + index % 3;
+      return {
+        ty: 4, ind: index + 1, nm: effect + index, ip: start, op: start + 42, st: 0, sr: 1,
+        ks: {
+          a: fixed([0,0,0]), s: fixed([100,100,100]),
+          p: { a: 1, k: [frame(start, [x,rising ? 60 : 0,0]), frame(start + 42, [x + drift,rising ? 0 : 60,0])] },
+          r: { a: 1, k: [frame(start, [0]), frame(start + 42, [drift * 30])] },
+          o: { a: 1, k: [frame(start, [0]), frame(start + 8, [90]), frame(start + 34, [65]), frame(start + 42, [0])] },
+        },
+        shapes: [
+          confetti ? { ty: 'rc', p: fixed([0,0]), s: fixed([3,7]), r: fixed(0.6) }
+            : { ty: 'el', p: fixed([0,0]), s: fixed([size, rising ? size * 2 : size]) },
+          { ty: 'fl', c: fixed(fill), o: fixed(100), r: 1 },
+        ],
+      };
+    });
+    return { v: '5.7.4', fr: 30, ip: 0, op: 100, w: 320, h: 60, assets: [], layers };
+  }
   const v = [[0,-5],[1,-1],[4,0],[1,1],[0,5],[-1,1],[-4,0],[-1,-1]];
   const handles = v.map(() => [0,0]);
   const layers = [[12,36],[32,12],[57,51],[250,9],[294,45],[307,17]].map(([x,y],i) => {

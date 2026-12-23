@@ -8,8 +8,7 @@ Scheduling uses Asia/Kolkata. Accessibility target: WCAG 2.2 AA.
 
 | Capability | Canonical owner | Source of truth | Allowed variants | Verification |
 |---|---|---|---|---|
-| Navigation | AdminNavigation, navigation.ts, AppShell and ProfileNavMenu | App content task grouping | Persistent desktop sidebar; Radix drawer on narrow screens | Navigation browser QA, route checks |
-| Editor separation | HomeCardsPage; UIPageBuilderPage; uiEditorParts | docs/HOME_CONTENT_ADMIN.md | Home content at /home-content; extra screen layout at /ui/pages/offersHome | Merge preservation unit tests; browser edit/undo/save checks |
+| Navigation | AdminNavigation, navigation.ts, AppShell and ProfileNavMenu | Shared destinations | Persistent desktop sidebar; Radix drawer on narrow screens | Navigation browser QA, route checks |
 | Select/Listbox | Native select | DESIGN.md and UIBlockInspector | Platform popup | Browser selection and keyboard QA |
 | Date | Existing native date/time inputs | Existing campaign schedule contract | Browser locale popup | Campaign tests |
 | Form | Shared Input and block inspector | UI validators | Section properties and crop | Browser errors and unit tests |
@@ -61,17 +60,11 @@ Verification owners: `website/admin-frontend/scripts/dynamic-ui.test.cjs`,
 `mobile/frontend/tests/dynamic-ui-runtime.test.cjs`.
 
 Route document titles follow the shared navigation labels and the
-`Page · InquiryExperts Admin` format. Studio routes refine the title for the
-selected screen. App content groups home presentation and trending selection
-together; the overview explains their separate publication actions. Related
-studio links open new tabs to preserve local edits. Desktop navigation and the
-mobile drawer share the same destinations and current-page markers. The drawer
-traps focus, closes on Escape or navigation, and restores its actual trigger.
-Trending load failures show a retry action and disable publication until the
-saved selection has loaded successfully. Older banner settings stay available
-under a clearly labelled advanced disclosure.
+`Page · InquiryExperts Admin` format. Desktop navigation and the mobile drawer share the same destinations
+and current-page markers. The drawer traps focus, closes on Escape or
+navigation, and restores its actual trigger.
 
-`UnsavedChangesGuard` protects draft editors and Trending offers from sidebar,
+`UnsavedChangesGuard` protects editors with unsaved changes from sidebar,
 drawer and browser-Back navigation. Cancel preserves edits; leaving explicitly
 discards them. Saved drafts and untouched published content do not prompt.
 `useUIWorkspace.hasUnsavedChanges` compares against the saved draft or published

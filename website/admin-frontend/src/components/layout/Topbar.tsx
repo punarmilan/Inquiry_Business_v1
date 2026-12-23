@@ -18,7 +18,7 @@ import { ProfileNavMenu } from './ProfileNavMenu';
 type PhosphorIcon = ForwardRefExoticComponent<IconProps & RefAttributes<SVGSVGElement>>;
 
 const iconButton =
-  'relative flex h-10 w-10 items-center justify-center rounded-xl text-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'relative flex h-10 w-10 items-center justify-center rounded-xl text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300';
 
 const NotificationsMenu = () => {
   const { data } = useDashboardTrends(7);
@@ -39,7 +39,7 @@ const NotificationsMenu = () => {
         <button type="button" className={iconButton} aria-label={total ? `${total} items need attention` : 'Notifications'}>
           <Bell className="h-5 w-5" />
           {total > 0 ? (
-            <span className="absolute right-1.5 top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-card">
+            <span className="absolute right-1.5 top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-[color:var(--admin-nav-background)]">
               {total > 99 ? '99+' : total}
             </span>
           ) : null}
@@ -83,13 +83,13 @@ export const Topbar = ({ onMenuClick }: { onMenuClick?: () => void }) => {
   const menuTrigger = useRef<HTMLButtonElement>(null);
 
   return (
-    <header className="sticky top-0 z-30 flex min-h-[72px] shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card/95 px-4 py-3 backdrop-blur-sm sm:h-[72px] sm:flex-nowrap sm:px-6 sm:py-0">
+    <header className="sticky top-0 z-30 flex min-h-[72px] shrink-0 flex-wrap items-center justify-between gap-3 bg-[color:var(--admin-nav-background)] px-4 py-3 sm:h-[72px] sm:flex-nowrap sm:px-6 sm:py-0">
       {/* Brand & Left Mobile Trigger */}
       <div className="flex items-center gap-3">
         <button
           ref={menuTrigger}
           type="button"
-          className="flex h-10 items-center justify-center gap-2 rounded-xl px-2 text-sm font-semibold text-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+          className="flex h-10 items-center justify-center gap-2 rounded-xl px-2 text-sm font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300 lg:hidden"
           onClick={() => {
             if (onMenuClick) onMenuClick();
             else setMobileDrawerOpen(true);
@@ -105,8 +105,8 @@ export const Topbar = ({ onMenuClick }: { onMenuClick?: () => void }) => {
             IE
           </span>
           <div className="hidden sm:block">
-            <span className="block text-sm font-bold leading-tight text-foreground">InquiryExperts</span>
-            <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">Admin Center</span>
+            <span className="block text-sm font-bold leading-tight text-slate-100">InquiryExperts</span>
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">Admin Center</span>
           </div>
         </Link>
       </div>
@@ -118,7 +118,7 @@ export const Topbar = ({ onMenuClick }: { onMenuClick?: () => void }) => {
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <NotificationsMenu />
         <ThemeToggle />
-        <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
+        <div className="mx-1 hidden h-6 w-px bg-slate-700 sm:block" />
         <ProfileNavMenu
           externalTriggerRef={menuTrigger}
           externalOpen={mobileDrawerOpen ? true : undefined}

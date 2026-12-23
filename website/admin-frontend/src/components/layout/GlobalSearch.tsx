@@ -100,7 +100,7 @@ export const GlobalSearch = ({ className }: { className?: string }) => {
 
   return (
     <div className={cn('relative', className)}>
-      <MagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
+      <MagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
       <input
         ref={inputRef}
         type="search"
@@ -111,9 +111,9 @@ export const GlobalSearch = ({ className }: { className?: string }) => {
         onKeyDown={onKeyDown}
         placeholder="Find pages, offers, people..."
         aria-label="Search the admin panel"
-        className="h-11 w-full rounded-xl border border-transparent bg-muted/70 pl-11 pr-20 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/40 focus:bg-card focus:ring-4 focus:ring-primary/10 [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 w-full rounded-xl border border-slate-700 bg-slate-800 pl-11 pr-20 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-400 focus:border-teal-400 focus:ring-4 focus:ring-teal-400/15 [&::-webkit-search-cancel-button]:hidden"
       />
-      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border bg-card px-2 py-0.5 font-sans text-[11px] font-medium text-muted-foreground sm:block">
+      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 font-sans text-[11px] font-medium text-slate-300 sm:block">
         Ctrl + K
       </kbd>
 

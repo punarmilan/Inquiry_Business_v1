@@ -1,5 +1,5 @@
 export const UI_SCHEMA_VERSION = 1;
-export const UI_RENDERER_VERSION = 6;
+export const UI_RENDERER_VERSION = 8;
 export const UI_MAX_BYTES = 256 * 1024;
 export const UI_PAGE_KEYS = ['onboarding', 'login', 'otp', 'profileSetup', 'offersHome', 'offerDetails',
   'servicesHome', 'serviceCategories', 'serviceProviders', 'businessCenter', 'plans', 'more', 'profile'] as const;
@@ -17,7 +17,21 @@ export type UIHomeHeader = {
   autoPlay: boolean; intervalSeconds: number; transition: 'slide' | 'fade' | 'expand';
   showArrows: boolean; showDots: boolean; height: 'small' | 'medium' | 'large';
 };
+export type HomeFeed = 'all' | 'popular' | 'offers' | 'nearby';
+export type FeedTab = {
+  iconImage?: string;
+  frames?: string[];
+  frameMs?: number;
+  bannerHeight?: number;
+  label?: UILocalizedText;
+  headline?: UILocalizedText;
+  icon?: string;
+  color?: string;
+  motion?: 'none' | 'bounce' | 'pulse';
+  effect?: 'none' | 'lights' | 'sparks' | 'snow' | 'confetti';
+};
 export type UIHomeCardProps = {
+  feed?: HomeFeed;
   placement: 'promo' | 'aboveTrending' | 'belowTrending' | 'trending' | 'offer';
   title: UILocalizedText; subtitle?: UILocalizedText; compactSubtitle?: UILocalizedText; badge?: UILocalizedText; buttonLabel?: UILocalizedText;
   homeAction?: 'offers' | 'services' | 'post' | 'events' | 'link'; linkUrl?: string;
@@ -41,11 +55,20 @@ export type UIBlock = (
   | { id: string; type: 'illustration'; props: { image: 'welcome' | 'offers' | 'services' | 'business'; alt: UILocalizedText; height?: number; fit?: 'contain' | 'cover' } }
   | { id: string; type: 'lottie'; props: { assetId: string; fallback: UILocalizedText; speed?: number; loop?: boolean; loopCount?: number; width?: number; height?: number; alignment?: 'left' | 'center' | 'right' } }
 ) & { hidden?: boolean; style?: UIBlockStyle };
-export type UIAssetMetadata = { id: string; sha256: string; size: number; width: number; height: number; fps: number; duration: number; kind?: 'lottie' | 'image'; mimeType?: 'image/png' | 'image/jpeg' };
-export type UIPage = { schemaVersion: 1; rendererVersion: 1 | 2 | 3 | 4 | 5 | 6; kind: 'page'; key: UIPageKey; slots: Record<UISlot, UIBlock[]>; presentation?: Record<string, string | UILocalizedText>; homeHeader?: UIHomeHeader };
+export type UIAssetMimeType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'image/svg+xml';
+export type UIAssetMetadata = {
+  id: string; sha256: string; size: number; width: number; height: number; fps: number; duration: number;
+  kind?: 'lottie' | 'image' | 'svg'; mimeType?: UIAssetMimeType; animated?: boolean; hasAlpha?: boolean; frameCount?: number;
+};
+export type UIPage = {
+  schemaVersion: 1; rendererVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8; kind: 'page'; key: UIPageKey;
+  slots: Record<UISlot, UIBlock[]>; presentation?: Record<string, string | UILocalizedText>;
+  feedTabs?: Partial<Record<HomeFeed, FeedTab>>; homeHeader?: UIHomeHeader;
+  studio?: import('./uiStudio').UIStudioConfig;
+};
 export type UITheme = { schemaVersion: 1; kind: 'theme'; key: 'global'; modes: Record<'light' | 'dark', { colors: Partial<Record<UIColorKey, string>> }> };
 export type UIRuntime = {
-  success: true; releaseId: string | null; generation: number; schemaVersion: 1; rendererVersion: 1 | 2 | 3 | 4 | 5 | 6;
+  success: true; releaseId: string | null; generation: number; schemaVersion: 1; rendererVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   enabled: boolean; useNativeFallback: boolean;
   fallbackReason: null | 'not_published' | 'unsupported_renderer' | 'disabled' | 'unavailable';
   serverTime: string; refreshAfter: string; validUntil: string;

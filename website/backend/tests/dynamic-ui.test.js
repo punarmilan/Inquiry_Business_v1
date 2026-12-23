@@ -37,7 +37,7 @@ test('contract accepts bounded native blocks/themes and backend mirrors are iden
 
 test('validation rejects unsafe properties, executable content, unsupported components and invalid themes', () => {
   const mutations = [
-    (c) => { c.schemaVersion = 2; }, (c) => { c.rendererVersion = 7; },
+    (c) => { c.schemaVersion = 2; }, (c) => { c.rendererVersion = 9; },
     (c) => { c.roles = ['admin']; }, (c) => { c.slots.header = []; },
     (c) => { c.slots.beforeContent[0].props.onPress = 'eval(code)'; },
     (c) => { c.slots.beforeContent[0].props.text.en = '<script>alert(1)</script>'; },

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { getUIConfig, listUIConfigs, listUIReleases, publishUIDraft, rollbackUIRelease, saveUIConfig, uiError, validateUIConfig, validateUIDraft, listUIAssets } from '../api/ui';
 import type { UIConfig, UIRelease, UIRevision } from '../api/ui';
@@ -52,8 +52,11 @@ export function useUIWorkspace(kind: UIConfig['kind'], key: string) {
     setDrafts(matching); setDraft(selected); setConfig(structuredClone(selected?.config || (kind === 'theme' ? next.theme : next.pages[key as UIPageKey]))); setReady(true);
   }, [kind, key]);
   useEffect(() => { void run(load); }, [load]);
-  const dirty = !draft || JSON.stringify(config) !== JSON.stringify(draft.config);
-  const hasUnsavedChanges = ready && JSON.stringify(config) !== JSON.stringify(draft?.config || (kind === 'theme' ? base.theme : base.pages[key as UIPageKey]));
+  const {dirty, hasUnsavedChanges} = useMemo(() => {
+    const current = JSON.stringify(config);
+    const saved = JSON.stringify(draft?.config || (kind === 'theme' ? base.theme : base.pages[key as UIPageKey]));
+    return {dirty: !draft || current !== saved, hasUnsavedChanges: ready && current !== saved};
+  }, [config, draft, kind, base, key, ready]);
   const persist = async () => {
     validateUIEditor(config, base, assets);
     await validateUIConfig(config);

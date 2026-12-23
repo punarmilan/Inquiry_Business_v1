@@ -30,7 +30,7 @@ const suites=[
 ];
 async function main(){const results=[];for(const[name,cwd,command,args]of suites){
  const file=path.join(root,out,name+'.log'),log=fs.openSync(file,'w'),start=Date.now();
- const child=spawn(command,args,{cwd,windowsHide:true,stdio:['ignore',log,log],env:{...process.env,PHASE12_EVIDENCE_DIR:path.join(root,out),NODE_ENV:'test',PHASE8_TEST_MONGO:'mongodb://127.0.0.1:27039',RETAIN_TEST_DATABASES:'true',STEP3_TEST_RUN_DIR:path.join(root,'tmp/phase12-step5/stability-'+Date.now()),UI_TEST_URL:'http://127.0.0.1:5187/ui/pages/offersHome',UI_TEST_OUTPUT:path.join(root,process.env.STEP5_BROWSER_OUTPUT||'artifacts/phase12-step5-browser')}});
+ const child=spawn(command,args,{cwd,windowsHide:true,stdio:['ignore',log,log],env:{...process.env,PHASE12_EVIDENCE_DIR:path.join(root,out),NODE_ENV:'test',PHASE8_TEST_MONGO:'mongodb://127.0.0.1:27039',RETAIN_TEST_DATABASES:'true',STEP3_TEST_RUN_DIR:path.join(root,'tmp/phase12-step5/stability-'+Date.now()),UI_TEST_URL:'http://127.0.0.1:5187/',UI_TEST_OUTPUT:path.join(root,process.env.STEP5_BROWSER_OUTPUT||'artifacts/phase12-step5-browser')}});
  const code=await new Promise((r,j)=>{child.on('exit',r);child.on('error',j);});fs.closeSync(log);const text=fs.readFileSync(file,'utf8');
  const tally={};for(const k of ['tests','pass','fail','skipped','cancelled']){const matches=[...text.matchAll(new RegExp('^# '+k+' (\\d+)','gm'))];if(matches.length)tally[k]=Number(matches.at(-1)[1]);}
  if(name==='public-tests'){

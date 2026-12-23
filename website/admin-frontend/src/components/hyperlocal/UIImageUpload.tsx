@@ -6,12 +6,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { uploadUIImage, uiError, type UIAnimationAsset } from '@/api/ui';
 import { drawImageCrop, type ImageCrop } from '@/utils/uiImageCrop';
 
-export function UIImageUpload({ onUploaded, compact = false, buttonLabel = 'Change photo', disabled = false }: { onUploaded: (asset: UIAnimationAsset) => void; compact?: boolean; buttonLabel?: string; disabled?: boolean }) {
+export function UIImageUpload({ initialRatio = 16 / 9, onUploaded, compact = false, buttonLabel = 'Change photo', disabled = false }: { initialRatio?: number; onUploaded: (asset: UIAnimationAsset) => void; compact?: boolean; buttonLabel?: string; disabled?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const helpId = useId();
   const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [crop, setCrop] = useState<ImageCrop>({ ratio: 16 / 9, zoom: 1, x: 50, y: 50 });
+  const [crop, setCrop] = useState<ImageCrop>({ ratio: initialRatio, zoom: 1, x: 50, y: 50 });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -43,7 +43,7 @@ export function UIImageUpload({ onUploaded, compact = false, buttonLabel = 'Chan
         if (!next) return;
         setError('');
         if (next.size > 10 * 1024 * 1024 || !/\.(png|jpe?g|webp)$/i.test(next.name)) { setError('Choose a PNG, JPEG or WebP file up to 10 MB.'); return; }
-        setImage(null); setCrop({ ratio: 16 / 9, zoom: 1, x: 50, y: 50 }); setFile(next);
+        setImage(null); setCrop({ ratio: initialRatio, zoom: 1, x: 50, y: 50 }); setFile(next);
       }} />
     </label>
     <p id={helpId} className="text-[11px] text-muted-foreground">{compact ? 'PNG, JPG or WebP · up to 10 MB' : 'Crop and resize before upload. Images stay private until you publish their page.'}</p>
@@ -52,7 +52,7 @@ export function UIImageUpload({ onUploaded, compact = false, buttonLabel = 'Chan
       <DialogHeader><DialogTitle>Crop your image</DialogTitle><DialogDescription>Choose the frame and position. Your original file stays unchanged.</DialogDescription></DialogHeader>
       <div className="flex min-h-40 items-center justify-center overflow-hidden rounded-xl border bg-muted p-2"><canvas ref={canvas} aria-label="Cropped image preview" className="max-h-64 max-w-full object-contain" />{!image && <p role="status" className="text-sm">Opening image…</p>}</div>
       <fieldset disabled={busy || !image} className="space-y-4">
-        <label className="block space-y-1 text-sm">Frame<select className="w-full rounded-md border bg-background p-2" value={crop.ratio} onChange={(e) => setCrop((value) => ({ ...value, ratio: Number(e.target.value) }))}><option value={16 / 9}>Banner · 16:9</option><option value={3}>Wide banner · 3:1</option><option value={1}>Square · 1:1</option><option value={4 / 5}>Portrait · 4:5</option><option value={0}>Original proportions</option></select></label>
+        <label className="block space-y-1 text-sm">Frame<select className="w-full rounded-md border bg-background p-2" value={crop.ratio} onChange={(e) => setCrop((value) => ({ ...value, ratio: Number(e.target.value) }))}><option value={16 / 9}>Banner · 16:9</option><option value={98 / 82}>Promo card</option><option value={3}>Wide banner · 3:1</option><option value={1}>Square · 1:1</option><option value={4 / 5}>Portrait · 4:5</option><option value={0}>Original proportions</option></select></label>
         {range('Zoom', 'zoom', 1, 3, 0.1)}{range('Horizontal position', 'x', 0, 100)}{range('Vertical position', 'y', 0, 100)}
       </fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -61,14 +61,15 @@ export function UIImageUpload({ onUploaded, compact = false, buttonLabel = 'Chan
         const controller = new AbortController(); pending.current = controller;
         setBusy(true); setError('');
         try {
+          const mime = file!.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
           let encoded = '';
           for (const maxSide of [1600, 1200, 900]) {
             drawImageCrop(canvas.current, image, crop, maxSide);
-            encoded = canvas.current.toDataURL('image/jpeg', 0.88).split(',')[1];
+            encoded = canvas.current.toDataURL(mime, 0.88).split(',')[1];
             if (encoded.length * 3 / 4 <= 2 * 1024 * 1024) break;
           }
           if (encoded.length * 3 / 4 > 2 * 1024 * 1024) throw new Error('The cropped image is still too large. Choose a smaller crop.');
-          const asset = await uploadUIImage(file!.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Image', 'image/jpeg', encoded, controller.signal);
+          const asset = await uploadUIImage(file!.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Image', mime, encoded, controller.signal);
           if (controller.signal.aborted) return;
           onUploaded(asset); close();
         } catch (e) { if (!controller.signal.aborted) setError(uiError(e)); }

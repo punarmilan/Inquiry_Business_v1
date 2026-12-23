@@ -1,5 +1,7 @@
 # Home cards, banners and Lottie
 
+The admin pages in this guide have been retired. The runtime contract below still describes saved mobile app content.
+
 ## Editing
 
 1. Open **App content → Home cards & banners** (`/home-content`).
@@ -23,8 +25,7 @@
 5. Use **Publish to app** to save, validate and publish in one action. The audit
    reason is supplied as “Update home cards and banners”. **Save draft** remains
    available for private work. The app receives publication on its next successful
-   refresh, normally within a minute. Existing draft tools and release history
-   remain available through the Dynamic UI editor link.
+   refresh, normally within a minute.
 
 **Trending offers:** **App content → Trending offers** (`/home-showcase`) chooses and orders eligible offer
 records. The trending control changes its title, visibility, limit and shared
@@ -33,13 +34,9 @@ artwork. For a different animation on one offer, add another home control, selec
 Hiding that control hides that offer on home; it does not unpublish the offer.
 Offer prices, business names, saves, detail links and eligibility remain native.
 
-**Dynamic UI is separate:** **Dynamic UI → Dynamic UI editor**
-(`/ui/pages/offersHome`) owns screen selection, extra sections, slots, layout,
-drag ordering and undo/redo. Home cards are absent from its library and editable
-canvas. Each editor retains the other editor's controls. They share the existing
-home-screen draft and release: publication applies the full saved home draft,
-as explained beside the publish controls. Draft-version and release-generation
-checks continue to prevent stale tabs from overwriting newer saves.
+Publishing applies the full saved home draft, including any existing extra
+sections. Draft-version and release-generation checks prevent stale tabs from
+overwriting newer saves.
 
 ## Runtime contract
 
@@ -51,7 +48,7 @@ checks continue to prevent stale tabs from overwriting newer saves.
   `accordion` (**Accordion Cards**). Layout is native, not downloaded executable UI.
   Slide settings control autoplay, a 3–10 second static-card hold, slide/fade
   (expand for accordion), small/medium/large height, arrows and dots. Swiping
-  remains available with arrows hidden. Header settings are retained by both editors.
+  remains available with arrows hidden.
 - Up to eight carousel controls, one control per banner/trending placement and
   twelve individual offer overrides. Page budget remains forty total blocks.
 - Managed image/Lottie IDs only. Existing immutable assets, enabled/archive

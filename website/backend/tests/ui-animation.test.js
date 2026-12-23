@@ -107,3 +107,44 @@ test('10 MB animations upload, publish and download through both APIs; larger co
   assert.equal(rejected.status, 422);
   assert.equal(rejected.body.error.code, 'UI_ANIMATION_INVALID');
 });
+
+
+test('validateAnimation reports exact paths and normalizes shape ty key order for Android', () => {
+  assert.throws(
+    () => validateAnimation({ ...animation(), layers: [{ ty: 4, ef: [] }] }),
+    (err) => err.code === 'UI_ANIMATION_INVALID' && /"ef" at layers\[0\]\.ef/.test(err.message),
+  );
+  assert.throws(
+    () => validateAnimation({ ...animation(), layers: [{ ty: 4, cm: 'note' }] }),
+    (err) => err.code === 'UI_ANIMATION_INVALID' && /"cm" at layers\[0\]\.cm/.test(err.message),
+  );
+  const reordered = validateAnimation({
+    ...animation(),
+    layers: [{
+      ty: 4,
+      nm: 'Gift',
+      shapes: [{
+        it: [{ a: { a: 0, k: [0, 0, 0] }, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, ty: 'tr' }],
+        nm: 'Group',
+        np: 1,
+        ty: 'gr',
+      }],
+    }],
+  }).animation;
+  assert.equal(Object.keys(reordered.layers[0].shapes[0])[0], 'ty');
+  assert.equal(Object.keys(reordered.layers[0].shapes[0].it[0])[0], 'ty');
+  assert.deepEqual(reordered.layers[0].shapes[0].it[0].a.k, [0, 0]);
+});
+
+
+test('validateAnimation accepts Lottie stroke dash codes d[].n and rejects invalid n strings', () => {
+  const dashed = {
+    ...animation(),
+    layers: [{ ty: 4, shapes: [{ ty: 'st', d: [{ n: 'd', nm: 'dash', v: { a: 0, k: 8 } }, { n: 'g', nm: 'gap', v: { a: 0, k: 6 } }, { n: 'o', nm: 'offset', v: { a: 0, k: 0 } }] }] }],
+  };
+  assert.equal(validateAnimation(dashed).animation.layers[0].shapes[0].d[0].n, 'd');
+  assert.throws(
+    () => validateAnimation({ ...dashed, layers: [{ ty: 4, shapes: [{ ty: 'st', d: [{ n: 'evil', v: { a: 0, k: 8 } }] }] }] }),
+    (err) => err.code === 'UI_ANIMATION_INVALID' && /Unsupported stroke dash code "evil"/.test(err.message),
+  );
+});

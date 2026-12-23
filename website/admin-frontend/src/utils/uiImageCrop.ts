@@ -12,6 +12,6 @@ export function drawImageCrop(canvas: HTMLCanvasElement, image: HTMLImageElement
   canvas.width = Math.max(1, Math.round(rect.width * scale)); canvas.height = Math.max(1, Math.round(rect.height * scale));
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Image editing is unavailable in this browser.');
-  context.fillStyle = '#FFFFFF'; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.clearRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
 }

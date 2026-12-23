@@ -18,7 +18,6 @@ const readHead = () => require('../services/cacheService').catalogs.remember('se
   return { exists: true, releaseId: head.releaseId, generation: head.generation, enabled: head.enabled };
 }, 3600000);
 const snapshotCache = () => require('../config/redis');
-// Publication candidates have no persisted release identity and must stay out of Redis.
 const rememberSnapshot = (release, policy) => release._id ? snapshotCache().remember(policy) : policy.load();
 const loadSnapshot = async (release) => {
   const ids = [...Object.values(release.pageRevisionIds || {}), ...(release.themeRevisionId ? [release.themeRevisionId] : [])];
@@ -38,14 +37,13 @@ const loadRelease = async (head) => {
     load: async () => {
       const row = await UIRelease.findById(head.releaseId).lean();
       if (!row) throw new ApiError(503, 'Published UI release is unavailable', 'UI_RELEASE_INVALID');
-      // Cache only immutable runtime references, never admin actors/audit reasons.
       return Object.fromEntries('_id schemaVersion rendererVersion generation pageRevisionIds themeRevisionId campaignRevisionIds'
         .split(' ').filter(key => row[key] !== undefined).map(key => [key, row[key]]));
     } });
   if (!release || release.generation !== head.generation) throw new ApiError(503, 'Published UI release is unavailable', 'UI_RELEASE_INVALID');
   return release;
 };
-const getRuntime = async ({ rendererVersion = RENDERER_VERSION, cityId, campaignVersion } = {}, clock = Date.now) => {
+const getRuntime = async ({ rendererVersion = RENDERER_VERSION, cityId, campaignVersion, platform, appVersion } = {}, clock = Date.now) => {
   const now = new Date(clock());
   let head = { releaseId: null, generation: 0 };
   let base = defaultBase();
@@ -58,7 +56,7 @@ const getRuntime = async ({ rendererVersion = RENDERER_VERSION, cityId, campaign
   let publishedSnapshot = null;
   try {
     head = await readHead();
-    if (![1, 2, 3, 4, 5, RENDERER_VERSION].includes(rendererVersion)) fallbackReason = 'unsupported_renderer';
+    if (![1, 2, 3, 4, 5, 6, 7, RENDERER_VERSION].includes(rendererVersion)) fallbackReason = 'unsupported_renderer';
     else if (!head.enabled) fallbackReason = 'disabled';
     else if (head.exists) {
       publishedRelease = await loadRelease(head);
@@ -76,7 +74,7 @@ const getRuntime = async ({ rendererVersion = RENDERER_VERSION, cityId, campaign
           );
           if (!city) eligibleCity = undefined;
         }
-        const selection = campaigns.resolve(schedule, eligibleCity, +now);
+        const selection = campaigns.resolve(schedule, eligibleCity, +now, platform, appVersion);
         nextTransitionAt = selection.nextTransitionAt;
         if (selection.winner) {
           try {
@@ -88,7 +86,7 @@ const getRuntime = async ({ rendererVersion = RENDERER_VERSION, cityId, campaign
             const candidate = campaigns.applyAnimation(selectedSnapshot.base, selected);
             const required = Math.max(...Object.values(candidate.pages).map((page) => page.rendererVersion));
             if (required <= rendererVersion) {
-              const selectedAssets = selected.animationAssetId ? await resolveAssets(candidate) : selectedSnapshot.assets;
+              const selectedAssets = selected.animationAssetId || selected.homePage ? await resolveAssets(candidate) : selectedSnapshot.assets;
               base = candidate; assets = selectedAssets; requiredRenderer = required;
               campaign = { id: String(selected._id), identifier: selected.identifier, version: selected.version,
                 releaseId: String(selected.releaseId), startsAt: new Date(selected.startsAt).toISOString(), endsAt: new Date(selected.endsAt).toISOString() };

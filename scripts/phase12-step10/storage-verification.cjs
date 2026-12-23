@@ -20,7 +20,7 @@ async function main(){
  try{
   if(space()['C:/']<10||space()['E:/']<2.1)throw Error('Insufficient initial reserve');
   if(process.argv.includes('--browser')){
-   env.INQUIRY_TEST_CACHE_DIR=path.join(run,'cache/vite');env.UI_TEST_OUTPUT=path.join(run,'outputs/browser');env.UI_TEST_URL='http://127.0.0.1:5187/ui/pages/offersHome';
+   env.INQUIRY_TEST_CACHE_DIR=path.join(run,'cache/vite');env.UI_TEST_OUTPUT=path.join(run,'outputs/browser');env.UI_TEST_URL='http://127.0.0.1:5187/';
    const fd=fs.openSync(path.join(run,'logs/vite.txt'),'w');const vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5187','--strictPort'],{cwd:path.join(root,'website/admin-frontend'),env,windowsHide:true,stdio:['ignore',fd,fd]});fs.closeSync(fd);
    try{let ready=false;for(let i=0;i<30;i++){try{ready=(await fetch('http://127.0.0.1:5187',{signal:AbortSignal.timeout(500)})).ok;}catch{}if(ready)break;await new Promise(r=>setTimeout(r,300));}if(!ready)throw Error('Isolated Vite readiness failed');await execute('admin-browser',process.execPath,['scripts/visual-editor.e2e.cjs'],path.join(root,'website/admin-frontend'));}
    finally{vite.kill();}return;

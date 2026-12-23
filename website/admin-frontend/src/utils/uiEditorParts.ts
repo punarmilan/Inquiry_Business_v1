@@ -28,6 +28,6 @@ export function replaceHomeCards(original: UIPage, cards: UIHomeCard[]): UIPage 
   }
   if (ids.size > 40) throw new Error('Remove an extra section before adding more home controls. The shared limit is 40.');
   next.slots.beforeContent.push(...structuredClone(cards));
-  next.rendererVersion = Math.max(original.rendererVersion, original.homeHeader || cards.some(card => card.props.homeAction === 'link') ? 6 : 5) as UIPage['rendererVersion'];
+  next.rendererVersion = Math.max(original.rendererVersion, cards.some(card => card.props.feed) ? 7 : original.homeHeader || cards.some(card => card.props.homeAction === 'link') ? 6 : 5) as UIPage['rendererVersion'];
   return next;
 }

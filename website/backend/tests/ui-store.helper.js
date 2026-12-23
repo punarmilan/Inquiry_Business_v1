@@ -2,7 +2,13 @@
 const clone = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
 const get = (value, path) => path.split('.').reduce((item, key) => item?.[key], value);
 const matches = (row, filter) => Object.entries(filter).every(([key, expected]) => {
+  if (key === '$or') return expected.some(condition => matches(row, condition));
+  if (key.startsWith('homePage.slots.')) {
+    const [, , slot, ...field] = key.split('.');
+    return row.homePage?.slots[slot].some(block => get(block, field.join('.')) === expected);
+  }
   const value = get(row, key);
+  if (expected && typeof expected === 'object' && '$ne' in expected) return value !== expected.$ne;
   if (expected?.$in) return expected.$in.some((entry) => String(entry) === String(value));
   if (expected?.$gt) return +new Date(value) > +new Date(expected.$gt);
   if (expected?.$lt) return +new Date(value) < +new Date(expected.$lt);

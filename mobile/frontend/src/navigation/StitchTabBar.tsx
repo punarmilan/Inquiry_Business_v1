@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
+import { useUIConfig } from '../hooks/useUIConfig';
 import { createThemedStyles, theme } from '../theme';
 import { setTabBarHeight, tabBarTranslateY } from './hideTabBarOnScroll';
 
@@ -16,14 +17,16 @@ const TAPER_WIDTH = 12;
 
 export const StitchTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, navigation }) => {
   const { themeMode } = useApp();
+  const { state: uiState } = useUIConfig();
   const isDark = themeMode === 'dark';
+  const navStyle = uiState?.config.enabled && !uiState.config.useNativeFallback ? uiState.config.base.pages.offersHome.studio?.sections?.bottomNav : undefined;
   const insets = useSafeAreaInsets();
   const totalHeight = BAR_HEIGHT + insets.bottom;
   React.useEffect(() => {
     setTabBarHeight(totalHeight + 4);
   }, [totalHeight]);
 
-  const accent = isDark ? '#FF8EB6' : '#E11D74';
+  const accent = navStyle?.activeColor || (isDark ? '#FF8EB6' : '#E11D74');
   const hasPost = state.routes.some(route => route.name === 'PostTab');
 
   return (
@@ -37,6 +40,8 @@ export const StitchTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, 
           {
             height: totalHeight,
             paddingBottom: insets.bottom,
+            ...(navStyle?.backgroundColor ? { backgroundColor: navStyle.backgroundColor } : {}),
+            ...(navStyle?.borderColor ? { borderTopColor: navStyle.borderColor } : {}),
           },
         ]}
       >

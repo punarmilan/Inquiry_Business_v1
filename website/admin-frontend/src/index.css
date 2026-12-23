@@ -30,6 +30,7 @@
 
 @layer base {
   :root {
+    --admin-nav-background: #111c30;
     --background: 204 29% 96.7%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
@@ -104,4 +105,25 @@
   @media (forced-colors: active) {
     * { scrollbar-color: auto; scrollbar-width: auto; }
   }
+}
+
+@keyframes studio-pulse {
+  50% { transform: scale(1.18); }
+}
+
+@keyframes studio-gradient-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes studio-light-sweep {
+  0% { left: -40%; }
+  100% { left: 130%; }
+}
+
+.admin-shell:has([data-studio-focus="true"]) {
+  > header, > div > aside[aria-label="Sidebar"] { display: none; }
+  #main-content { border-radius: 0; }
+  #main-content > div { max-width: none; padding: 12px; }
 }

@@ -49,7 +49,7 @@ export function UILottie({ block, locale, staticFallback, style, enabled = true,
   useEffect(() => {
     if (!enabled || !focused || !foreground || reduced) return;
     const measure = () => container.current?.measureInWindow((x, y, width, height) => setVisible(width > 0 && height > 0 && x < window.width && x + width > 0 && y < window.height && y + height > 0));
-    measure(); const interval = setInterval(measure, 500);
+    measure(); const interval = setInterval(measure, 1200);
     return () => { clearInterval(interval); setVisible(false); };
   }, [enabled, focused, foreground, reduced, window.width, window.height]);
   useEffect(() => {

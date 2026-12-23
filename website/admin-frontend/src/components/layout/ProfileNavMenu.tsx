@@ -60,19 +60,19 @@ export const ProfileNavMenu = ({ onMenuToggle, externalOpen, onCloseExternal, ex
           type="button"
           aria-label="Open profile navigation menu"
           className={cn(
-            'flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted',
-            focusStyle,
-            isOpen && 'bg-muted'
+            'flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-slate-800',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300',
+            isOpen && 'bg-slate-800'
           )}
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-400/15 text-sm font-semibold text-teal-200">
             {initials(admin?.name)}
           </span>
           <span className="hidden min-w-0 text-left sm:block">
-            <span className="block max-w-36 truncate text-sm font-semibold leading-5 text-foreground">{admin?.name || 'Admin'}</span>
-            <span className="block text-xs leading-4 text-muted-foreground">{roleLabel}</span>
+            <span className="block max-w-36 truncate text-sm font-semibold leading-5 text-slate-100">{admin?.name || 'Admin'}</span>
+            <span className="block text-xs leading-4 text-slate-400">{roleLabel}</span>
           </span>
-          <CaretDown aria-hidden="true" className={cn('hidden h-3.5 w-3.5 text-muted-foreground transition-transform motion-reduce:transition-none sm:block', isOpen && 'rotate-180')} />
+          <CaretDown aria-hidden="true" className={cn('hidden h-3.5 w-3.5 text-slate-400 transition-transform motion-reduce:transition-none sm:block', isOpen && 'rotate-180')} />
         </button>
       </Dialog.Trigger>
 
