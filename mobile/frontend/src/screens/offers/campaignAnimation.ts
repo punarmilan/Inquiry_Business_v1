@@ -1,4 +1,4 @@
-import type { AnimationObject } from 'lottie-react-native';
+import type { AnimationObject } from '../../utils/uiAnimation';
 import type { feedPalette } from '../../utils/feedPalette';
 
 export type Feed = keyof typeof feedPalette;

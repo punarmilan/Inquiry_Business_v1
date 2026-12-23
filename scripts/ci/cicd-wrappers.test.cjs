@@ -64,7 +64,7 @@ test('main auto-deploy, PR secret isolation, and shared production concurrency l
 
   // One-click Verify Production is read-only (never calls ie-release, ie-rollback, or backup)
   const vpRaw = fs.readFileSync(path.join(workflowDir, 'verify-production.yml'), 'utf8');
-  assert.match(vpRaw, /sudo \/usr\/local\/sbin\/ie-verify production/);
+  assert.match(vpRaw, /sudo -n \/usr\/local\/sbin\/ie-verify production/);
   assert.doesNotMatch(vpRaw, /ie-release|ie-rollback|ie-db-backup-restore/);
 });
 

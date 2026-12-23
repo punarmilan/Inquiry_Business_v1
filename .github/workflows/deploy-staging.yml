@@ -35,6 +35,7 @@ jobs:
 
       - name: Validate inputs
         run: |
+          set -euo pipefail
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid release_sha" >&2; exit 64; }
           [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid ci_run_id" >&2; exit 64; }
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID")
@@ -60,12 +61,16 @@ jobs:
           VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
           VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT || '22' }}
           RELEASE_SHA: ${{ inputs.release_sha }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
         run: |
           set -euo pipefail
           [[ -n "$VPS_SSH_KNOWN_HOSTS" ]] || { echo "VPS_SSH_KNOWN_HOSTS secret required" >&2; exit 1; }
           [[ "$VPS_SSH_PORT" =~ ^[0-9]+$ ]] || { echo "Invalid VPS_SSH_PORT" >&2; exit 1; }
           sha256sum -c candidate-staging.sha256
           digest=$(sha256sum candidate-staging.tgz | cut -d ' ' -f1)
+          [[ "$(cat candidate-staging.sha256)" == "$digest  candidate-staging.tgz" ]]
+          jq -e --arg sha "$RELEASE_SHA" --arg run "$CI_RUN_ID" \
+            '.sha == $sha and (.ci_run_id | tostring) == $run' release.meta.json >/dev/null
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts

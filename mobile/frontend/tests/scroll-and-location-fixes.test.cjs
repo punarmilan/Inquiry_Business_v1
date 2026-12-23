@@ -90,6 +90,7 @@ test('StitchTabBar syncs tab bar height inside useEffect, never during render', 
       '@expo/vector-icons': { MaterialCommunityIcons: 'Icon' },
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 10, bottom: 20, left: 0, right: 0 }) },
       '../context/AppContext': { useApp: () => ({ themeMode: 'light' }) },
+      '../hooks/useUIConfig': { useUIConfig: () => ({ state: null }) },
       '../theme': {
         theme: { colors: { text: '#111', surface: '#fff', border: '#eee', background: '#fff' }, fontFamily: {} },
         createThemedStyles: (fn) => fn({ text: '#111', surface: '#fff', border: '#eee', background: '#fff' }),
