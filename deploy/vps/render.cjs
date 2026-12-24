@@ -407,8 +407,8 @@ if (stage === 'staging') {
             access_log off;
             client_max_body_size 4k;
             limit_except POST { deny all; }
-            rewrite ^/__staging_otp$ /webhook break;
             set $staging_otp_upstream http://staging-otp-receiver:8455;
+            rewrite ^/__staging_otp$ /webhook break;
             proxy_pass $staging_otp_upstream;
             proxy_http_version 1.1;
             proxy_set_header Host $host;

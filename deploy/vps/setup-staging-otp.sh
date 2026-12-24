@@ -51,6 +51,26 @@ verify_staging_isolation() {
   }
 }
 
+resolve_receiver_image() {
+  local allow_existing_fallback="${1:-false}"
+  local img=""
+  if [[ "$allow_existing_fallback" == "true" ]]; then
+    local existing_id
+    existing_id=$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=staging-otp-receiver" | head -n1 || true)
+    if [[ -n "$existing_id" ]]; then
+      img=$(docker inspect --format '{{.Config.Image}}' "$existing_id" 2>/dev/null || true)
+    fi
+  fi
+  if [[ -z "$img" ]]; then
+    img=$(docker inspect --format '{{.Config.Image}}' ie-staging-mobile-backend-1 2>/dev/null || true)
+  fi
+  [[ "$img" =~ ^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$ ]] || {
+    echo "ERROR: Could not resolve pinned @sha256: STAGING_OTP_IMAGE." >&2
+    exit 1
+  }
+  export STAGING_OTP_IMAGE="$img"
+}
+
 case "$MODE" in
   install)
     ALLOWLIST="${2:-}"
@@ -88,12 +108,7 @@ case "$MODE" in
       }
     done
 
-    STAGING_OTP_IMAGE=$(docker inspect --format '{{.Config.Image}}' ie-staging-mobile-backend-1)
-    [[ "$STAGING_OTP_IMAGE" =~ ^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$ ]] || {
-      echo "ERROR: Staging mobile-backend image must be pinned to an immutable @sha256: digest." >&2
-      exit 1
-    }
-    export STAGING_OTP_IMAGE
+    resolve_receiver_image false
     docker compose -p "$PROJECT" -f "$COMPOSE_FILE" config --quiet
     docker compose -p "$PROJECT" -f "$COMPOSE_FILE" up -d --wait --wait-timeout 60
 
@@ -107,6 +122,7 @@ case "$MODE" in
     TARGET_ID="${2:-}"
     [[ -n "$TARGET_ID" ]] || { echo "Usage: $0 retrieve <authorized-test-phone-or-email>" >&2; exit 64; }
     verify_staging_isolation
+    resolve_receiver_image true
     # Pass identifier via stdin JSON and read bearer token strictly inside the container (never on CLI/env/logs).
     printf '{"identifier":%s}' "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$TARGET_ID")" | \
       docker compose -p "$PROJECT" -f "$COMPOSE_FILE" exec -T staging-otp-receiver node -e '
@@ -128,13 +144,18 @@ case "$MODE" in
     ;;
 
   status)
+    resolve_receiver_image true
     docker compose -p "$PROJECT" -f "$COMPOSE_FILE" ps
     docker compose -p "$PROJECT" -f "$COMPOSE_FILE" exec -T staging-otp-receiver \
       node -e "fetch('http://127.0.0.1:9455/health').then(async r=>{console.log(await r.text());process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"
     ;;
 
   remove)
-    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" down --remove-orphans || true
+    resolve_receiver_image true
+    if ! docker compose -p "$PROJECT" -f "$COMPOSE_FILE" down --remove-orphans; then
+      echo "ERROR: Failed to stop $PROJECT; keeping staging secret files intact." >&2
+      exit 1
+    fi
     rm -f "$STAGING_DIR/otp-webhook-secret" "$STAGING_DIR/otp-admin-token" "$STAGING_DIR/otp-allowed-identifiers"
     echo "STAGING_OTP_RECEIVER_REMOVED"
     ;;

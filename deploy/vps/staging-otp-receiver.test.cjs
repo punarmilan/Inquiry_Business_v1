@@ -464,7 +464,21 @@ test('render.cjs wires /__staging_otp proxy only in staging and omits it complet
     assert.match(stgGw, /access_log off;/);
     assert.match(stgGw, /limit_except POST \{ deny all; \}/);
     assert.match(stgGw, /http:\/\/staging-otp-receiver:8455/);
+    const setIdx = stgGw.indexOf('set $staging_otp_upstream http://staging-otp-receiver:8455;');
+    const rewriteIdx = stgGw.indexOf('rewrite ^/__staging_otp$ /webhook break;');
+    assert.ok(setIdx !== -1 && rewriteIdx !== -1 && setIdx < rewriteIdx, 'set $staging_otp_upstream must precede rewrite ... break');
     assert.doesNotMatch(stgGw, /admin\/otp\/retrieve|9455/);
+
+    const installer = fs.readFileSync(path.join(__dirname, 'setup-staging-otp.sh'), 'utf8');
+    assert.match(installer, /resolve_receiver_image\(\)/);
+    assert.match(installer, /install\)\s+[\s\S]*?resolve_receiver_image false/);
+    assert.match(installer, /retrieve\)\s+[\s\S]*?resolve_receiver_image true/);
+    assert.match(installer, /status\)\s+[\s\S]*?resolve_receiver_image true/);
+    const removeBlock = installer.match(/remove\)\s+([\s\S]*?);;/);
+    assert.ok(removeBlock, 'remove block missing');
+    assert.match(removeBlock[1], /resolve_receiver_image true/);
+    assert.doesNotMatch(removeBlock[1], /down\s+--remove-orphans\s*\|\|\s*true/);
+    assert.match(removeBlock[1], /if ! docker compose -p "\$PROJECT" -f "\$COMPOSE_FILE" down --remove-orphans; then[\s\S]*?exit 1[\s\S]*?fi[\s\S]*?rm -f/);
 
     const prdGw = fs.readFileSync(path.join(tmpProd, 'gateway.vps.conf'), 'utf8');
     const prdCompose = fs.readFileSync(path.join(tmpProd, 'compose.vps.json'), 'utf8');
