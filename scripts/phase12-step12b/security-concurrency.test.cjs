@@ -277,18 +277,21 @@ test('Task 6 (MongoDB): Razorpay wallet top-up, DB uniqueness, concurrent settle
   const { issueTokenPair: issueAdminTokens } = require('../../website/backend/src/utils/tokens');
 
   const orig = {
+    onlinePay: env.onlinePaymentsEnabled,
     rzpId: env.razorpayKeyId,
     rzpSecret: env.razorpayKeySecret,
     rzpWebhook: env.razorpayWebhookSecret,
     fetch: global.fetch,
   };
   t.after(() => {
+    env.onlinePaymentsEnabled = orig.onlinePay;
     env.razorpayKeyId = orig.rzpId;
     env.razorpayKeySecret = orig.rzpSecret;
     env.razorpayWebhookSecret = orig.rzpWebhook;
     global.fetch = orig.fetch;
   });
 
+  env.onlinePaymentsEnabled = true;
   env.razorpayKeyId = 'rzp_test_step12b';
   env.razorpayKeySecret = 'rzp_secret_step12b_123456';
   env.razorpayWebhookSecret = 'whsec_step12b_123456';
