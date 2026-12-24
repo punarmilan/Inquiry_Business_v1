@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Root-only provisioning helper for the isolated STAGING-ONLY OTP receiver (`ie-staging-otp`).
+# Never touches production, never prints secrets, never modifies databases.
+#
+# Usage:
+#   sudo bash setup-staging-otp.sh install "+919000000001,+919000000002"
+#   sudo bash setup-staging-otp.sh retrieve "+919000000001"
+#   sudo bash setup-staging-otp.sh status
+#   sudo bash setup-staging-otp.sh remove
+set -euo pipefail
+umask 077
+
+MODE="${1:-}"
+[[ "$(id -u)" -eq 0 ]] || { echo "ERROR: Run as root." >&2; exit 1; }
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+STAGING_DIR="/etc/inquiry/staging"
+RUNTIME_ENV="$STAGING_DIR/runtime.env"
+COMPOSE_FILE="$SCRIPT_DIR/staging-otp-compose.yml"
+RECEIVER_FILE="$SCRIPT_DIR/staging-otp-receiver.cjs"
+PROJECT="ie-staging-otp"
+
+verify_staging_isolation() {
+  [[ -d "$STAGING_DIR" && ! -L "$STAGING_DIR" && "$(stat -c '%u:%g %a' "$STAGING_DIR")" == "0:0 700" ]] || {
+    echo "ERROR: $STAGING_DIR must be a non-symlink directory owned by 0:0 with mode 700." >&2; exit 1;
+  }
+  [[ -f "$RUNTIME_ENV" && ! -L "$RUNTIME_ENV" ]] || { echo "ERROR: Missing or symlinked $RUNTIME_ENV" >&2; exit 1; }
+  docker inspect ie-staging-mobile-backend-1 >/dev/null 2>&1 || { echo "ERROR: ie-staging-mobile-backend-1 not running" >&2; exit 1; }
+
+  # Fail closed if staging backend is not strictly isolated to staging-mongodb/inquiryexperts_staging.
+  docker exec ie-staging-mobile-backend-1 node -e '
+    const db = new URL(process.env.MONGO_URI || "");
+    if (db.protocol !== "mongodb:" || db.hostname !== "staging-mongodb" || db.pathname !== "/inquiryexperts_staging") {
+      throw new Error("DB isolation check failed");
+    }
+    if (String(process.env.OTP_DELIVERY_PROVIDER || "").toLowerCase() !== "webhook") {
+      throw new Error("OTP_DELIVERY_PROVIDER must be webhook");
+    }
+    if (String(process.env.OTP_DEV_RESPONSE_ENABLED || "false").toLowerCase() === "true") {
+      throw new Error("OTP_DEV_RESPONSE_ENABLED must be false");
+    }
+    if (String(process.env.DREAMZ_SMS_ENABLED || "false").toLowerCase() === "true") {
+      throw new Error("DREAMZ_SMS_ENABLED must be false");
+    }
+    if (/^rzp_live_/i.test(String(process.env.RAZORPAY_KEY_ID || ""))) {
+      throw new Error("Live Razorpay key detected in staging");
+    }
+  '
+  docker network inspect ie-staging_inquiryexperts-net >/dev/null 2>&1 || {
+    echo "ERROR: Expected network ie-staging_inquiryexperts-net missing" >&2; exit 1;
+  }
+}
+
+case "$MODE" in
+  install)
+    ALLOWLIST="${2:-}"
+    [[ -n "$ALLOWLIST" ]] || { echo "Usage: $0 install <comma-separated-authorized-test-phones-or-emails>" >&2; exit 64; }
+    [[ -f "$COMPOSE_FILE" && ! -L "$COMPOSE_FILE" && -f "$RECEIVER_FILE" && ! -L "$RECEIVER_FILE" ]] || {
+      echo "ERROR: Missing or symlinked compose/receiver file next to installer." >&2; exit 1;
+    }
+    verify_staging_isolation
+
+    WEBHOOK_SECRET=$(awk -F= '$1=="OTP_WEBHOOK_SECRET"{sub(/^[^=]*=/,""); print; exit}' "$RUNTIME_ENV")
+    [[ ${#WEBHOOK_SECRET} -ge 32 ]] || {
+      echo "ERROR: OTP_WEBHOOK_SECRET in $RUNTIME_ENV must be at least 32 chars." >&2
+      exit 1
+    }
+    for f in otp-webhook-secret otp-admin-token otp-allowed-identifiers; do
+      [[ ! -L "$STAGING_DIR/$f" ]] || { echo "ERROR: Refusing symlink at $STAGING_DIR/$f" >&2; exit 1; }
+    done
+    printf '%s\n' "$WEBHOOK_SECRET" > "$STAGING_DIR/otp-webhook-secret"
+    if [[ ! -s "$STAGING_DIR/otp-admin-token" ]]; then
+      openssl rand -hex 32 > "$STAGING_DIR/otp-admin-token"
+    fi
+    ADMIN_TOKEN=$(<"$STAGING_DIR/otp-admin-token")
+    [[ ${#ADMIN_TOKEN} -ge 32 && "$ADMIN_TOKEN" != "$WEBHOOK_SECRET" ]] || {
+      echo "ERROR: otp-admin-token invalid or collides with OTP_WEBHOOK_SECRET." >&2
+      exit 1
+    }
+    printf '%s\n' "$ALLOWLIST" > "$STAGING_DIR/otp-allowed-identifiers"
+
+    # Container runs as UID 1000 (node) inside 0700 root:root /etc/inquiry/staging.
+    chown 1000:1000 "$STAGING_DIR/otp-webhook-secret" "$STAGING_DIR/otp-admin-token" "$STAGING_DIR/otp-allowed-identifiers"
+    chmod 0400 "$STAGING_DIR/otp-webhook-secret" "$STAGING_DIR/otp-admin-token" "$STAGING_DIR/otp-allowed-identifiers"
+    for f in otp-webhook-secret otp-admin-token otp-allowed-identifiers; do
+      [[ "$(stat -c '%u:%g %a' "$STAGING_DIR/$f")" == "1000:1000 400" ]] || {
+        echo "ERROR: Unexpected permissions on $STAGING_DIR/$f" >&2; exit 1;
+      }
+    done
+
+    STAGING_OTP_IMAGE=$(docker inspect --format '{{.Config.Image}}' ie-staging-mobile-backend-1)
+    [[ "$STAGING_OTP_IMAGE" =~ ^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$ ]] || {
+      echo "ERROR: Staging mobile-backend image must be pinned to an immutable @sha256: digest." >&2
+      exit 1
+    }
+    export STAGING_OTP_IMAGE
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" config --quiet
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" up -d --wait --wait-timeout 60
+
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" exec -T staging-otp-receiver \
+      node -e "fetch('http://127.0.0.1:9455/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+    echo "STAGING_OTP_RECEIVER_READY project=$PROJECT admin_access=container_loopback_docker_exec_only"
+    echo "IMAGE=$STAGING_OTP_IMAGE"
+    ;;
+
+  retrieve)
+    TARGET_ID="${2:-}"
+    [[ -n "$TARGET_ID" ]] || { echo "Usage: $0 retrieve <authorized-test-phone-or-email>" >&2; exit 64; }
+    verify_staging_isolation
+    # Pass identifier via stdin JSON and read bearer token strictly inside the container (never on CLI/env/logs).
+    printf '{"identifier":%s}' "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$TARGET_ID")" | \
+      docker compose -p "$PROJECT" -f "$COMPOSE_FILE" exec -T staging-otp-receiver node -e '
+        const fs = require("node:fs");
+        let raw = "";
+        process.stdin.on("data", (c) => { raw += c; });
+        process.stdin.on("end", async () => {
+          const token = fs.readFileSync("/run/staging-otp/otp-admin-token", "utf8").trim();
+          const res = await fetch("http://127.0.0.1:9455/admin/otp/retrieve", {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: "Bearer " + token },
+            body: raw,
+          });
+          const text = await res.text();
+          (res.ok ? process.stdout : process.stderr).write(text + "\n");
+          process.exit(res.ok ? 0 : 1);
+        });
+      '
+    ;;
+
+  status)
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" ps
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" exec -T staging-otp-receiver \
+      node -e "fetch('http://127.0.0.1:9455/health').then(async r=>{console.log(await r.text());process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"
+    ;;
+
+  remove)
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" down --remove-orphans || true
+    rm -f "$STAGING_DIR/otp-webhook-secret" "$STAGING_DIR/otp-admin-token" "$STAGING_DIR/otp-allowed-identifiers"
+    echo "STAGING_OTP_RECEIVER_REMOVED"
+    ;;
+
+  *)
+    echo "Usage: $0 install <allowlist> | retrieve <identifier> | status | remove" >&2
+    exit 64
+    ;;
+esac

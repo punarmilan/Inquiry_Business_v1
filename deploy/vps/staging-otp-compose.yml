@@ -1,0 +1,57 @@
+# Standalone STAGING-ONLY OTP receiver Compose project (-p ie-staging-otp).
+# Separate project ensures `ie-release staging --remove-orphans` never removes it,
+# and production (`ie-production`) can never attach or enable it.
+# Reuses the already-approved staging mobile-backend Node 22 image (zero extra image pulls).
+name: ie-staging-otp
+
+services:
+  staging-otp-receiver:
+    image: "${STAGING_OTP_IMAGE:?Set STAGING_OTP_IMAGE to the approved staging mobile-backend digest}"
+    command: ["node", "/opt/staging-otp/staging-otp-receiver.cjs"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 48m
+    cpus: 0.10
+    environment:
+      APP_ENV: staging
+      NODE_ENV: staging
+      STAGING_OTP_RECEIVER_ENABLED: "true"
+      STAGING_OTP_INGEST_HOST: "0.0.0.0"
+      STAGING_OTP_INGEST_PORT: "8455"
+      # Strictly container-loopback only: unreachable from host ports, public internet,
+      # Nginx, and every other container on ie-staging_inquiryexperts-net.
+      STAGING_OTP_ADMIN_HOST: "127.0.0.1"
+      STAGING_OTP_ADMIN_PORT: "9455"
+      STAGING_OTP_MAX_TTL_SECONDS: "${STAGING_OTP_MAX_TTL_SECONDS:-300}"
+      OTP_WEBHOOK_SECRET_FILE: /run/staging-otp/otp-webhook-secret
+      STAGING_OTP_ADMIN_TOKEN_FILE: /run/staging-otp/otp-admin-token
+      STAGING_OTP_ALLOWED_IDENTIFIERS_FILE: /run/staging-otp/otp-allowed-identifiers
+    # Intentionally NO published `ports:` — admin retrieval runs solely via root `docker exec`.
+    volumes:
+      - ./staging-otp-receiver.cjs:/opt/staging-otp/staging-otp-receiver.cjs:ro
+      - /etc/inquiry/staging/otp-webhook-secret:/run/staging-otp/otp-webhook-secret:ro
+      - /etc/inquiry/staging/otp-admin-token:/run/staging-otp/otp-admin-token:ro
+      - /etc/inquiry/staging/otp-allowed-identifiers:/run/staging-otp/otp-allowed-identifiers:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8455/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: local
+      options:
+        max-size: "2m"
+        max-file: "2"
+    networks:
+      ie-staging-app:
+        aliases:
+          - staging-otp-receiver
+
+networks:
+  ie-staging-app:
+    external: true
+    name: ie-staging_inquiryexperts-net

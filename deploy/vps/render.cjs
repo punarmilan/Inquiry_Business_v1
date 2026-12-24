@@ -405,8 +405,19 @@ if (stage === 'staging') {
 
         location = /__staging_otp {
             access_log off;
-            default_type application/json;
-            return 200 '{"ok":true,"sink":"staging-test"}';
+            client_max_body_size 4k;
+            limit_except POST { deny all; }
+            rewrite ^/__staging_otp$ /webhook break;
+            set $staging_otp_upstream http://staging-otp-receiver:8455;
+            proxy_pass $staging_otp_upstream;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header Authorization $http_authorization;
+            proxy_set_header Content-Type $content_type;
+            proxy_connect_timeout 3s;
+            proxy_send_timeout 5s;
+            proxy_read_timeout 5s;
         }
 
         location /api/ {
