@@ -11,6 +11,7 @@ const ServiceBooking = require('../models/ServiceBooking');
 const Worker = require('../models/Worker');
 const Payment = require('../models/Payment');
 const ProviderApplication = require('../models/ProviderApplication');
+const PlanOfferInquiry = require('../models/PlanOfferInquiry');
 const asyncHandler = require('../utils/asyncHandler');
 const env = require('../config/env');
 
@@ -117,7 +118,7 @@ const readStats = async (compareDays) => {
   const [
     prevUsers, prevCities, prevBusinesses, prevActiveOffers, prevPendingOffers,
     prevSubscriptions, prevBookings, prevWorkers, prevRevenue,
-    pendingProviderApplications, pendingReports, pendingBusinessVerifications,
+    pendingProviderApplications, pendingReports, pendingBusinessVerifications, pendingInquiries,
   ] = await Promise.all([
     User.countDocuments({ createdAt: { $lt: since } }),
     City.countDocuments({ isActive: true, createdAt: { $lt: since } }),
@@ -131,6 +132,7 @@ const readStats = async (compareDays) => {
     ProviderApplication.countDocuments({ status: 'pending' }),
     Report.countDocuments({ status: 'pending' }),
     Business.countDocuments({ isActive: true, verificationStatus: 'pending' }),
+    PlanOfferInquiry.countDocuments({ status: { $in: ['new', 'contacted', 'payment_pending', 'payment_verified'] } }),
   ]);
 
   return {
@@ -158,7 +160,7 @@ const readStats = async (compareDays) => {
       activeWorkers: prevWorkers,
       totalRevenue: prevRevenue,
     },
-    attention: { pendingOffers, pendingProviderApplications, pendingReports, pendingBusinessVerifications },
+    attention: { pendingOffers, pendingProviderApplications, pendingReports, pendingBusinessVerifications, pendingInquiries },
   };
 };
 

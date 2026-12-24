@@ -17,6 +17,7 @@ import type {
   OfferTemplate,
   PaginatedResponse,
   Plan,
+  PlanOfferInquiry,
   ServiceBooking,
   ServiceCategory,
   ServiceProvider,
@@ -1290,6 +1291,38 @@ export interface BackendPayment {
 
 export const listMyPayments = (accessToken: string) =>
   request<{ success: true; data: BackendPayment[] }>('/payments/mine', { accessToken });
+
+export interface CreateInquiryPayload {
+  inquiryType?: 'subscription_plan' | 'offer_posting' | 'featured_offer';
+  businessId: string;
+  planId?: string | null;
+  offerId?: string | null;
+  contactName?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  whatsapp?: string;
+  note?: string;
+  idempotencyKey?: string;
+}
+
+export const createInquiry = (accessToken: string, payload: CreateInquiryPayload) =>
+  request<{ success: true; deduplicated?: boolean; inquiry: PlanOfferInquiry }>('/inquiries', {
+    method: 'POST',
+    accessToken,
+    body: payload,
+  });
+
+export const listMyInquiries = (
+  accessToken: string,
+  query: { businessId?: string; status?: string; limit?: number; cursor?: string } = {}
+) =>
+  request<{ success: true; data: PlanOfferInquiry[]; pagination: { hasMore: boolean; nextCursor: string | null; limit: number } }>(
+    '/inquiries/mine',
+    { accessToken, query: { paginationMode: 'cursor', limit: 20, ...query }, silent: true }
+  );
+
+export const getMyInquiry = (accessToken: string, inquiryId: string) =>
+  request<{ success: true; inquiry: PlanOfferInquiry }>(`/inquiries/${inquiryId}`, { accessToken });
 
 export const listServiceProviders = (cityId: string, categoryId?: string, locality = '') =>
   request<{ success: true; data: ServiceProvider[] }>('/services/providers', {

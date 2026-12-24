@@ -62,7 +62,7 @@ const createOrReuseRazorpayOrder = async ({ type, user, identity, amount, orderP
   const amountPaise = razorpay.toPaise(amount);
   const baseRecord = { orderId, user, type, amount, ...identity, ...extraFields };
 
-  if (!razorpay.isConfigured() || amountPaise < razorpay.MIN_AMOUNT_PAISE) {
+  if (!env.onlinePaymentsEnabled || !razorpay.isConfigured() || amountPaise < razorpay.MIN_AMOUNT_PAISE) {
     const payment = await Payment.create({ ...baseRecord, provider: 'manual', status: 'pending_verification' });
     return {
       payment,
@@ -159,22 +159,12 @@ const createSubscriptionOrder = asyncHandler(async (req, res) => {
     const { payment, subscription } = await activateFreePlan({ plan, business, userId: req.user._id, io: req.app.get('io') });
     return res.status(201).json({ success: true, payment, subscription, activated: true });
   }
-  if (await isPlanPurchasesOnHold()) {
-    throw new ApiError(403, 'Paid plan purchases are currently on hold. Please activate an available free plan instead.', 'PLAN_PURCHASES_ON_HOLD');
-  }
-
-  const result = await createOrReuseRazorpayOrder({
-    type: 'subscription',
-    user: req.user._id,
-    // The amount always comes from the plan, never from the client.
-    identity: { business: business._id, plan: plan._id },
-    amount: plan.price,
-    orderPrefix: 'SUB',
-    method: req.body.method,
-    notes: { planCode: plan.code, businessId: String(business._id), userId: String(req.user._id) },
-    extraFields: { planSnapshot: planSnapshotOf(plan) },
-  });
-  res.status(result.created ? 201 : 200).json({ success: true, payment: result.payment, checkout: result.checkout, razorpay: result.razorpay, paymentInstructions: result.paymentInstructions });
+  // Paid subscription plans use the offline admin inquiry workflow instead of online checkout.
+  throw new ApiError(
+    403,
+    'Online checkout is disabled for paid subscription plans. Please send an inquiry to Admin for offline payment and activation.',
+    'ONLINE_PAYMENT_DISABLED'
+  );
 });
 
 const sendResultPage = (res, status, { tone, title, message, paymentId }) => {
@@ -335,6 +325,9 @@ const createWalletTopupOrder = asyncHandler(async (req, res) => {
   if (req.user.wallet?.status !== 'verified') {
     throw new ApiError(422, 'Wallet setup must be approved before topping up', 'WALLET_NOT_VERIFIED');
   }
+  if (!env.onlinePaymentsEnabled) {
+    throw new ApiError(503, 'Online payments are currently disabled for wallet top-up.', 'ONLINE_PAYMENTS_DISABLED');
+  }
   if (!razorpay.isConfigured()) {
     throw new ApiError(503, 'Online payment gateway is required for wallet top-up', 'RAZORPAY_NOT_CONFIGURED');
   }
@@ -415,19 +408,11 @@ const retryPayment = asyncHandler(async (req, res) => {
       const { payment: freePayment, subscription } = await activateFreePlan({ plan, business, userId: req.user._id, io: req.app.get('io') });
       return res.status(201).json({ success: true, payment: freePayment, subscription, activated: true });
     }
-    if (await isPlanPurchasesOnHold()) {
-      throw new ApiError(403, 'Paid plan purchases are currently on hold. Please activate an available free plan instead.', 'PLAN_PURCHASES_ON_HOLD');
-    }
-    result = await createOrReuseRazorpayOrder({
-      type: 'subscription',
-      user: req.user._id,
-      identity: { business: business._id, plan: plan._id },
-      amount: plan.price,
-      orderPrefix: 'SUB',
-      method,
-      notes: { planCode: plan.code, businessId: String(business._id), userId: String(req.user._id) },
-      extraFields: { planSnapshot: planSnapshotOf(plan) },
-    });
+    throw new ApiError(
+      403,
+      'Online checkout is disabled for paid subscription plans. Please send an inquiry to Admin for offline payment and activation.',
+      'ONLINE_PAYMENT_DISABLED'
+    );
   } else if (payment.type === 'service') {
     const booking = await ServiceBooking.findOne({ _id: payment.booking, customer: req.user._id });
     if (!booking) throw new ApiError(404, 'The booking for this payment no longer exists', 'PAYMENT_SOURCE_NOT_FOUND');

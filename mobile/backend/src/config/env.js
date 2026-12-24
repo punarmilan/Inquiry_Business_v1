@@ -232,6 +232,9 @@ module.exports = {
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim() || '',
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY?.trim() || '',
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET?.trim() || '',
+  // Online payment gateway flag (default false = offline inquiry workflow for plans & offers).
+  // When false, Razorpay credentials are optional and paid plan online checkout is blocked.
+  onlinePaymentsEnabled: parseBoolean(process.env.ONLINE_PAYMENTS_ENABLED, false),
   // Plan + service payments. The key id is public (sent to checkout); the secret never leaves the server.
   razorpayKeyId: process.env.RAZORPAY_KEY_ID?.trim() || '',
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET?.trim() || '',
@@ -291,9 +294,12 @@ const assertProductionReadiness = (envVars = process.env) => {
     throw new Error('Production requires Redis authentication (REDIS_PASSWORD or REDIS_URL credentials)');
   }
 
-  for (const key of ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']) {
-    if (!envVars[key]?.trim()) {
-      throw new Error(`Production requires ${key}`);
+  const onlinePaymentsEnabled = parseBoolean(envVars.ONLINE_PAYMENTS_ENABLED, false);
+  if (onlinePaymentsEnabled) {
+    for (const key of ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']) {
+      if (!envVars[key]?.trim()) {
+        throw new Error(`Production requires ${key} when ONLINE_PAYMENTS_ENABLED=true`);
+      }
     }
   }
 

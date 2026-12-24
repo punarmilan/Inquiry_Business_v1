@@ -8,6 +8,8 @@ const homeShowcase = require('../controllers/homeShowcaseController');
 const homeShowcaseSchemas = require('../validators/homeShowcase.validator');
 const providerImport = require('../controllers/providerImportController');
 const providerImportUpload = require('../middleware/providerImportUpload');
+const inquiryController = require('../controllers/inquiryController');
+const inquirySchemas = require('../validators/inquiry.validator');
 
 const router = express.Router();
 router.get('/template-assets/:id', controller.getTemplateAsset);
@@ -61,5 +63,12 @@ router.post('/commerce-payments/:id/verify', requireAdminRole('admin', 'super-ad
 router.post('/commerce-payments/:id/decline', requireAdminRole('admin', 'super-admin'), validate(schemas.declinePayment), controller.declinePayment);
 router.post('/commerce-payments/:id/refund', requireAdminRole('admin', 'super-admin'), validate(schemas.refundPayment), controller.refundPayment);
 router.delete('/commerce-payments/:id', requireAdminRole('admin', 'super-admin'), validate(schemas.deleteById), controller.deletePayment);
+router.get('/inquiries/summary', inquiryController.getInquirySummary);
+router.get('/inquiries', validate(inquirySchemas.listInquiries), inquiryController.listInquiries);
+router.get('/inquiries/:id', validate(inquirySchemas.idParams), inquiryController.getInquiry);
+router.patch('/inquiries/:id/status', requireAdminRole('admin', 'super-admin'), validate(inquirySchemas.updateInquiryStatus), inquiryController.updateInquiryStatus);
+router.post('/inquiries/:id/verify-payment', requireAdminRole('admin', 'super-admin'), validate(inquirySchemas.verifyOfflinePayment), inquiryController.verifyOfflinePayment);
+router.post('/inquiries/:id/activate', requireAdminRole('admin', 'super-admin'), validate(inquirySchemas.activateInquiry), inquiryController.activateInquiry);
+router.post('/inquiries/:id/reject', requireAdminRole('admin', 'super-admin'), validate(inquirySchemas.rejectInquiry), inquiryController.rejectInquiry);
 
 module.exports = router;

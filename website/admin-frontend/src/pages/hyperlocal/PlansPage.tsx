@@ -207,13 +207,13 @@ export const PlansPage = () => {
               <span className="font-semibold text-sm">Paid Plan Purchases</span>
               <StatusBadge status={purchasesOnHold ? 'pending' : 'active'} />
               <span className="text-xs font-medium text-muted-foreground">
-                {purchasesOnHold ? 'On Hold (Free mode)' : 'Active (Razorpay + Free)'}
+                {purchasesOnHold ? 'On Hold (Free mode)' : 'Offline Inquiry + Free mode'}
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
               {purchasesOnHold
-                ? 'Paid plans are hidden and checkout is paused in the app. Businesses can only activate free (₹0) plans without payment.'
-                : 'Both paid plans (Razorpay checkout) and free (₹0) plans are available in the app. Hold purchases anytime without deleting paid plans.'}
+                ? 'Paid plans are hidden and only free (₹0) plans are available in the app.'
+                : 'Paid plans use the Send Inquiry to Admin workflow (offline payment & manual activation). Free (₹0) plans activate instantly.'}
             </p>
             {purchasesOnHold && activeFreePlansCount === 0 && (
               <p className="text-xs font-medium text-amber-600">

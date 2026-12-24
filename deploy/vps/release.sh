@@ -128,10 +128,14 @@ with open(path, encoding="utf-8") as f:
 if kv.get("OTP_DEV_RESPONSE_ENABLED", "false").strip().lower() == "true":
     raise SystemExit("BLOCKED: OTP_DEV_RESPONSE_ENABLED must never be true in staging or production.")
 
+online_payments = kv.get("ONLINE_PAYMENTS_ENABLED", "false").strip().lower() == "true"
 rzp_mode = kv.get("RAZORPAY_MODE", "test").strip().lower()
 rzp_key = kv.get("RAZORPAY_KEY_ID", "").strip()
-if rzp_mode == "test" and not re.match(r"^rzp_test_[A-Za-z0-9]+$", rzp_key):
-    raise SystemExit("BLOCKED: RAZORPAY_KEY_ID must be a Test Mode key (rzp_test_*) while RAZORPAY_MODE=test.")
+if online_payments:
+    if rzp_mode == "test" and not re.match(r"^rzp_test_[A-Za-z0-9]+$", rzp_key):
+        raise SystemExit("BLOCKED: RAZORPAY_KEY_ID must be a Test Mode key (rzp_test_*) while ONLINE_PAYMENTS_ENABLED=true and RAZORPAY_MODE=test.")
+    if rzp_mode == "live" and not re.match(r"^rzp_live_[A-Za-z0-9]+$", rzp_key):
+        raise SystemExit("BLOCKED: RAZORPAY_KEY_ID must be a Live Mode key (rzp_live_*) while ONLINE_PAYMENTS_ENABLED=true and RAZORPAY_MODE=live.")
 
 provider = kv.get("OTP_DELIVERY_PROVIDER", "").strip().lower()
 if stage == "staging":
@@ -145,8 +149,11 @@ if stage == "staging":
     if kv.get("DREAMZ_SMS_ENABLED", "false").strip().lower() == "true":
         raise SystemExit("BLOCKED: DREAMZ_SMS_ENABLED must remain false in staging.")
 else:
-    for req in ("MONGO_URI", "MOBILE_JWT_ACCESS_SECRET", "MOBILE_JWT_REFRESH_SECRET", "MOBILE_OTP_PEPPER",
-                "WEB_JWT_ACCESS_SECRET", "WEB_JWT_REFRESH_SECRET", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"):
+    req_prod = ["MONGO_URI", "MOBILE_JWT_ACCESS_SECRET", "MOBILE_JWT_REFRESH_SECRET", "MOBILE_OTP_PEPPER",
+                "WEB_JWT_ACCESS_SECRET", "WEB_JWT_REFRESH_SECRET"]
+    if online_payments:
+        req_prod += ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"]
+    for req in req_prod:
         if not kv.get(req, "").strip():
             raise SystemExit(f"BLOCKED: Missing mandatory production variable: {req}")
     if provider == "msg91":
@@ -174,7 +181,7 @@ else:
             raise SystemExit("BLOCKED: DREAMZ_SMS_APP_HASH must be 11-char base64.")
     else:
         raise SystemExit(f"BLOCKED: No functional production OTP_DELIVERY_PROVIDER configured (got '{provider or 'MISSING'}').")
-print(f"  OK: Runtime safety validation passed for {stage} (otp_provider={provider}, razorpay_mode={rzp_mode}).")
+print(f"  OK: Runtime safety validation passed for {stage} (otp_provider={provider}, online_payments={'enabled' if online_payments else 'disabled'}, razorpay_mode={rzp_mode}).")
 PY
 
 dc() { docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json "$@"; }

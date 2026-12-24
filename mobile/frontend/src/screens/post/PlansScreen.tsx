@@ -8,8 +8,8 @@ import { ScreenContainer } from '../../components/ScreenContainer';
 import { PlansSkeleton } from '../../components/SkeletonPresets';
 import { Button } from '../../components/Button';
 import { PlanPaymentSheet } from '../../components/PlanPaymentSheet';
-import { listMyBusinesses, listPlans } from '../../services/api';
-import type { Business, Plan, Subscription } from '../../types/hyperlocal';
+import { listMyBusinesses, listMyInquiries, listPlans } from '../../services/api';
+import type { Business, InquiryStatus, Plan, PlanOfferInquiry, Subscription } from '../../types/hyperlocal';
 import { useApp } from '../../context/AppContext';
 import { theme, createThemedStyles } from '../../theme';
 import {
@@ -21,31 +21,40 @@ import {
   subscriptionPlanName,
 } from '../../utils/subscription';
 
+const INQUIRY_STATUS_META: Record<InquiryStatus, { label: string; color: string }> = {
+  new: { label: 'New', color: theme.colors.primary },
+  contacted: { label: 'Contacted', color: theme.colors.secondary },
+  payment_pending: { label: 'Payment Pending', color: theme.colors.warning },
+  payment_verified: { label: 'Payment Verified', color: theme.colors.success },
+  activated: { label: 'Activated', color: theme.colors.success },
+  rejected: { label: 'Rejected', color: theme.colors.danger },
+};
+
 export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
   const appearance = useUIPage('plans');
   const { accessToken, refreshBusinesses } = useApp();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [purchasesOnHold, setPurchasesOnHold] = useState(false);
   const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [inquiries, setInquiries] = useState<PlanOfferInquiry[]>([]);
   const [selectedBusiness, setSelectedBusiness] = useState(route.params?.businessId || '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  // Tapping a plan opens the payment sheet (UPI / card / netbanking). The plan is kept
-  // separately from `visible` so its content does not vanish during the close animation.
   const [sheet, setSheet] = useState<{ plan: Plan | null; visible: boolean }>({ plan: null, visible: false });
 
-  // `silent` refreshes in the background (no spinner), e.g. right after a purchase.
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const [plansResponse, businessResponse] = await Promise.all([
+      const [plansResponse, businessResponse, inquiriesResponse] = await Promise.all([
         listPlans(),
         accessToken ? listMyBusinesses(accessToken) : Promise.resolve({ data: [] } as any),
+        accessToken ? listMyInquiries(accessToken, { limit: 15 }).catch(() => ({ data: [] as PlanOfferInquiry[] })) : Promise.resolve({ data: [] as PlanOfferInquiry[] }),
       ]);
       setPlans(plansResponse.data);
       setPurchasesOnHold(Boolean(plansResponse.purchasesOnHold));
       setBusinesses(businessResponse.data);
+      setInquiries(inquiriesResponse.data || []);
       setSelectedBusiness((current: string) => current || businessResponse.data[0]?._id || '');
     } catch (loadError: any) {
       setPlans([]);
@@ -77,6 +86,11 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
   const currentPlanId = subscriptionPlanId(currentSubscription);
   const currentPlanName = subscriptionPlanName(currentSubscription);
 
+  const businessInquiries = inquiries.filter((inq) => {
+    const bizId = typeof inq.business === 'string' ? inq.business : inq.business?._id;
+    return !selectedBusiness || bizId === selectedBusiness;
+  });
+
   return (
     <ScreenContainer dynamicBackgroundColor={appearance.backgroundColor}>
       <View style={[styles.top, appearance.header]}>
@@ -92,7 +106,7 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
         <Text style={styles.subheading}>
           {purchasesOnHold
             ? 'Paid plan purchases are currently on hold. Activate an available free plan below to start posting offers.'
-            : 'Prices and quotas are managed by InquiryExperts Admin.'}
+            : 'Free plans activate instantly. For paid plans, send an inquiry to Admin for offline payment and activation.'}
         </Text>
 
         {purchasesOnHold ? (
@@ -145,10 +159,36 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
           )
         ) : null}
 
+        {!loading && !error && businessInquiries.length > 0 ? (
+          <View style={styles.inquiriesBox}>
+            <Text style={styles.inquiriesHeading}>Your plan & offer inquiries</Text>
+            {businessInquiries.slice(0, 5).map((inq) => {
+              const meta = INQUIRY_STATUS_META[inq.status] || { label: inq.status, color: theme.colors.textSecondary };
+              const planLabel = inq.planSnapshot?.name || (typeof inq.plan === 'object' && inq.plan?.name) || 'Offer Inquiry';
+              return (
+                <View key={inq._id} style={styles.inquiryRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.inquiryTitle}>{planLabel} · ₹{Number(inq.requestedAmount || 0).toLocaleString('en-IN')}</Text>
+                    <Text style={styles.inquiryCode}>{inq.inquiryCode} · {formatPlanDate(inq.createdAt)}</Text>
+                    {inq.status === 'rejected' && inq.rejectionReason ? (
+                      <Text style={styles.inquiryReject}>Reason: {inq.rejectionReason}</Text>
+                    ) : null}
+                  </View>
+                  <Text style={[styles.inquiryStatus, { color: meta.color, borderColor: meta.color }]}>{meta.label}</Text>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
         {!loading && !error
           ? plans.map((plan, index) => {
               const isCurrent = currentPlanId === plan._id;
               const isFree = Number(plan.price) === 0;
+              const hasOpenInquiry = businessInquiries.some((inq) => {
+                const pid = typeof inq.plan === 'string' ? inq.plan : inq.plan?._id;
+                return pid === plan._id && ['new', 'contacted', 'payment_pending', 'payment_verified'].includes(inq.status);
+              });
               return (
               <View key={plan._id} style={[styles.card, appearance.card, appearance.option('planLayout') === 'compact' && { padding: 12, marginBottom: 10 }, index === 1 && !isCurrent && styles.featured, isCurrent && styles.currentPlanBorder]}>
                 {isCurrent ? <Text style={styles.currentTag}>CURRENT PLAN</Text> : isFree ? <Text style={styles.freeTag}>FREE PLAN</Text> : index === 1 && <Text style={styles.popular}>POPULAR</Text>}
@@ -179,10 +219,10 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
                       ? 'Current plan'
                       : isFree
                         ? currentSubscription ? 'Switch to free plan' : 'Activate Free Plan'
-                        : currentSubscription ? 'Switch to this plan' : 'Choose Plan'
+                        : hasOpenInquiry ? 'Inquiry Sent' : 'Send Inquiry to Admin'
                   }
-                  variant={isCurrent ? 'outline' : 'primary'}
-                  disabled={isCurrent}
+                  variant={isCurrent || hasOpenInquiry ? 'outline' : 'primary'}
+                  disabled={isCurrent || hasOpenInquiry}
                   onPress={() => choose(plan)}
                   fullWidth
                   style={styles.button}
@@ -205,7 +245,7 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
 
         {!purchasesOnHold ? (
           <Text style={styles.security}>
-            <MaterialCommunityIcons name="shield-check-outline" size={16} /> Payment success is never trusted from the app. Activation is server verified.
+            <MaterialCommunityIcons name="shield-check-outline" size={16} /> Free plans activate instantly. Paid plans are verified offline and activated by InquiryExperts Admin.
           </Text>
         ) : null}
         <DynamicRenderer pageKey="plans" slot="afterContent" />
@@ -216,12 +256,16 @@ export const PlansScreen: React.FC<any> = ({ route, navigation }) => {
         plan={sheet.plan}
         businessId={selectedBusiness}
         businessName={selectedBusinessName}
+        businessPhone={selectedBusinessRecord?.phone}
+        businessWhatsapp={selectedBusinessRecord?.whatsapp}
+        businessEmail={selectedBusinessRecord?.email}
         replacing={currentSubscription && currentPlanName ? { planName: currentPlanName, endsAt: currentSubscription.endsAt } : null}
-        // As soon as the payment is confirmed, refresh behind the sheet so this screen (and the
-        // rest of the app) already shows the new current plan when the sheet is closed.
         onActivated={() => {
           load(true);
           refreshBusinesses();
+        }}
+        onInquirySubmitted={() => {
+          load(true);
         }}
         onClose={() => setSheet((current) => ({ ...current, visible: false }))}
         onDone={() => setSheet((current) => ({ ...current, visible: false }))}
@@ -519,5 +563,50 @@ const styles = createThemedStyles((c) => ({
     color: c.secondary,
     textAlign: 'center',
     marginTop: 8,
+  },
+  inquiriesBox: {
+    backgroundColor: c.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: c.border,
+    padding: 14,
+    marginBottom: 16,
+    gap: 10,
+  },
+  inquiriesHeading: {
+    ...theme.typography.bodyBold,
+    color: c.text,
+  },
+  inquiryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: c.divider,
+  },
+  inquiryTitle: {
+    ...theme.typography.caption,
+    fontWeight: '700',
+    color: c.text,
+  },
+  inquiryCode: {
+    ...theme.typography.tiny,
+    color: c.textMuted,
+    marginTop: 2,
+  },
+  inquiryReject: {
+    ...theme.typography.tiny,
+    color: c.danger,
+    marginTop: 3,
+  },
+  inquiryStatus: {
+    ...theme.typography.tiny,
+    fontWeight: '800',
+    borderWidth: 1,
+    borderRadius: 99,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    overflow: 'hidden',
   },
 }));

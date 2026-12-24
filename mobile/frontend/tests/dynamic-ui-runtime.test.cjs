@@ -416,10 +416,10 @@ test('category grid variants retain city filters, emergency search and provider 
 
 test('plan presentation sends the exact API plan and business to the existing payment sheet', async () => {
   const plan = { _id: 'plan', name: 'API plan', description: 'Plan description', price: 499, billingPeriod: 'month', offerPostingLimit: 3, maximumActiveOffers: 2, imagesPerOffer: 1, featuredOfferAllowance: 0 };
-  const h = nativeScreen({ api: { listPlans: async () => ({ data: [plan] }), listMyBusinesses: async () => ({ data: [{ _id: 'business', name: 'Shop', verificationStatus: 'verified' }] }) }, options: { planLayout: 'compact' } });
+  const h = nativeScreen({ api: { listPlans: async () => ({ data: [plan] }), listMyBusinesses: async () => ({ data: [{ _id: 'business', name: 'Shop', verificationStatus: 'verified' }] }), listMyInquiries: async () => ({ data: [] }) }, options: { planLayout: 'compact' } });
   const Component = h.load('src/screens/post/PlansScreen').PlansScreen, props = { route: { params: {} }, navigation: { goBack() {} } };
   h.render(Component, props); await tick(); let nodes = elements(h.render(Component, props));
-  nodes.find((node) => node.type === 'Button' && node.props.label === 'Choose Plan').props.onPress();
+  nodes.find((node) => node.type === 'Button' && node.props.label === 'Send Inquiry to Admin').props.onPress();
   const sheet = elements(h.render(Component, props)).find((node) => node.type === 'PaymentSheet');
   assert.equal(sheet.props.plan, plan); assert.equal(sheet.props.plan.price, 499); assert.equal(sheet.props.businessId, 'business'); assert.equal(sheet.props.visible, true);
 });

@@ -252,7 +252,7 @@ async function readOverview({ config = configuration, fetcher = fetch, now = Dat
     instant('sum(rate(inquiry_cache_hits_total[5m])) / clamp_min(sum(rate(inquiry_cache_hits_total[5m]) + rate(inquiry_cache_misses_total[5m])), 0.001)'),
     instant('sum(inquiry_socket_connections)'),
     instant('max(inquiry_redis_enabled{role="socket"})'),
-    instant('min(inquiry_socket_adapter_available)'),
+    instant('min(inquiry_socket_adapter_available{service="mobile-backend"})'),
     instant('sum(inquiry_active_authenticated_users)'),
     instant('sum(inquiry_active_business_accounts)'),
     instant('sum(inquiry_active_authenticated_admins)'),

@@ -35,7 +35,8 @@ def check():
         if uri.port or uri.fragment or not uri.username or not uri.password:
             raise ValueError()
     mobile = services["mobile-backend"]["environment"]
-    if not re.fullmatch(r"rzp_test_[A-Za-z0-9]+", mobile["RAZORPAY_KEY_ID"]):
+    online_payments = str(mobile.get("ONLINE_PAYMENTS_ENABLED", "false")).strip().lower() == "true"
+    if online_payments and not re.fullmatch(r"rzp_test_[A-Za-z0-9]+", mobile["RAZORPAY_KEY_ID"]):
         raise ValueError()
     if mobile["OTP_DELIVERY_PROVIDER"] != "webhook" or mobile["OTP_WEBHOOK_URL"] != otp_url:
         raise ValueError()

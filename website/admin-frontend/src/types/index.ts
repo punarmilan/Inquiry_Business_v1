@@ -256,6 +256,7 @@ export interface DashboardStatsResponse {
     pendingProviderApplications: number;
     pendingReports: number;
     pendingBusinessVerifications: number;
+    pendingInquiries?: number;
   };
 }
 

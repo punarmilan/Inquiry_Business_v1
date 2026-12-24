@@ -577,15 +577,25 @@ test('assertProductionReadiness rejects unsafe production env configs and accept
     TRUST_PROXY: '1',
   };
 
-  assert.doesNotThrow(() => env.assertProductionReadiness(validProd));
-  assert.throws(() => env.assertProductionReadiness({ ...validProd, CORS_ORIGIN: '*' }), /CORS_ORIGIN/i);
-  assert.throws(() => env.assertProductionReadiness({ ...validProd, REDIS_ENABLED: 'false' }), /REDIS_ENABLED/i);
-  assert.throws(() => env.assertProductionReadiness({ ...validProd, REDIS_PASSWORD: '' }), /Redis authentication/i);
-  assert.throws(() => env.assertProductionReadiness({ ...validProd, RAZORPAY_WEBHOOK_SECRET: '' }), /RAZORPAY_WEBHOOK_SECRET/i);
-  assert.throws(() => env.assertProductionReadiness({ ...validProd, OTP_DELIVERY_PROVIDER: '' }), /OTP_DELIVERY_PROVIDER/i);
-  assert.throws(() => env.assertProductionReadiness({ ...validProd, MONITORING_METRICS_TOKEN: '' }), /MONITORING_METRICS_TOKEN/i);
+  // Offline inquiry mode (default): Razorpay credentials are NOT required.
+  assert.doesNotThrow(() => env.assertProductionReadiness({
+    ...validProd,
+    ONLINE_PAYMENTS_ENABLED: 'false',
+    RAZORPAY_KEY_ID: '',
+    RAZORPAY_KEY_SECRET: '',
+    RAZORPAY_WEBHOOK_SECRET: '',
+  }));
+  // Online payment mode explicitly enabled: all three Razorpay credentials ARE required.
+  const onlineProd = { ...validProd, ONLINE_PAYMENTS_ENABLED: 'true' };
+  assert.doesNotThrow(() => env.assertProductionReadiness(onlineProd));
+  assert.throws(() => env.assertProductionReadiness({ ...onlineProd, CORS_ORIGIN: '*' }), /CORS_ORIGIN/i);
+  assert.throws(() => env.assertProductionReadiness({ ...onlineProd, REDIS_ENABLED: 'false' }), /REDIS_ENABLED/i);
+  assert.throws(() => env.assertProductionReadiness({ ...onlineProd, REDIS_PASSWORD: '' }), /Redis authentication/i);
+  assert.throws(() => env.assertProductionReadiness({ ...onlineProd, RAZORPAY_WEBHOOK_SECRET: '' }), /RAZORPAY_WEBHOOK_SECRET/i);
+  assert.throws(() => env.assertProductionReadiness({ ...onlineProd, OTP_DELIVERY_PROVIDER: '' }), /OTP_DELIVERY_PROVIDER/i);
+  assert.throws(() => env.assertProductionReadiness({ ...onlineProd, MONITORING_METRICS_TOKEN: '' }), /MONITORING_METRICS_TOKEN/i);
   assert.throws(
-    () => env.assertProductionReadiness({ ...validProd, MONGO_URI: 'mongodb+srv://x:hospital123@c/db' }),
+    () => env.assertProductionReadiness({ ...onlineProd, MONGO_URI: 'mongodb+srv://x:hospital123@c/db' }),
     /MONGO_URI/i
   );
   assert.equal(otpDeliveryService.isDeliveryConfigured({ ...env, nodeEnv: 'production', otpDeliveryProvider: '' }), false);

@@ -6,6 +6,7 @@ import {
   Buildings,
   CreditCard,
   FileText,
+  ChatCircleText,
   House,
   Image,
   MapPin,
@@ -73,6 +74,7 @@ export const navGroups: NavGroup[] = [
       { to: '/offers', label: 'Offers', description: 'Promotional deals, discounts and moderation queue', icon: Ticket, keywords: 'deals moderation coupons' },
       { to: '/offer-templates', label: 'Offer Templates', description: 'Visual design templates and flyer generators', icon: Image, keywords: 'posters designs banners templates' },
       { to: '/plans', label: 'Subscription Plans', description: 'Tiered pricing plans and membership benefits', icon: CreditCard, keywords: 'pricing subscriptions tiers' },
+      { to: '/inquiries', label: 'Plan & Offer Inquiries', description: 'Offline payment inquiries, verification and activation', icon: ChatCircleText, keywords: 'inquiries offline payment verify activate plan offer' },
     ],
   },
   {
@@ -80,7 +82,7 @@ export const navGroups: NavGroup[] = [
     description: 'Payments and transaction history',
     icon: CreditCard,
     items: [
-      { to: '/payments', label: 'Payments', description: 'Razorpay transactions, settlements and refunds', icon: Wallet, keywords: 'razorpay orders refunds finance' },
+      { to: '/payments', label: 'Payments', description: 'Historical payments, offline records and refunds', icon: Wallet, keywords: 'payments orders refunds history finance' },
     ],
   },
   {

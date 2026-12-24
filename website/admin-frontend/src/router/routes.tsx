@@ -90,6 +90,13 @@ export const router = createBrowserRouter([
             },
           },
           {
+            path: '/inquiries',
+            lazy: async () => {
+              const { InquiriesPage } = await import('@/pages/hyperlocal/InquiriesPage');
+              return { Component: InquiriesPage };
+            },
+          },
+          {
             path: '/offer-templates',
             lazy: async () => {
               const { OfferTemplatesPage } = await import('@/pages/hyperlocal/OfferTemplatesPage');

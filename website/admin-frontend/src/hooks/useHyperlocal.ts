@@ -229,3 +229,51 @@ export const useDeletePayment = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['commerce-payments'] }),
   });
 };
+
+// ---- Plan & Offer Inquiries ----
+export const useInquirySummary = () =>
+  useQuery({ queryKey: ['inquiries', 'summary'], queryFn: api.getInquirySummary, refetchInterval: 60_000 });
+export const useInquiriesList = (filters: object) =>
+  useQuery({ queryKey: ['inquiries', 'list', filters], queryFn: () => api.listInquiries(filters) });
+export const useInquiryDetail = (id: string | null) =>
+  useQuery({ queryKey: ['inquiries', 'detail', id], queryFn: () => api.getInquiry(id!), enabled: Boolean(id) });
+
+const invalidateInquiries = (qc: ReturnType<typeof useQueryClient>) => Promise.all([
+  qc.invalidateQueries({ queryKey: ['inquiries'] }),
+  qc.invalidateQueries({ queryKey: ['dashboard'] }),
+  qc.invalidateQueries({ queryKey: ['commerce-payments'] }),
+  qc.invalidateQueries({ queryKey: ['offers'] }),
+  qc.invalidateQueries({ queryKey: ['businesses'] }),
+]);
+
+export const useUpdateInquiryStatus = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: { status?: 'new' | 'contacted' | 'payment_pending'; adminNotes?: string } }) =>
+      api.updateInquiryStatus(id, payload),
+    onSuccess: () => invalidateInquiries(qc),
+  });
+};
+export const useVerifyInquiryPayment = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: { method: api.OfflinePaymentMethod; reference: string; verifiedAmount: number; note?: string; amountOverrideReason?: string } }) =>
+      api.verifyInquiryPayment(id, payload),
+    onSuccess: () => invalidateInquiries(qc),
+  });
+};
+export const useActivateInquiry = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload?: { note?: string; featuredDays?: number } }) =>
+      api.activateInquiry(id, payload),
+    onSuccess: () => invalidateInquiries(qc),
+  });
+};
+export const useRejectInquiry = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => api.rejectInquiry(id, reason),
+    onSuccess: () => invalidateInquiries(qc),
+  });
+};

@@ -14,6 +14,66 @@ export interface WorkerRecord { _id: string; name: string; phone: string; whatsa
 export interface ProviderApplicationRecord { _id: string; name: string; phone: string; email?: string; city?: CityRecord; categories?: CategoryRecord[]; experienceYears: number; serviceAreas?: string[]; message?: string; status: 'pending' | 'approved' | 'rejected'; rejectionReason?: string; createdAt: string; reviewedAt?: string; approvedWorker?: WorkerRecord; }
 export interface BookingRecord { _id: string; bookingNumber: string; customer?: { name?: string; phone: string }; city?: CityRecord; category?: CategoryRecord; worker?: WorkerRecord; dispatchedProviders?: { provider: string | WorkerRecord; status: string }[]; status: string; paymentStatus: string; scheduledFor: string; priceEstimate: number; finalPrice?: number; address?: string; locality?: string; }
 export interface PaymentRecord { _id: string; orderId: string; type: string; amount: number; status: string; providerPaymentId?: string; failureReason?: string; user?: { name?: string; phone: string }; business?: BusinessRecord; booking?: BookingRecord; createdAt: string; }
+export type InquiryType = 'subscription_plan' | 'offer_posting' | 'featured_offer';
+export type InquiryStatus = 'new' | 'contacted' | 'payment_pending' | 'payment_verified' | 'activated' | 'rejected';
+export type OfflinePaymentMethod = 'cash' | 'upi' | 'bank_transfer' | 'cheque' | 'other';
+export interface InquiryAuditEntry {
+  action: string;
+  fromStatus: string;
+  toStatus: string;
+  actorId?: string | null;
+  actorRole?: string;
+  note?: string;
+  meta?: Record<string, unknown>;
+  at: string;
+}
+export interface PlanOfferInquiryRecord {
+  _id: string;
+  inquiryCode: string;
+  inquiryType: InquiryType;
+  business?: BusinessRecord;
+  owner?: { _id: string; name?: string; phone?: string; email?: string };
+  contactSnapshot: { name: string; phone: string; email?: string; whatsapp?: string; note?: string };
+  plan?: PlanRecord | null;
+  planSnapshot?: { name?: string; code?: string; price?: number; durationDays?: number; billingPeriod?: string } | null;
+  offer?: OfferRecord | null;
+  offerSnapshot?: { title?: string; category?: string; originalPrice?: number; offerPrice?: number } | null;
+  requestedAmount: number;
+  currency: string;
+  status: InquiryStatus;
+  adminNotes: string;
+  offlinePayment?: {
+    method?: string;
+    reference?: string;
+    verifiedAmount?: number | null;
+    verifiedBy?: { _id: string; name?: string; email?: string; role?: string } | null;
+    verifiedAt?: string | null;
+    verificationNote?: string;
+    amountOverrideReason?: string;
+  };
+  activation?: {
+    subscription?: string | null;
+    payment?: string | null;
+    offer?: string | null;
+    activatedBy?: { _id: string; name?: string; email?: string; role?: string } | null;
+    activatedAt?: string | null;
+    startsAt?: string | null;
+    endsAt?: string | null;
+  };
+  rejectionReason?: string;
+  auditLog?: InquiryAuditEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+export interface InquirySummary {
+  new: number;
+  contacted: number;
+  payment_pending: number;
+  payment_verified: number;
+  activated: number;
+  rejected: number;
+  openTotal: number;
+}
 export type TemplateFieldRecord = { key: string; label: string; type: 'text' | 'image' | 'number' | 'color' | 'date' | 'select'; editable: boolean; required: boolean; optional: boolean; maxLength: number; options?: string[]; defaultValue?: string };
 export type TemplateElementType = 'text' | 'image' | 'shape' | 'rectangle' | 'circle' | 'line' | 'button' | 'badge' | 'icon' | 'divider' | 'group';
 export type TemplateElementRecord = { id: string; type: TemplateElementType; key?: string; field?: string; text?: string; content?: string; imageUrl?: string; src?: string; avatarId?: string; position?: { x: number; y: number }; size?: { width: number; height: number }; x: number; y: number; width: number; height: number; zIndex?: number; visible?: boolean; locked?: boolean; color?: string; backgroundColor?: string; fontSize?: number; fontWeight?: string; fontFamily?: string; fontStyle?: 'normal' | 'italic'; letterSpacing?: number; lineHeight?: number; numberOfLines?: number; textAlign?: 'left' | 'center' | 'right'; textAlignVertical?: 'top' | 'center' | 'bottom'; textDecorationLine?: 'none' | 'underline' | 'line-through' | 'underline line-through'; textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize'; borderRadius?: number; borderWidth?: number; borderColor?: string; borderStyle?: 'solid' | 'dotted' | 'dashed'; rotation?: number; opacity?: number; resizeMode?: 'cover' | 'contain' | 'stretch'; editable?: boolean; style?: Record<string, unknown> };
@@ -94,3 +154,14 @@ export const verifyPayment = (id: string, providerPaymentId: string) => client.p
 export const refundPayment = (id: string, reason: string) => client.post(`${base}/commerce-payments/${id}/refund`, { reason }).then((r) => r.data.payment);
 export const declinePayment = (id: string, reason: string) => client.post(`${base}/commerce-payments/${id}/decline`, { reason }).then((r) => r.data.payment);
 export const deletePayment = (id: string) => client.delete(`${base}/commerce-payments/${id}`).then((r) => r.data.payment);
+export const getInquirySummary = () => client.get<{ summary: InquirySummary }>(`${base}/inquiries/summary`).then((r) => r.data.summary);
+export const listInquiries = (params: object = {}) => client.get<Paginated<PlanOfferInquiryRecord>>(`${base}/inquiries`, { params }).then((r) => r.data);
+export const getInquiry = (id: string) => client.get<{ inquiry: PlanOfferInquiryRecord }>(`${base}/inquiries/${id}`).then((r) => r.data.inquiry);
+export const updateInquiryStatus = (id: string, payload: { status?: 'new' | 'contacted' | 'payment_pending'; adminNotes?: string }) =>
+  client.patch<{ inquiry: PlanOfferInquiryRecord }>(`${base}/inquiries/${id}/status`, payload).then((r) => r.data.inquiry);
+export const verifyInquiryPayment = (id: string, payload: { method: OfflinePaymentMethod; reference: string; verifiedAmount: number; note?: string; amountOverrideReason?: string }) =>
+  client.post<{ inquiry: PlanOfferInquiryRecord }>(`${base}/inquiries/${id}/verify-payment`, payload).then((r) => r.data.inquiry);
+export const activateInquiry = (id: string, payload: { note?: string; featuredDays?: number } = {}) =>
+  client.post<{ inquiry: PlanOfferInquiryRecord; payment?: unknown; subscription?: unknown; offer?: unknown }>(`${base}/inquiries/${id}/activate`, payload).then((r) => r.data);
+export const rejectInquiry = (id: string, reason: string) =>
+  client.post<{ inquiry: PlanOfferInquiryRecord }>(`${base}/inquiries/${id}/reject`, { reason }).then((r) => r.data.inquiry);

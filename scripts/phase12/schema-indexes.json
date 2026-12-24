@@ -1520,5 +1520,116 @@
     "options": {
       "background": true
     }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "inquiryCode": 1
+    },
+    "options": {
+      "unique": true,
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "business": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "owner": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "owner": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "business": 1,
+      "status": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "status": 1,
+      "createdAt": -1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "inquiryType": 1,
+      "status": 1
+    },
+    "options": {
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "owner": 1,
+      "idempotencyKey": 1
+    },
+    "options": {
+      "unique": true,
+      "partialFilterExpression": {
+        "idempotencyKey": {
+          "$type": "string",
+          "$gt": ""
+        }
+      },
+      "background": true
+    }
+  },
+  {
+    "collection": "planofferinquiries",
+    "key": {
+      "offlinePayment.reference": 1
+    },
+    "options": {
+      "unique": true,
+      "partialFilterExpression": {
+        "offlinePayment.reference": {
+          "$type": "string",
+          "$gt": ""
+        }
+      },
+      "background": true
+    }
   }
 ]

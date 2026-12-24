@@ -264,3 +264,38 @@ export interface PaginatedResponse<T> {
   data: T[];
   pagination: { total: number; page: number; limit: number; pages: number; hasMore?: boolean; nextCursor?: string | null };
 }
+
+export type InquiryType = 'subscription_plan' | 'offer_posting' | 'featured_offer';
+export type InquiryStatus = 'new' | 'contacted' | 'payment_pending' | 'payment_verified' | 'activated' | 'rejected';
+
+export interface PlanOfferInquiry {
+  _id: string;
+  inquiryCode: string;
+  inquiryType: InquiryType;
+  business: { _id: string; name?: string; logoUrl?: string; verificationStatus?: string } | string;
+  plan?: { _id: string; name?: string; code?: string; price?: number; durationDays?: number; billingPeriod?: string } | string | null;
+  planSnapshot?: { name?: string; code?: string; price?: number; durationDays?: number; billingPeriod?: string } | null;
+  offer?: { _id: string; title?: string; status?: string; category?: string } | string | null;
+  offerSnapshot?: { title?: string; category?: string; originalPrice?: number; offerPrice?: number } | null;
+  contactSnapshot: { name: string; phone: string; email?: string; whatsapp?: string; note?: string };
+  requestedAmount: number;
+  currency: 'INR';
+  status: InquiryStatus;
+  offlinePayment?: {
+    method?: string;
+    reference?: string;
+    verifiedAmount?: number | null;
+    verifiedAt?: string | null;
+  };
+  activation?: {
+    subscription?: string | null;
+    payment?: string | null;
+    offer?: string | null;
+    activatedAt?: string | null;
+    startsAt?: string | null;
+    endsAt?: string | null;
+  };
+  rejectionReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}

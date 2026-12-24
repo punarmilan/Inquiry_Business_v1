@@ -273,18 +273,18 @@ export const CreateOfferScreen: React.FC<Props> = ({ route, navigation }) => {
       if (error?.code === 'ACTIVE_PLAN_REQUIRED' || error?.status === 402 || error?.code === 'OFFER_QUOTA_REACHED' || error?.code === 'PLAN_PURCHASES_ON_HOLD') {
         Alert.alert(
           error?.code === 'OFFER_QUOTA_REACHED' ? 'Offer quota reached' : 'Active plan required',
-          error?.message || 'An active eligible plan is required to post offers.',
+          error?.message || 'Activate a free plan or send an inquiry to Admin for a paid plan to post offers.',
           [
-            { text: 'View plans', onPress: () => navigation.navigate('Plans', { businessId: business._id }) },
+            { text: 'Send Inquiry / View Plans', onPress: () => navigation.navigate('Plans', { businessId: business._id }) },
             { text: 'OK', style: 'cancel' },
           ],
         );
       } else if (error?.code === 'ACTIVE_OFFER_LIMIT_REACHED' || (error?.status === 409 && /maximum active offer/i.test(error?.message || ''))) {
         Alert.alert(
           'Active offer limit reached',
-          'Your current plan already has the maximum number of active offers. Deactivate an old offer or upgrade your plan to publish another one.',
+          'Your current plan already has the maximum number of active offers. Deactivate an old offer or send an inquiry to upgrade your plan.',
           [
-            { text: 'View plans', onPress: () => navigation.navigate('Plans', { businessId: business._id }) },
+            { text: 'Send Inquiry / View Plans', onPress: () => navigation.navigate('Plans', { businessId: business._id }) },
             { text: 'OK', style: 'cancel' },
           ],
         );
@@ -315,10 +315,10 @@ export const CreateOfferScreen: React.FC<Props> = ({ route, navigation }) => {
       : !isVerifiedBusiness
         ? 'Business profile approval is required before posting offers. Admin review usually takes up to 24 hours.'
         : !activeSubscription
-          ? 'No active plan found for this business. Activate a plan to submit this offer.'
+          ? 'No active plan found for this business. Activate a free plan or send an inquiry to Admin for a paid plan.'
           : quotaExhausted
-            ? 'Your offer posting quota for this plan has been reached. Switch plans to post more offers.'
-            : 'Your active plan lets you submit an offer. Expected offer approval time: within 1 hour.';
+            ? 'Your offer posting quota for this plan has been reached. Send an inquiry to Admin to upgrade.'
+            : 'Your active plan lets you submit this offer for admin approval (no extra payment required). Expected review: within 1 hour.';
   const datePickerValue = activeDatePicker === 'expiry' ? expiresAt : startsAt;
   const datePickerMinimum = activeDatePicker === 'expiry' ? startsAt : new Date();
   const revealFocusedInput = () => {
@@ -492,7 +492,7 @@ export const CreateOfferScreen: React.FC<Props> = ({ route, navigation }) => {
             <Text style={styles.noteText}>{noteMessage}</Text>
             {needsPlanAction && business ? (
               <Pressable onPress={() => navigation.navigate('Plans', { businessId: business._id })} hitSlop={6}>
-                <Text style={styles.noteLink}>View plans</Text>
+                <Text style={styles.noteLink}>Send Inquiry / View Plans</Text>
               </Pressable>
             ) : null}
           </View>

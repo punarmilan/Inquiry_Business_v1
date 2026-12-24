@@ -2,8 +2,13 @@ import { Link, NavLink } from 'react-router-dom';
 import { CaretRight, Rocket } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import { navGroups } from './navigation';
+import { useInquirySummary } from '@/hooks/useHyperlocal';
 
-export const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => (
+export const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
+  const { data: inquirySummary } = useInquirySummary();
+  const openInquiries = inquirySummary?.openTotal ?? 0;
+
+  return (
   <div className="flex h-full flex-col">
     <Link to="/" onClick={onNavigate} className="flex h-[76px] shrink-0 items-center gap-3 px-6">
       <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#16b3a6] to-[#0b7f7a] text-[15px] font-extrabold tracking-wide text-white shadow-[0_8px_18px_-8px_rgba(13,148,136,0.7)]">
@@ -38,7 +43,12 @@ export const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => (
                 }
               >
                 <item.icon className="h-[18px] w-[18px] shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="flex-1 truncate">{item.label}</span>
+                {item.to === '/inquiries' && openInquiries > 0 ? (
+                  <span className="rounded-full bg-teal-500/20 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-400/20 dark:text-teal-200">
+                    {openInquiries > 99 ? '99+' : openInquiries}
+                  </span>
+                ) : null}
               </NavLink>
             ))}
           </div>
@@ -63,7 +73,8 @@ export const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => (
       </Link>
     </div>
   </div>
-);
+  );
+};
 
 export const Sidebar = () => (
   <aside className="hidden w-[264px] shrink-0 border-r bg-card lg:block">

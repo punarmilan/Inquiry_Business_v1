@@ -756,331 +756,126 @@ const orderRequest = () => ({ user: { _id: 'u1' }, body: { planId: 'pl1', busine
 
 
 
-test('plan order: pays online, prices from the plan, and hands the app a signed checkout link', async (t) => {
+const enableOnlinePayments = (t) => {
+  const prev = env.onlinePaymentsEnabled;
+  env.onlinePaymentsEnabled = true;
+  t.after(() => { env.onlinePaymentsEnabled = prev; });
+};
 
+test('plan order: blocks online checkout for paid plans with 403 ONLINE_PAYMENT_DISABLED', async (t) => {
   const created = stubOrderLookups(t, { price: 499 });
-
-  const orders = [];
-
+  const createOrder = t.mock.method(razorpay, 'createOrder', async () => ({ id: 'order_X' }));
   t.mock.method(razorpay, 'isConfigured', () => true);
 
-  t.mock.method(razorpay, 'createOrder', async (args) => { orders.push(args); return { id: 'order_X' }; });
-
-
-
-  const res = await invoke(commerce.createSubscriptionOrder, { ...orderRequest(), body: { planId: 'pl1', businessId: 'b1', amount: 1 } });
-
-
-
-  assert.equal(res.statusCode, 201);
-
-  assert.equal(orders[0].amountPaise, 49900);
-
-  assert.equal(orders[0].receipt, created[0].orderId);
-
-  assert.equal(created[0].provider, 'razorpay');
-
-  assert.equal(created[0].providerOrderId, 'order_X');
-
-  assert.equal(created[0].status, 'created');
-
-  assert.equal(created[0].amount, 499);
-
-  const match = /^\/payments\/([0-9a-f]{24})\/razorpay-checkout\?token=(\d+\.[0-9a-f]{64})$/.exec(res.body.checkout.path);
-
-  assert.ok(match, res.body.checkout.path);
-
-  assert.equal(match[1], PAYMENT_ID);
-
-  assert.equal(verifyCheckoutToken(PAYMENT_ID, match[2]), true);
-
+  await assert.rejects(
+    invoke(commerce.createSubscriptionOrder, { ...orderRequest(), body: { planId: 'pl1', businessId: 'b1', amount: 1 } }),
+    (err) => err.statusCode === 403 && err.code === 'ONLINE_PAYMENT_DISABLED'
+  );
+  assert.equal(createOrder.mock.callCount(), 0);
+  assert.equal(created.length, 0);
 });
 
-
-
-test('plan order: keeps manual flow when Razorpay is unconfigured and auto-activates free ₹0 plans', async (t) => {
-
-  const created = stubOrderLookups(t, { price: 499 });
-
+test('plan order: auto-activates free ₹0 plans without calling Razorpay', async (t) => {
+  const created = stubOrderLookups(t, { price: 0 });
   const createOrder = t.mock.method(razorpay, 'createOrder', async () => ({ id: 'order_X' }));
-
-  const configured = t.mock.method(razorpay, 'isConfigured', () => false);
-
-
-
-  const manual = await invoke(commerce.createSubscriptionOrder, orderRequest());
-
-  assert.equal(created[0].provider, 'manual');
-
-  assert.equal(created[0].status, 'pending_verification');
-
-  assert.equal(manual.body.checkout, undefined);
-
-  assert.equal(manual.body.paymentInstructions.mode, 'server_verified');
-
-
-
-  configured.mock.mockImplementation(() => true);
-
   t.mock.method(Plan, 'findOne', async () => ({ _id: 'pl1', name: 'Free', code: 'FREE', price: 0, durationDays: 30, offerPostingLimit: 5, maximumActiveOffers: 3, featuredOfferAllowance: 0, imagesPerOffer: 3 }));
-
   t.mock.method(Subscription, 'findOne', async () => null);
-
   t.mock.method(Subscription, 'updateMany', async () => ({}));
-
   const createdSubs = [];
-
   t.mock.method(Subscription, 'create', async (doc) => { createdSubs.push(doc); return { _id: 'sub1', ...doc }; });
-
   t.mock.method(Notification, 'create', async () => ({ _id: 'n1' }));
 
-
-
   const freeRes = await invoke(commerce.createSubscriptionOrder, orderRequest());
-
   assert.equal(freeRes.statusCode, 201);
-
   assert.equal(freeRes.body.activated, true);
-
-  assert.equal(created[1].provider, 'free');
-
-  assert.equal(created[1].status, 'verified');
-
-  assert.equal(created[1].amount, 0);
-
+  assert.equal(created[0].provider, 'free');
+  assert.equal(created[0].status, 'verified');
+  assert.equal(created[0].amount, 0);
   assert.equal(createdSubs.length, 1);
-
   assert.equal(createdSubs[0].quota.offerPostingLimit, 5);
-
   assert.equal(createOrder.mock.callCount(), 0);
-
 });
-
-
 
 test('plan purchase hold: hides paid plans, blocks paid orders/retries, and blocks duplicate active free plan', async (t) => {
-
   t.mock.method(Setting, 'findOne', () => ({ select: () => ({ lean: async () => ({ value: true }) }) }));
-
   const paidPlan = { _id: 'pl_paid', name: 'Pro', code: 'PRO', price: 499, durationDays: 30 };
-
   const freePlan = { _id: 'pl_free', name: '1 Month Free', code: 'FREE_1M', price: 0, durationDays: 30, offerPostingLimit: 5, maximumActiveOffers: 3, featuredOfferAllowance: 0, imagesPerOffer: 3 };
-
   const cache = require('../src/services/cacheService');
-
   t.mock.method(cache.catalogs, 'remember', async (_catalog, _key, loader) => loader());
-
   t.mock.method(Plan, 'find', () => ({ sort: () => ({ select: () => ({ limit: async () => [paidPlan, freePlan] }) }) }));
 
-
-
   const listRes = await invoke(commerce.listPlans, {});
-
   assert.equal(listRes.body.purchasesOnHold, true);
-
   assert.deepEqual(listRes.body.data.map((p) => p._id), ['pl_free']);
 
-
-
   stubOrderLookups(t, { price: 499 });
-
   await assert.rejects(
-
     invoke(commerce.createSubscriptionOrder, orderRequest()),
-
-    (err) => err.statusCode === 403 && err.code === 'PLAN_PURCHASES_ON_HOLD'
-
+    (err) => err.statusCode === 403 && err.code === 'ONLINE_PAYMENT_DISABLED'
   );
-
-
 
   t.mock.method(Payment, 'findOne', async () => ({ _id: PAYMENT_ID, provider: 'razorpay', status: 'failed', type: 'subscription', plan: 'pl_paid', business: 'b1', providerOrderId: 'order_A', amount: 499, createdAt: new Date() }));
-
   t.mock.method(Payment, 'updateOne', async () => ({}));
-
   t.mock.method(razorpay, 'fetchOrderPayments', async () => ({ items: [] }));
-
   t.mock.method(Plan, 'findById', async () => paidPlan);
-
   t.mock.method(Business, 'findById', async () => ({ _id: 'b1' }));
-
   await assert.rejects(
-
     invoke(commerce.retryPayment, { user: { _id: 'u1' }, params: { id: PAYMENT_ID }, body: { method: 'upi' } }),
-
-    (err) => err.statusCode === 403 && err.code === 'PLAN_PURCHASES_ON_HOLD'
-
+    (err) => err.statusCode === 403 && err.code === 'ONLINE_PAYMENT_DISABLED'
   );
-
-
 
   t.mock.method(Plan, 'findOne', async () => freePlan);
-
   t.mock.method(Subscription, 'findOne', async () => ({ _id: 'sub_existing', status: 'active' }));
-
   await assert.rejects(
-
     invoke(commerce.createSubscriptionOrder, { user: { _id: 'u1' }, body: { planId: 'pl_free', businessId: 'b1' } }),
-
     (err) => err.statusCode === 409 && err.code === 'PLAN_ALREADY_ACTIVE'
-
   );
-
 });
 
-
-
-test('plan order: a gateway failure creates no payment record', async (t) => {
-
+test('plan order: rejects paid plans even if Razorpay is configured and creates no payment record', async (t) => {
   silenceErrors(t);
-
   const created = stubOrderLookups(t);
-
+  enableOnlinePayments(t);
   t.mock.method(razorpay, 'isConfigured', () => true);
-
   t.mock.method(razorpay, 'createOrder', async () => { throw Object.assign(new Error('gateway'), { statusCode: 502 }); });
-
-  await assert.rejects(invoke(commerce.createSubscriptionOrder, orderRequest()), /gateway/);
-
+  await assert.rejects(
+    invoke(commerce.createSubscriptionOrder, orderRequest()),
+    (err) => err.statusCode === 403 && err.code === 'ONLINE_PAYMENT_DISABLED'
+  );
   assert.equal(created.length, 0);
-
 });
-
-
 
 const onlinePayment = (overrides = {}) => basePayment({ _id: PAYMENT_ID, orderId: 'SUB-1', status: 'created', ...overrides });
 
 const withCheckoutUser = (t) => t.mock.method(User, 'findById', () => ({ select: async () => ({ name: 'Asha', phone: '+917225962334', email: '' }) }));
 
-
-
 test('plan order request accepts only the payment methods the app offers', () => {
-
   const body = { planId: '507f1f77bcf86cd799439011', businessId: '507f1f77bcf86cd799439012' };
-
   assert.deepEqual(razorpay.PAYMENT_METHODS, ['upi', 'card', 'netbanking']);
-
   assert.equal(createPaymentOrderSchema.validate({ body }).error, undefined);
-
   for (const method of razorpay.PAYMENT_METHODS) assert.equal(createPaymentOrderSchema.validate({ body: { ...body, method } }).error, undefined, method);
-
   for (const method of ['wallet', 'emi', 'UPI', '', 'cash']) assert.ok(createPaymentOrderSchema.validate({ body: { ...body, method } }).error, `"${method}" must be rejected`);
-
 });
 
-
-
-test('plan order: records the method the user picked so checkout can show only that one', async (t) => {
-
-  const created = stubOrderLookups(t);
-
+test('service order: records preferred method and exposes only public keyId when online payments are enabled', async (t) => {
+  enableOnlinePayments(t);
+  const booking = { _id: 'bk1', bookingNumber: 'BK-1', customer: 'u1', status: 'completed', finalPrice: 799, priceEstimate: 900, paymentStatus: 'unpaid', rating: { ratedAt: new Date() }, save: async function () { return this; } };
+  t.mock.method(ServiceBooking, 'findOne', async () => booking);
+  t.mock.method(Payment, 'findOne', async () => null);
+  const created = [];
+  t.mock.method(Payment, 'findOneAndUpdate', async () => null);
+  t.mock.method(Payment, 'create', async (doc) => { created.push(doc); return { _id: PAYMENT_ID, ...doc }; });
   t.mock.method(razorpay, 'isConfigured', () => true);
-
   t.mock.method(razorpay, 'createOrder', async () => ({ id: 'order_X' }));
 
-
-
-  await invoke(commerce.createSubscriptionOrder, { ...orderRequest(), body: { planId: 'pl1', businessId: 'b1', method: 'upi' } });
-
-  await invoke(commerce.createSubscriptionOrder, orderRequest());
-
-
-
+  const res = await invoke(commerce.createServiceOrder, { user: { _id: 'u1' }, body: { bookingId: 'bk1', method: 'upi' } });
+  assert.equal(res.statusCode, 201);
   assert.deepEqual(created[0].metadata, { preferredMethod: 'upi' });
-
-  assert.deepEqual(created[1].metadata, {});
-
-});
-
-
-
-test('plan order: retrying with another method reuses the open order instead of stacking duplicates', async (t) => {
-
-  const created = stubOrderLookups(t, { reusable: onlinePayment({ metadata: { preferredMethod: 'card' } }) });
-
-  t.mock.method(razorpay, 'isConfigured', () => true);
-
-  const createOrder = t.mock.method(razorpay, 'createOrder', async () => ({ id: 'order_NEW' }));
-
-  const before = Date.now();
-
-
-
-  const res = await invoke(commerce.createSubscriptionOrder, { ...orderRequest(), body: { planId: 'pl1', businessId: 'b1', method: 'card' } });
-
-
-
-  assert.equal(res.statusCode, 200);
-
-  assert.equal(createOrder.mock.callCount(), 0);
-
-  assert.equal(created.length, 0);
-
-  assert.equal(res.body.payment._id, PAYMENT_ID);
-
-  const token = /token=(\S+)$/.exec(res.body.checkout.path)[1];
-
-  assert.equal(verifyCheckoutToken(PAYMENT_ID, token), true);
-
-
-
-  // Only this user's own, still-unpaid, still-fresh order for the same plan, business and price qualifies.
-
-  const { filter, update, options } = created.reuseLookups[0];
-
-  assert.equal(filter.user, 'u1');
-
-  assert.equal(filter.business, 'b1');
-
-  assert.equal(filter.plan, 'pl1');
-
-  assert.equal(filter.provider, 'razorpay');
-
-  assert.equal(filter.status, 'created');
-
-  assert.equal(filter.amount, 499);
-
-  assert.ok(filter.createdAt.$gte instanceof Date);
-
-  assert.ok(Math.abs(before - filter.createdAt.$gte.getTime() - 30 * 60 * 1000) < 5_000);
-
-  assert.deepEqual(update, { $set: { 'metadata.preferredMethod': 'card' } });
-
-  assert.deepEqual(options, { new: true, sort: { createdAt: -1 } });
-
-
-
-  // Retrying without naming a method clears the earlier choice rather than keeping it.
-
-  await invoke(commerce.createSubscriptionOrder, orderRequest());
-
-  assert.deepEqual(created.reuseLookups[1].update, { $unset: { 'metadata.preferredMethod': '' } });
-
-});
-
-
-
-test('plan order: also hands the app what it needs to open the native RazorpayCheckout SDK directly', async (t) => {
-
-  stubOrderLookups(t, { price: 499 });
-
-  t.mock.method(razorpay, 'isConfigured', () => true);
-
-  t.mock.method(razorpay, 'createOrder', async () => ({ id: 'order_X' }));
-
-  const res = await invoke(commerce.createSubscriptionOrder, orderRequest());
-
   assert.deepEqual(res.body.razorpay, { keyId: env.razorpayKeyId, orderId: 'order_X' });
-
-  // The secret must never appear anywhere in what the app receives.
-
-  // Assert that native checkout exposes only the public key and order ID.
-  // A missing CI secret is an empty string, which every string includes.
   assert.equal(Object.hasOwn(res.body.razorpay, 'keySecret'), false);
-  if (typeof env.razorpayKeySecret === 'string' && env.razorpayKeySecret.length > 0) {
-    assert.equal(JSON.stringify(res.body).includes(env.razorpayKeySecret), false);
-  }
-
+  const match = /^\/payments\/([0-9a-f]{24})\/razorpay-checkout\?token=(\d+\.[0-9a-f]{64})$/.exec(res.body.checkout.path);
+  assert.ok(match, res.body.checkout.path);
+  assert.equal(verifyCheckoutToken(PAYMENT_ID, match[2]), true);
 });
 
 
@@ -1424,7 +1219,7 @@ const stubServiceBooking = (t, overrides = {}) => {
 
 
 test('service order: pays online with the method chosen, priced from finalPrice, never the client', async (t) => {
-
+  enableOnlinePayments(t);
   const booking = stubServiceBooking(t);
 
   const created = [];
@@ -1466,7 +1261,7 @@ test('service order: pays online with the method chosen, priced from finalPrice,
 
 
 test('service order: falls back to the price estimate when no final price was recorded yet', async (t) => {
-
+  enableOnlinePayments(t);
   stubServiceBooking(t, { finalPrice: null });
 
   const created = [];
@@ -1540,7 +1335,7 @@ test('service order: the existing completion/rating/already-paid guards still ap
 
 
 test('service order: repeated taps reuse the still-open order instead of creating a duplicate', async (t) => {
-
+  enableOnlinePayments(t);
   stubServiceBooking(t);
 
   const reusable = { _id: PAYMENT_ID, orderId: 'SVC-1', provider: 'razorpay', status: 'created', amount: 799 };
@@ -1613,82 +1408,36 @@ test('retry: refuses a manual (offline) payment', async (t) => {
 
 
 
-test('retry: a genuinely failed subscription payment is closed out (not deleted) and a fresh order is minted', async (t) => {
-
+test('retry: a genuinely failed paid subscription payment refuses online retry with 403 ONLINE_PAYMENT_DISABLED', async (t) => {
+  enableOnlinePayments(t);
   const old = onlinePayment({ status: 'failed', type: 'subscription', plan: 'pl1', business: 'b1', createdAt: new Date() });
-
   t.mock.method(Payment, 'findOne', async () => old);
-
   t.mock.method(settlement, 'settleRazorpayPayment', async () => ({ settled: false, payment: old }));
-
-  const updates = [];
-
-  t.mock.method(Payment, 'updateOne', async (filter, update) => { updates.push({ filter, update }); return {}; });
-
+  t.mock.method(Payment, 'updateOne', async () => ({}));
   t.mock.method(Plan, 'findById', async () => ({ _id: 'pl1', name: 'Pro', code: 'PRO', price: 499, durationDays: 30 }));
-
   t.mock.method(Business, 'findById', async () => ({ _id: 'b1' }));
 
-  const created = [];
-
-  t.mock.method(Payment, 'findOneAndUpdate', async () => null);
-
-  t.mock.method(Payment, 'create', async (doc) => { created.push(doc); return { _id: 'newpay', ...doc }; });
-
-  t.mock.method(razorpay, 'isConfigured', () => true);
-
-  t.mock.method(razorpay, 'createOrder', async () => ({ id: 'order_RETRY' }));
-
-
-
-  const res = await invoke(commerce.retryPayment, { params: { id: PAYMENT_ID }, user: { _id: 'u1' }, body: { method: 'card' } });
-
-
-
-  assert.equal(res.statusCode, 201);
-
-  assert.equal(updates[0].filter._id, PAYMENT_ID);
-
-  assert.equal(updates[0].update.$set.status, 'cancelled'); // fresh attempt, not past the checkout TTL -> cancelled, not expired
-
-  assert.equal(created[0].providerOrderId, 'order_RETRY');
-
-  assert.deepEqual(created[0].metadata, { preferredMethod: 'card' });
-
+  await assert.rejects(
+    invoke(commerce.retryPayment, { params: { id: PAYMENT_ID }, user: { _id: 'u1' }, body: { method: 'card' } }),
+    (err) => err.statusCode === 403 && err.code === 'ONLINE_PAYMENT_DISABLED'
+  );
 });
 
-
-
-test('retry: an expired subscription payment (past the checkout TTL) is closed out as expired, not cancelled', async (t) => {
-
+test('retry: an expired subscription payment (past the checkout TTL) is closed out as expired before blocking online checkout', async (t) => {
+  enableOnlinePayments(t);
   const old = onlinePayment({ status: 'created', type: 'subscription', plan: 'pl1', business: 'b1', createdAt: new Date(Date.now() - 60 * 60 * 1000) });
-
   t.mock.method(Payment, 'findOne', async () => old);
-
   t.mock.method(settlement, 'settleRazorpayPayment', async () => ({ settled: false, payment: old }));
-
   const updates = [];
-
   t.mock.method(Payment, 'updateOne', async (filter, update) => { updates.push({ filter, update }); return {}; });
-
   t.mock.method(Plan, 'findById', async () => ({ _id: 'pl1', name: 'Pro', code: 'PRO', price: 499, durationDays: 30 }));
-
   t.mock.method(Business, 'findById', async () => ({ _id: 'b1' }));
 
-  t.mock.method(Payment, 'findOneAndUpdate', async () => null);
-
-  t.mock.method(Payment, 'create', async (doc) => ({ _id: 'newpay', ...doc }));
-
-  t.mock.method(razorpay, 'isConfigured', () => true);
-
-  t.mock.method(razorpay, 'createOrder', async () => ({ id: 'order_RETRY2' }));
-
-
-
-  await invoke(commerce.retryPayment, { params: { id: PAYMENT_ID }, user: { _id: 'u1' } });
-
+  await assert.rejects(
+    invoke(commerce.retryPayment, { params: { id: PAYMENT_ID }, user: { _id: 'u1' } }),
+    (err) => err.statusCode === 403 && err.code === 'ONLINE_PAYMENT_DISABLED'
+  );
   assert.equal(updates[0].update.$set.status, 'expired');
-
 });
 
 

@@ -174,8 +174,9 @@ services:
       - CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME:-}
       - CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY:-}
       - CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET:-}
-      # Razorpay plan payments. Without these the app falls back to the manual,
-      # admin-verified flow. rzp_test_* keys take fake payments; use rzp_live_* for real money.
+      # Offline inquiry workflow is default (ONLINE_PAYMENTS_ENABLED=false).
+      # When enabled for service/wallet payments, Razorpay credentials are required.
+      - ONLINE_PAYMENTS_ENABLED=${ONLINE_PAYMENTS_ENABLED:-false}
       - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-}
       - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-}
       - RAZORPAY_WEBHOOK_SECRET=${RAZORPAY_WEBHOOK_SECRET:-}

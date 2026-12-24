@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Buildings, Flag, List, Moon, Sun, Ticket, Users, type IconProps } from '@phosphor-icons/react';
+import { Bell, Buildings, ChatCircleText, Flag, List, Moon, Sun, Ticket, Users, type IconProps } from '@phosphor-icons/react';
 import type { ForwardRefExoticComponent, RefAttributes } from 'react';
 import { useTheme } from 'next-themes';
 import {
@@ -26,6 +26,7 @@ const NotificationsMenu = () => {
   const items: { label: string; count: number; to: string; icon: PhosphorIcon }[] = attention
     ? [
         { label: 'Offers awaiting review', count: attention.pendingOffers, to: '/offers', icon: Ticket },
+        { label: 'Plan & offer inquiries', count: attention.pendingInquiries ?? 0, to: '/inquiries', icon: ChatCircleText },
         { label: 'Provider applications', count: attention.pendingProviderApplications, to: '/provider-applications', icon: Users },
         { label: 'Businesses to verify', count: attention.pendingBusinessVerifications, to: '/businesses', icon: Buildings },
         { label: 'Reports to review', count: attention.pendingReports, to: '/reports', icon: Flag },

@@ -38,7 +38,8 @@ try {
   }
 
   const mobEnv = services['mobile-backend']?.environment || {};
-  if (!/^rzp_test_[a-zA-Z0-9]+$/.test(String(mobEnv.RAZORPAY_KEY_ID || '')) ||
+  const onlinePay = String(mobEnv.ONLINE_PAYMENTS_ENABLED || 'false').trim().toLowerCase() === 'true';
+  if ((onlinePay && !/^rzp_test_[a-zA-Z0-9]+$/.test(String(mobEnv.RAZORPAY_KEY_ID || ''))) ||
       mobEnv.OTP_DELIVERY_PROVIDER !== 'webhook' ||
       !['https://staging.inquiry.business/__staging_otp', 'https://otp.staging.inquiry.business/send'].includes(mobEnv.OTP_WEBHOOK_URL)) {
     throw Error('Staging test-only integrations validation failed');

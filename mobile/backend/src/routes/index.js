@@ -17,6 +17,7 @@ const offerRoutes = require('./offerRoutes');
 const offerTemplateRoutes = require('./offerTemplateRoutes');
 const templateStickerRoutes = require('./templateStickerRoutes');
 const commerceRoutes = require('./commerceRoutes');
+const inquiryRoutes = require('./inquiryRoutes');
 const serviceRoutes = require('./serviceRoutes');
 const uiRoutes = require('./uiRoutes');
 
@@ -40,6 +41,7 @@ router.use('/offers', offerRoutes);
 router.use('/offer-templates', offerTemplateRoutes);
 router.use('/stickers', templateStickerRoutes);
 router.use('/', commerceRoutes);
+router.use('/inquiries', inquiryRoutes);
 router.use('/services', serviceRoutes);
 router.use('/ui', uiRoutes);
 

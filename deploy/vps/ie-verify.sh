@@ -222,14 +222,19 @@ else:
     add("OTP provider configuration", "PASS" if ok_otp else "FAIL", f"provider={otp_provider or 'MISSING'}, dreamz_enabled={dreamz_enabled}")
 add("Raw OTP exposure protection", "PASS" if dev_otp != "true" and mob_env.get("NODE_ENV") == "production" else "FAIL", f"NODE_ENV={mob_env.get('NODE_ENV')}, OTP_DEV_RESPONSE_ENABLED={dev_otp}")
 
-# 14. Razorpay configuration & webhook readiness (unsigned POST must return 400, never 200/500)
+# 14. Online payment / Razorpay configuration & webhook protection
+online_payments = (mob_env.get("ONLINE_PAYMENTS_ENABLED") or "false").strip().lower() == "true"
 rzp = mob_env.get("RAZORPAY_KEY_ID") or ""
 rzp_prefix = "rzp_test_*" if rzp.startswith("rzp_test_") else ("rzp_live_*" if rzp.startswith("rzp_live_") else "MISSING/OTHER")
 has_wh_secret = bool(mob_env.get("RAZORPAY_WEBHOOK_SECRET"))
 wh_code, _ = http_code(f"{api_base}/payments/webhook", method="POST", headers={"Content-Type": "application/json"}, data=b"{}")
-rzp_ok = rzp_prefix == "rzp_test_*" and has_wh_secret and wh_code == 400
-add("Razorpay config & webhook readiness", "PASS" if rzp_ok else ("WARNING" if wh_code == 400 and has_wh_secret else "FAIL"),
-    f"key={rzp_prefix}, webhook_secret_set={has_wh_secret}, unsigned_webhook_http={wh_code}")
+if not online_payments:
+    add("Online payments / inquiry mode", "PASS" if wh_code == 400 else "WARNING",
+        f"ONLINE_PAYMENTS_ENABLED=false (offline inquiry mode), key={rzp_prefix}, unsigned_webhook_http={wh_code}")
+else:
+    rzp_ok = rzp_prefix == "rzp_test_*" and has_wh_secret and wh_code == 400
+    add("Razorpay config & webhook readiness", "PASS" if rzp_ok else ("WARNING" if wh_code == 400 and has_wh_secret else "FAIL"),
+        f"key={rzp_prefix}, webhook_secret_set={has_wh_secret}, unsigned_webhook_http={wh_code}")
 
 # 15. Nginx routing syntax check
 rc_gw, _, _ = run(["docker", "exec", f"{project}-gateway-1", "nginx", "-t"])
