@@ -15,6 +15,8 @@ const {
   sendOtpSchema,
   verifyOtpSchema,
   refreshSchema,
+  stagingOtpEnrollSchema,
+  stagingOtpEmptySchema,
 } = require('../validators/auth.validator');
 
 const router = express.Router();
@@ -27,5 +29,8 @@ router.post('/send-otp', otpIpLimiter, validate(sendOtpSchema), otpLimiter, auth
 router.post('/verify-otp', otpIpLimiter, validate(verifyOtpSchema), otpLimiter, authController.verifyOtp);
 router.post('/refresh', refreshLimiter, validate(refreshSchema), authController.refresh);
 router.post('/logout', refreshLimiter, validate(refreshSchema), authController.logout);
+router.post('/staging-otp/enroll', otpIpLimiter, validate(stagingOtpEnrollSchema), authController.enrollStagingOtpTester);
+router.post('/staging-otp/status', refreshLimiter, validate(stagingOtpEmptySchema), authController.stagingOtpTesterStatus);
+router.post('/staging-otp/logout', refreshLimiter, validate(stagingOtpEmptySchema), authController.logoutStagingOtpTester);
 
 module.exports = router;

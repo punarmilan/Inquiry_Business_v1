@@ -128,6 +128,31 @@ with open(path, encoding="utf-8") as f:
 if kv.get("OTP_DEV_RESPONSE_ENABLED", "false").strip().lower() == "true":
     raise SystemExit("BLOCKED: OTP_DEV_RESPONSE_ENABLED must never be true in staging or production.")
 
+staging_display_on = kv.get("STAGING_OTP_DISPLAY_ENABLED", "false").strip().lower() == "true"
+app_env = kv.get("APP_ENV", "").strip().lower()
+if stage == "production":
+    if staging_display_on:
+        raise SystemExit("BLOCKED: STAGING_OTP_DISPLAY_ENABLED must never be true in production.")
+    if kv.get("STAGING_OTP_DISPLAY_KEY", "").strip():
+        raise SystemExit("BLOCKED: STAGING_OTP_DISPLAY_KEY must not be configured in production.")
+    if app_env == "staging":
+        raise SystemExit("BLOCKED: APP_ENV must not be staging in production runtime config.")
+elif staging_display_on:
+    if app_env not in ("", "staging"):
+        raise SystemExit("BLOCKED: APP_ENV must be staging when STAGING_OTP_DISPLAY_ENABLED=true.")
+    if kv.get("DREAMZ_SMS_ENABLED", "false").strip().lower() == "true":
+        raise SystemExit("BLOCKED: DREAMZ_SMS_ENABLED must remain false when STAGING_OTP_DISPLAY_ENABLED=true.")
+    display_key = kv.get("STAGING_OTP_DISPLAY_KEY", "").strip()
+    if len(display_key) < 32 or re.match(r"^(?:dev-|test-)|change[-_ ]?me|placeholder", display_key, re.I):
+        raise SystemExit("BLOCKED: STAGING_OTP_DISPLAY_KEY must be a non-placeholder secret of at least 32 chars.")
+    for other_name in ("MOBILE_JWT_ACCESS_SECRET", "MOBILE_JWT_REFRESH_SECRET", "MOBILE_OTP_PEPPER", "OTP_WEBHOOK_SECRET"):
+        other_val = kv.get(other_name, "").strip()
+        if other_val and display_key == other_val:
+            raise SystemExit(f"BLOCKED: STAGING_OTP_DISPLAY_KEY must not reuse {other_name}.")
+    allow_raw = kv.get("STAGING_OTP_ALLOWED_IDENTIFIERS", "").strip()
+    if not allow_raw or "*" in allow_raw:
+        raise SystemExit("BLOCKED: STAGING_OTP_ALLOWED_IDENTIFIERS must contain explicit test identifiers without wildcards.")
+
 online_payments = kv.get("ONLINE_PAYMENTS_ENABLED", "false").strip().lower() == "true"
 rzp_mode = kv.get("RAZORPAY_MODE", "test").strip().lower()
 rzp_key = kv.get("RAZORPAY_KEY_ID", "").strip()

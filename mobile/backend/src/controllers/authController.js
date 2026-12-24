@@ -12,6 +12,7 @@ const { issueTokenPair } = require('../utils/tokens');
 const { normalizePhone } = require('../utils/phone');
 const { verifyOauthProfile } = require('../services/oauthService');
 const otpDeliveryService = require('../services/otpDeliveryService');
+const stagingOtpAuthService = require('../services/stagingOtpAuthService');
 
 const generateOtp = () => String(crypto.randomInt(1000, 10000));
 
@@ -207,9 +208,36 @@ const sendOtp = asyncHandler(async (req, res) => {
     throw error;
   }
 
+  let stagingDisplay = null;
+  const stagingHeadersPresent = stagingOtpAuthService.hasStagingOtpHeaders(req.headers);
+  if (stagingHeadersPresent) {
+    res.set('Cache-Control', 'no-store');
+    res.set('Pragma', 'no-cache');
+    stagingDisplay = await stagingOtpAuthService.authorizeOtpDisplay({
+      headers: req.headers,
+      method: 'POST',
+      routePath: '/auth/send-otp',
+      identifier,
+      intent,
+      otp,
+    });
+  }
+
+  const returnOtp = allowDevOtp || Boolean(stagingDisplay?.authorized && stagingDisplay.otp);
+  if (returnOtp) {
+    res.set('Cache-Control', 'no-store');
+    res.set('Pragma', 'no-cache');
+  }
+
   res.json({
     success: true,
-    ...(allowDevOtp ? { otp } : {}),
+    ...(returnOtp ? { otp: allowDevOtp ? otp : stagingDisplay.otp } : {}),
+    ...(stagingHeadersPresent
+      ? {
+          stagingOtpAuthorized: Boolean(stagingDisplay?.authorized),
+          ...(stagingDisplay?.notice ? { stagingOtpNotice: stagingDisplay.notice } : {}),
+        }
+      : {}),
     expiresInSeconds: env.otpExpiresMinutes * 60,
     cooldownSeconds: env.otpResendCooldownSeconds,
     message: 'Verification code sent',
@@ -359,4 +387,78 @@ const logout = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Logged out' });
 });
 
-module.exports = { loginWithPassword, oauthLogin, oauthRegister, sendOtp, verifyOtp, refresh, logout };
+const enrollStagingOtpTester = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Pragma', 'no-cache');
+  const result = await stagingOtpAuthService.redeemEnrollmentCode({
+    enrollmentCode: req.body.enrollmentCode,
+  });
+  if (!result.ok) {
+    if (result.status === 404) {
+      throw new ApiError(404, 'Route not found', 'ROUTE_NOT_FOUND');
+    }
+    throw new ApiError(result.status, 'Staging tester enrollment failed', result.code);
+  }
+  res.json({
+    success: true,
+    sessionId: result.sessionId,
+    deviceId: result.deviceId,
+    sessionSecret: result.sessionSecret,
+    allowedIdentifiers: result.allowedIdentifiers,
+    expiresAt: result.expiresAt,
+    expiresInSeconds: result.expiresInSeconds,
+  });
+});
+
+const stagingOtpTesterStatus = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Pragma', 'no-cache');
+  const result = await stagingOtpAuthService.getSessionStatus({
+    headers: req.headers,
+    method: 'POST',
+    routePath: '/auth/staging-otp/status',
+  });
+  if (!result.ok) {
+    if (result.status === 404) {
+      throw new ApiError(404, 'Route not found', 'ROUTE_NOT_FOUND');
+    }
+    throw new ApiError(result.status, 'Staging tester session is not active', result.code);
+  }
+  res.json({
+    success: true,
+    active: true,
+    allowedIdentifiers: result.allowedIdentifiers,
+    expiresAt: result.expiresAt,
+    remainingSeconds: result.remainingSeconds,
+  });
+});
+
+const logoutStagingOtpTester = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Pragma', 'no-cache');
+  const result = await stagingOtpAuthService.revokeSessionByRequest({
+    headers: req.headers,
+    method: 'POST',
+    routePath: '/auth/staging-otp/logout',
+  });
+  if (!result.ok) {
+    if (result.status === 404) {
+      throw new ApiError(404, 'Route not found', 'ROUTE_NOT_FOUND');
+    }
+    throw new ApiError(result.status, 'Staging tester session is not active', result.code);
+  }
+  res.json({ success: true, revoked: true });
+});
+
+module.exports = {
+  loginWithPassword,
+  oauthLogin,
+  oauthRegister,
+  sendOtp,
+  verifyOtp,
+  refresh,
+  logout,
+  enrollStagingOtpTester,
+  stagingOtpTesterStatus,
+  logoutStagingOtpTester,
+};

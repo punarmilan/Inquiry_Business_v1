@@ -107,8 +107,16 @@ for (const [name, extra] of Object.entries(mon.services)) {
           MONITORING_METRICS_TOKEN: required('MONITORING_METRICS_TOKEN'),
         });
       }
-      if (name === 'mobile-backend' && !enableOllama) {
-        app.environment.OLLAMA_BASE_URL = required('OLLAMA_BASE_URL');
+      if (name === 'mobile-backend') {
+        app.environment.APP_ENV = stage;
+        if (stage === 'staging') {
+          app.environment.STAGING_OTP_DISPLAY_ENABLED = '${STAGING_OTP_DISPLAY_ENABLED:-false}';
+          app.environment.STAGING_OTP_DISPLAY_KEY = '${STAGING_OTP_DISPLAY_KEY:-}';
+          app.environment.STAGING_OTP_ALLOWED_IDENTIFIERS = '${STAGING_OTP_ALLOWED_IDENTIFIERS:-}';
+        }
+        if (!enableOllama) {
+          app.environment.OLLAMA_BASE_URL = required('OLLAMA_BASE_URL');
+        }
       }
     }
   }

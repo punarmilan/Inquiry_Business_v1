@@ -1,0 +1,84 @@
+# Root .easignore for InquiryExperts EAS builds.
+# Note: in EAS CLI this file replaces .gitignore during archive creation, so all
+# secret, native-build, local-tool, backend, and VPS paths must be listed explicitly.
+
+# Environment files & secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+# Keys, certificates, signing credentials & backups
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pfx
+*.key
+*.pem
+*.mobileprovision
+credentials.json
+keystore.properties
+**/credentials/
+**/*.bak
+**/*.enc
+**/*.archive
+**/*.archive.gz
+**/*.dump
+
+# Dependencies, build artifacts & caches (installed fresh on EAS builders)
+node_modules/
+**/node_modules/
+.expo/
+**/.expo/
+dist/
+**/dist/
+web-build/
+**/web-build/
+expo-env.d.ts
+*.tsbuildinfo
+*.apk
+*.aab
+*.orig.*
+.kotlin/
+android/
+ios/
+**/android/
+**/ios/
+
+# Logs, local tooling, archives & temp data
+*.log
+**/*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.zip
+**/*.zip
+.build-tools/
+.claude/
+.github/
+.idea/
+.local-mongo/
+.metro-health-check*
+.serena/
+artifacts/
+platform-tools/
+tmp/
+**/tmp/
+
+# Non-mobile parts of the monorepo (never needed by EAS mobile builds)
+deploy/
+docs/
+monitoring/
+nginx/
+packages/
+scripts/
+website/
+mobile/backend/
+mobile/frontend/tests/
+mobile/frontend/-w
+docker-compose*.yml
+*.md
+login-ui-check.png
+premium-ui.json

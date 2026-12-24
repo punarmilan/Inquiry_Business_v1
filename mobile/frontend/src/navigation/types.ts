@@ -9,7 +9,7 @@ export type AuthStackParamList = {
   Onboarding: { force?: boolean } | undefined;
   Splash: undefined;
   PhoneEntry: undefined;
-  OtpVerification: { demoOtp?: string };
+  OtpVerification: { demoOtp?: string } | undefined;
   ProfileSetup: { prefillName?: string; prefillEmail?: string } | undefined;
   LegalDocument: { document: 'terms' | 'privacy' };
 };

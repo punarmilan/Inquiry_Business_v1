@@ -51,6 +51,47 @@ verify_staging_isolation() {
   }
 }
 
+verify_allowlist_sync() {
+  local expected_raw="${1:-}"
+  local runtime_raw
+  runtime_raw=$(awk -F= '$1=="STAGING_OTP_ALLOWED_IDENTIFIERS"{sub(/^[^=]*=/,""); print; exit}' "$RUNTIME_ENV")
+  local receiver_raw="$expected_raw"
+  if [[ -z "$receiver_raw" && -f "$STAGING_DIR/otp-allowed-identifiers" ]]; then
+    receiver_raw=$(<"$STAGING_DIR/otp-allowed-identifiers")
+  fi
+  if [[ -z "$runtime_raw" || -z "$receiver_raw" ]]; then
+    return 0
+  fi
+  python3 - "$runtime_raw" "$receiver_raw" <<'PY'
+import re, sys
+
+def norm_set(raw):
+    out = set()
+    for part in str(raw or "").split(","):
+        v = part.strip()
+        if not v:
+            continue
+        if "*" in v:
+            raise SystemExit("ERROR: Wildcard forbidden in staging OTP allowlist.")
+        if "@" in v:
+            out.add(v.lower())
+        else:
+            c = re.sub(r"[\s\-()]", "", v)
+            if re.fullmatch(r"\+91\d{10}", c):
+                out.add(c)
+            elif re.fullmatch(r"\d{10}", c):
+                out.add("+91" + c)
+            elif re.fullmatch(r"91\d{10}", c):
+                out.add("+" + c)
+            else:
+                out.add(c)
+    return out
+
+if norm_set(sys.argv[1]) != norm_set(sys.argv[2]):
+    raise SystemExit("ERROR: Allowlist mismatch between runtime.env STAGING_OTP_ALLOWED_IDENTIFIERS and /etc/inquiry/staging/otp-allowed-identifiers.")
+PY
+}
+
 resolve_receiver_image() {
   local allow_existing_fallback="${1:-false}"
   local img=""
@@ -79,6 +120,7 @@ case "$MODE" in
       echo "ERROR: Missing or symlinked compose/receiver file next to installer." >&2; exit 1;
     }
     verify_staging_isolation
+    verify_allowlist_sync "$ALLOWLIST"
 
     WEBHOOK_SECRET=$(awk -F= '$1=="OTP_WEBHOOK_SECRET"{sub(/^[^=]*=/,""); print; exit}' "$RUNTIME_ENV")
     [[ ${#WEBHOOK_SECRET} -ge 32 ]] || {
@@ -160,8 +202,94 @@ case "$MODE" in
     echo "STAGING_OTP_RECEIVER_REMOVED"
     ;;
 
+  enroll-tester)
+    LABEL="${2:-}"
+    IDS="${3:-}"
+    SESSION_HOURS="${4:-24}"
+    ENROLL_MINUTES="${5:-15}"
+    [[ -n "$LABEL" && -n "$IDS" ]] || {
+      echo "Usage: $0 enroll-tester <label> <comma-separated-allowlisted-ids> [session-hours=24] [enroll-minutes=15]" >&2
+      exit 64
+    }
+    verify_staging_isolation
+    verify_allowlist_sync
+    python3 -c 'import json,sys; print(json.dumps({"label":sys.argv[1],"identifiers":sys.argv[2],"sessionHours":float(sys.argv[3]),"enrollMinutes":float(sys.argv[4])}))' \
+      "$LABEL" "$IDS" "$SESSION_HOURS" "$ENROLL_MINUTES" | \
+      docker exec -i ie-staging-mobile-backend-1 node -e '
+        const mongoose = require("mongoose");
+        const svc = require("/app/src/services/stagingOtpAuthService");
+        let raw = "";
+        process.stdin.on("data", (c) => { raw += c; });
+        process.stdin.on("end", async () => {
+          const input = JSON.parse(raw);
+          await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 5000 });
+          try {
+            const res = await svc.createEnrollmentRecord({
+              label: input.label,
+              identifiers: input.identifiers,
+              sessionHours: input.sessionHours,
+              enrollMinutes: input.enrollMinutes,
+            });
+            process.stdout.write(JSON.stringify(res, null, 2) + "\n");
+          } finally {
+            await mongoose.disconnect();
+          }
+        });
+      '
+    ;;
+
+  list-testers)
+    verify_staging_isolation
+    docker exec ie-staging-mobile-backend-1 node -e '
+      const mongoose = require("mongoose");
+      const svc = require("/app/src/services/stagingOtpAuthService");
+      (async () => {
+        await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 5000 });
+        try {
+          const db = mongoose.connection.db;
+          const enrollments = await db.collection(svc.TESTERS_COLLECTION)
+            .find({}, { projection: { tokenHash: 0 } })
+            .sort({ createdAt: -1 })
+            .limit(50)
+            .toArray();
+          const sessions = await db.collection(svc.SESSIONS_COLLECTION)
+            .find({}, { projection: { secretEnc: 0 } })
+            .sort({ createdAt: -1 })
+            .limit(50)
+            .toArray();
+          process.stdout.write(JSON.stringify({ enrollments, sessions }, null, 2) + "\n");
+        } finally {
+          await mongoose.disconnect();
+        }
+      })();
+    '
+    ;;
+
+  revoke-tester)
+    TARGET="${2:-}"
+    [[ -n "$TARGET" ]] || { echo "Usage: $0 revoke-tester <label-or-sessionId>" >&2; exit 64; }
+    verify_staging_isolation
+    python3 -c 'import json,sys; print(json.dumps({"target":sys.argv[1]}))' "$TARGET" | \
+      docker exec -i ie-staging-mobile-backend-1 node -e '
+        const mongoose = require("mongoose");
+        const svc = require("/app/src/services/stagingOtpAuthService");
+        let raw = "";
+        process.stdin.on("data", (c) => { raw += c; });
+        process.stdin.on("end", async () => {
+          const input = JSON.parse(raw);
+          await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 5000 });
+          try {
+            const res = await svc.revokeTesterByLabelOrSession({ target: input.target });
+            process.stdout.write(JSON.stringify(res) + "\n");
+          } finally {
+            await mongoose.disconnect();
+          }
+        });
+      '
+    ;;
+
   *)
-    echo "Usage: $0 install <allowlist> | retrieve <identifier> | status | remove" >&2
+    echo "Usage: $0 install <allowlist> | retrieve <identifier> | status | remove | enroll-tester <label> <ids> [hours] [mins] | list-testers | revoke-tester <label-or-sessionId>" >&2
     exit 64
     ;;
 esac

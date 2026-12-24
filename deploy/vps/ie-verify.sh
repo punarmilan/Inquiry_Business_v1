@@ -220,7 +220,14 @@ if stage == "staging":
 else:
     ok_otp = otp_provider in ("msg91", "twilio", "webhook") or (otp_provider == "dreamz" and dreamz_enabled == "true")
     add("OTP provider configuration", "PASS" if ok_otp else "FAIL", f"provider={otp_provider or 'MISSING'}, dreamz_enabled={dreamz_enabled}")
-add("Raw OTP exposure protection", "PASS" if dev_otp != "true" and mob_env.get("NODE_ENV") == "production" else "FAIL", f"NODE_ENV={mob_env.get('NODE_ENV')}, OTP_DEV_RESPONSE_ENABLED={dev_otp}")
+staging_display = (mob_env.get("STAGING_OTP_DISPLAY_ENABLED") or "false").strip().lower() == "true"
+staging_display_key_set = bool((mob_env.get("STAGING_OTP_DISPLAY_KEY") or "").strip())
+app_env = (mob_env.get("APP_ENV") or "").strip().lower()
+if stage == "production":
+    otp_safe = dev_otp != "true" and mob_env.get("NODE_ENV") == "production" and not staging_display and not staging_display_key_set
+else:
+    otp_safe = dev_otp != "true" and mob_env.get("NODE_ENV") == "production" and (not staging_display or app_env == "staging")
+add("Raw OTP exposure protection", "PASS" if otp_safe else "FAIL", f"NODE_ENV={mob_env.get('NODE_ENV')}, APP_ENV={app_env or 'UNSET'}, OTP_DEV_RESPONSE_ENABLED={dev_otp}, STAGING_OTP_DISPLAY_ENABLED={staging_display}")
 
 # 14. Online payment / Razorpay configuration & webhook protection
 online_payments = (mob_env.get("ONLINE_PAYMENTS_ENABLED") or "false").strip().lower() == "true"

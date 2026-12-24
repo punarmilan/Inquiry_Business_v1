@@ -29,7 +29,9 @@ import { AuthStackParamList } from '../../navigation/types';
 import { uiIllustration } from '../../utils/uiIllustrations';
 import { signInWithGoogle } from '../../services/socialAuth';
 import { isValidIndianPhoneDigits, sanitizeIndianPhoneInput } from '../../utils/phoneValidation';
-import { ApiRequestError } from '../../services/api';
+import { ApiRequestError, API_BASE_URL } from '../../services/api';
+import { isAllowedStagingApiOrigin } from '../../services/stagingTesterStorage';
+import { StagingTesterModal } from '../../components/StagingTesterModal';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'PhoneEntry'>;
 type SocialIcon = 'google' | 'facebook' | 'apple';
@@ -87,6 +89,8 @@ export const PhoneEntryScreen: React.FC<Props> = ({ navigation }) => {
   const [oauthLoading, setOauthLoading] = useState<'google' | 'facebook' | null>(null);
   const [oauthPrefill, setOauthPrefill] = useState<{ name: string; email: string } | null>(null);
   const [error, setError] = useState('');
+  const [stagingModalVisible, setStagingModalVisible] = useState(false);
+  const showStagingTesterUi = isAllowedStagingApiOrigin(API_BASE_URL);
 
   const inputRef = useRef<TextInput>(null);
   const passwordInputRef = useRef<TextInput>(null);
@@ -208,8 +212,9 @@ export const PhoneEntryScreen: React.FC<Props> = ({ navigation }) => {
     setOauthPrefill(null);
 
     try {
-      const { demoOtp } = await requestOtp({ phone: `+91${digits}` });
-      navigation.navigate('OtpVerification', { demoOtp });
+      await requestOtp({ phone: `+91${digits}` });
+      // Never place OTPs in navigation route params.
+      navigation.navigate('OtpVerification');
     } catch (e) {
       const message = authErrorMessage(e, 'Could not send OTP. Try again.');
       setError(
@@ -230,8 +235,9 @@ export const PhoneEntryScreen: React.FC<Props> = ({ navigation }) => {
     setOauthPrefill(null);
 
     try {
-      const { demoOtp } = await requestOtp({ email: emailValue });
-      navigation.navigate('OtpVerification', { demoOtp });
+      await requestOtp({ email: emailValue });
+      // Never place OTPs in navigation route params.
+      navigation.navigate('OtpVerification');
     } catch (e) {
       const message = authErrorMessage(e, 'Could not send OTP. Try again.');
       setError(
@@ -335,27 +341,44 @@ export const PhoneEntryScreen: React.FC<Props> = ({ navigation }) => {
               />
             </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Change language"
-              onPress={handleLanguageToggle}
-              style={({ pressed }) => [
-                styles.languagePill,
-                pressed && baseStyles.pressed,
-              ]}
-            >
-              <MaterialCommunityIcons
-                name="web"
-                size={styles.metrics.languageIcon}
-                color="#073B3E"
-              />
-              <Text style={styles.languageText}>{String(language || 'en').toUpperCase()}</Text>
-              <MaterialCommunityIcons
-                name="chevron-down"
-                size={styles.metrics.languageChevron}
-                color="#073B3E"
-              />
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {showStagingTesterUi ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Staging tester access"
+                  onPress={() => setStagingModalVisible(true)}
+                  style={({ pressed }) => [
+                    styles.languagePill,
+                    { minWidth: 56, paddingHorizontal: 12 },
+                    pressed && baseStyles.pressed,
+                  ]}
+                >
+                  <MaterialCommunityIcons name="shield-key-outline" size={18} color="#073B3E" />
+                  <Text style={styles.languageText}>QA</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Change language"
+                onPress={handleLanguageToggle}
+                style={({ pressed }) => [
+                  styles.languagePill,
+                  pressed && baseStyles.pressed,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="web"
+                  size={styles.metrics.languageIcon}
+                  color="#073B3E"
+                />
+                <Text style={styles.languageText}>{String(language || 'en').toUpperCase()}</Text>
+                <MaterialCommunityIcons
+                  name="chevron-down"
+                  size={styles.metrics.languageChevron}
+                  color="#073B3E"
+                />
+              </Pressable>
+            </View>
           </View>
 
           <View style={[styles.locationCard, appearance.header]}>
@@ -644,6 +667,9 @@ export const PhoneEntryScreen: React.FC<Props> = ({ navigation }) => {
           </Animated.View>
         </View>
       </ImageBackground>
+      {showStagingTesterUi ? (
+        <StagingTesterModal visible={stagingModalVisible} onClose={() => setStagingModalVisible(false)} />
+      ) : null}
     </ScreenContainer>
   );
 };

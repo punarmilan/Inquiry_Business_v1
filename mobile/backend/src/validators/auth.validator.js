@@ -67,6 +67,20 @@ const refreshSchema = Joi.object({
   params: Joi.object({}),
 });
 
+const stagingOtpEnrollSchema = Joi.object({
+  body: Joi.object({
+    enrollmentCode: Joi.string().trim().pattern(/^ie_stg_[A-Za-z0-9_-]{32,128}$/).required(),
+  }).required(),
+  query: Joi.object({}),
+  params: Joi.object({}),
+});
+
+const stagingOtpEmptySchema = Joi.object({
+  body: Joi.object({}).optional(),
+  query: Joi.object({}),
+  params: Joi.object({}),
+});
+
 module.exports = {
   loginWithPasswordSchema,
   oauthLoginSchema,
@@ -74,4 +88,6 @@ module.exports = {
   sendOtpSchema,
   verifyOtpSchema,
   refreshSchema,
+  stagingOtpEnrollSchema,
+  stagingOtpEmptySchema,
 };

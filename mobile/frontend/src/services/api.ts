@@ -27,6 +27,14 @@ import type { OfferCardDesign } from '../config/offerCardDesigner';
 import type { OfferSticker } from '../config/offerStickers';
 import type { UIRuntimeFetchOptions, UIRuntimeHTTPResponse } from '../types/dynamicUI';
 import { UI_RENDERER_VERSION } from '../types/dynamicUI';
+import {
+  buildStagingOtpHeaders,
+  clearStagingTesterSession,
+  isAllowedStagingApiOrigin,
+  normalizeStagingIdentifier,
+  saveStagingTesterSession,
+  type StagingTesterSession,
+} from './stagingTesterStorage';
 
 const API_PORT = 5000;
 
@@ -107,6 +115,7 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   accessToken?: string;
+  extraHeaders?: Record<string, string>;
   query?: object;
   silent?: boolean;
   signal?: AbortSignal;
@@ -215,7 +224,7 @@ const rawFetch = async (path: string, options: RequestOptions) => {
   if (options.signal?.aborted) abort();
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs || ((options.method || 'GET') === 'GET' ? 15000 : 90000));
   const init = { signal: controller.signal, method: options.method ?? 'GET',
-    headers: { 'Content-Type': 'application/json', ...(options.accessToken ? { Authorization: 'Bearer ' + options.accessToken } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(options.extraHeaders || {}), ...(options.accessToken ? { Authorization: 'Bearer ' + options.accessToken } : {}) },
     body: options.body ? JSON.stringify(options.body) : undefined };
   try {
     const primaryBase = useLocalhostFallback ? LOCALHOST_API_BASE_URL : API_BASE_URL;
@@ -475,11 +484,121 @@ export const updateAdminCategory = (accessToken: string, key: string, category: 
 // (accounts are always created phone-first), see authController.sendOtp/verifyOtp.
 export type AuthIdentifier = { phone: string; email?: undefined } | { phone?: undefined; email: string };
 
-export const sendOtp = (identifier: AuthIdentifier, intent: 'login' | 'register' = 'login') =>
-  request<{ success: true; otp?: string; expiresInSeconds?: number; cooldownSeconds?: number; message: string }>('/auth/send-otp', {
+export const sendOtp = async (identifier: AuthIdentifier, intent: 'login' | 'register' = 'login') => {
+  const rawIdentifier = identifier.email ?? identifier.phone ?? '';
+  const extraHeaders = await buildStagingOtpHeaders({
+    apiBaseUrl: API_BASE_URL,
+    method: 'POST',
+    routePath: '/auth/send-otp',
+    intent,
+    identifier: normalizeStagingIdentifier(rawIdentifier),
+    onlyIfIdentifierAllowed: true,
+  });
+  return request<{
+    success: true;
+    otp?: string;
+    stagingOtpAuthorized?: boolean;
+    stagingOtpNotice?: string;
+    expiresInSeconds?: number;
+    cooldownSeconds?: number;
+    message: string;
+  }>('/auth/send-otp', {
     method: 'POST',
     body: { ...identifier, intent },
+    ...(extraHeaders ? { extraHeaders } : {}),
   });
+};
+
+export const enrollStagingOtpTester = async (enrollmentCode: string): Promise<StagingTesterSession> => {
+  if (!isAllowedStagingApiOrigin(API_BASE_URL)) {
+    throw new ApiRequestError(404, 'Staging tester enrollment is not available on this host.', 'ROUTE_NOT_FOUND');
+  }
+  const res = await request<{
+    success: true;
+    sessionId: string;
+    deviceId: string;
+    sessionSecret: string;
+    allowedIdentifiers: string[];
+    expiresAt: string;
+    expiresInSeconds: number;
+  }>('/auth/staging-otp/enroll', {
+    method: 'POST',
+    body: { enrollmentCode },
+    silent: true,
+  });
+  await saveStagingTesterSession(API_BASE_URL, {
+    sessionId: res.sessionId,
+    deviceId: res.deviceId,
+    sessionSecret: res.sessionSecret,
+    allowedIdentifiers: res.allowedIdentifiers,
+    expiresAt: res.expiresAt,
+  });
+  return {
+    sessionId: res.sessionId,
+    deviceId: res.deviceId,
+    sessionSecret: res.sessionSecret,
+    allowedIdentifiers: res.allowedIdentifiers,
+    expiresAt: res.expiresAt,
+    apiOrigin: new URL(API_BASE_URL).origin,
+  };
+};
+
+export const checkStagingOtpTesterStatus = async () => {
+  if (!isAllowedStagingApiOrigin(API_BASE_URL)) {
+    throw new ApiRequestError(404, 'Staging tester access is not available on this host.', 'ROUTE_NOT_FOUND');
+  }
+  const extraHeaders = await buildStagingOtpHeaders({
+    apiBaseUrl: API_BASE_URL,
+    method: 'POST',
+    routePath: '/auth/staging-otp/status',
+  });
+  if (!extraHeaders) {
+    throw new ApiRequestError(401, 'No active staging tester session on this device.', 'STAGING_TESTER_UNAUTHORIZED');
+  }
+  try {
+    return await request<{
+      success: true;
+      active: boolean;
+      allowedIdentifiers: string[];
+      expiresAt: string;
+      remainingSeconds: number;
+    }>('/auth/staging-otp/status', {
+      method: 'POST',
+      body: {},
+      extraHeaders,
+      silent: true,
+    });
+  } catch (err) {
+    if (err instanceof ApiRequestError && (err.status === 401 || err.status === 404)) {
+      await clearStagingTesterSession();
+    }
+    throw err;
+  }
+};
+
+export const logoutStagingOtpTester = async () => {
+  if (!isAllowedStagingApiOrigin(API_BASE_URL)) {
+    await clearStagingTesterSession();
+    return;
+  }
+  const extraHeaders = await buildStagingOtpHeaders({
+    apiBaseUrl: API_BASE_URL,
+    method: 'POST',
+    routePath: '/auth/staging-otp/logout',
+  });
+  try {
+    if (extraHeaders) {
+      await request<{ success: true; revoked: boolean }>('/auth/staging-otp/logout', {
+        method: 'POST',
+        body: {},
+        extraHeaders,
+        silent: true,
+      });
+    }
+  } finally {
+    await clearStagingTesterSession();
+  }
+};
 
 export const verifyOtp = (identifier: AuthIdentifier, otp: string, intent: 'login' | 'register' = 'login') =>
   request<{ success: true; user: BackendUser; isNewUser: boolean } & TokenPair>('/auth/verify-otp', {

@@ -164,6 +164,12 @@ interface AppContextValue {
   /** The phone number or email the current OTP flow (send/resend/verify) is for. */
   authIdentifierValue: string;
   authIdentifierType: 'phone' | 'email';
+  authIntent: 'login' | 'register';
+  /** Transient in-memory staging OTP hint; never persisted or placed in navigation params. */
+  stagingOtpHint: { otp: string; identifier: string; intent: 'login' | 'register'; expiresAtMs: number } | null;
+  otpCooldownSeconds: number;
+  stagingOtpNotice: string | null;
+  clearStagingOtpHint: () => void;
   accessToken: string | null;
   businesses: Business[];
   businessAccessLoading: boolean;
@@ -173,8 +179,27 @@ interface AppContextValue {
   loginWithPassword: (identifier: AuthIdentifier, password: string) => Promise<void>;
   loginWithOAuth: (provider: OAuthProvider, token: string) => Promise<void>;
   registerWithOAuth: (provider: OAuthProvider, token: string, phone: string, email: string, accountType: AccountType) => Promise<void>;
-  requestOtp: (identifier: AuthIdentifier) => Promise<{ demoOtp?: string }>;
-  startRegistration: (phone: string, profile: ProfilePayload) => Promise<{ demoOtp?: string }>;
+  requestOtp: (identifier: AuthIdentifier) => Promise<{
+    demoOtp?: string;
+    expiresInSeconds?: number;
+    cooldownSeconds?: number;
+    stagingOtpAuthorized?: boolean;
+    stagingOtpNotice?: string;
+  }>;
+  startRegistration: (phone: string, profile: ProfilePayload) => Promise<{
+    demoOtp?: string;
+    expiresInSeconds?: number;
+    cooldownSeconds?: number;
+    stagingOtpAuthorized?: boolean;
+    stagingOtpNotice?: string;
+  }>;
+  resendOtp: () => Promise<{
+    demoOtp?: string;
+    expiresInSeconds?: number;
+    cooldownSeconds?: number;
+    stagingOtpAuthorized?: boolean;
+    stagingOtpNotice?: string;
+  }>;
   confirmOtp: (otp: string) => Promise<void>;
   updateProfile: (profile: ProfilePayload) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -225,6 +250,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authIdentifierValue, setAuthIdentifierValue] = useState('');
   const [authIdentifierType, setAuthIdentifierType] = useState<'phone' | 'email'>('phone');
+  const [authIntent, setAuthIntent] = useState<'login' | 'register'>('login');
+  const [stagingOtpHint, setStagingOtpHint] = useState<{
+    otp: string;
+    identifier: string;
+    intent: 'login' | 'register';
+    expiresAtMs: number;
+  } | null>(null);
+  const [otpCooldownSeconds, setOtpCooldownSeconds] = useState(30);
+  const [stagingOtpNotice, setStagingOtpNotice] = useState<string | null>(null);
+  const resendInFlightRef = useRef(false);
   const [tokens, setTokens] = useState<TokenPair | null>(null);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [businessAccessLoading, setBusinessAccessLoading] = useState(false);
@@ -343,29 +378,109 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setWelcome({ name: user.name, isNewUser: true });
   }, []);
 
-  const requestOtp = useCallback(async (identifier: AuthIdentifier) => {
-    setAuthIdentifierValue(identifier.phone ?? identifier.email ?? '');
-    setAuthIdentifierType(identifier.email ? 'email' : 'phone');
-    setPendingRegistrationProfile(null);
-    const res = await apiSendOtp(identifier, 'login');
-    return { demoOtp: res.otp };
+  const clearStagingOtpHint = useCallback(() => {
+    setStagingOtpHint(null);
+    setStagingOtpNotice(null);
   }, []);
 
-  const startRegistration = useCallback(async (phone: string, profile: ProfilePayload) => {
-    setAuthIdentifierValue(phone);
-    setAuthIdentifierType('phone');
-    setPendingRegistrationProfile(profile);
-    const res = await apiSendOtp({ phone }, 'register');
-    return { demoOtp: res.otp };
-  }, []);
+  const applyOtpSendResult = useCallback(
+    (
+      identifierStr: string,
+      intent: 'login' | 'register',
+      res: {
+        otp?: string;
+        expiresInSeconds?: number;
+        cooldownSeconds?: number;
+        stagingOtpAuthorized?: boolean;
+        stagingOtpNotice?: string;
+      }
+    ) => {
+      const expiresInSeconds =
+        typeof res.expiresInSeconds === 'number' && res.expiresInSeconds > 0 ? res.expiresInSeconds : 300;
+      const cooldownSeconds =
+        typeof res.cooldownSeconds === 'number' && res.cooldownSeconds >= 0 ? res.cooldownSeconds : 30;
+      setOtpCooldownSeconds(cooldownSeconds);
+      setStagingOtpNotice(res.stagingOtpNotice || null);
+      if (res.otp) {
+        setStagingOtpHint({
+          otp: res.otp,
+          identifier: identifierStr,
+          intent,
+          expiresAtMs: Date.now() + expiresInSeconds * 1000,
+        });
+      } else {
+        setStagingOtpHint(null);
+      }
+      return {
+        demoOtp: res.otp,
+        expiresInSeconds,
+        cooldownSeconds,
+        stagingOtpAuthorized: res.stagingOtpAuthorized,
+        stagingOtpNotice: res.stagingOtpNotice,
+      };
+    },
+    []
+  );
+
+  const requestOtp = useCallback(
+    async (identifier: AuthIdentifier) => {
+      const identifierStr = identifier.phone ?? identifier.email ?? '';
+      setAuthIdentifierValue(identifierStr);
+      setAuthIdentifierType(identifier.email ? 'email' : 'phone');
+      setAuthIntent('login');
+      setPendingRegistrationProfile(null);
+      clearStagingOtpHint();
+      const res = await apiSendOtp(identifier, 'login');
+      return applyOtpSendResult(identifierStr, 'login', res);
+    },
+    [applyOtpSendResult, clearStagingOtpHint]
+  );
+
+  const startRegistration = useCallback(
+    async (phone: string, profile: ProfilePayload) => {
+      setAuthIdentifierValue(phone);
+      setAuthIdentifierType('phone');
+      setAuthIntent('register');
+      setPendingRegistrationProfile(profile);
+      clearStagingOtpHint();
+      const res = await apiSendOtp({ phone }, 'register');
+      return applyOtpSendResult(phone, 'register', res);
+    },
+    [applyOtpSendResult, clearStagingOtpHint]
+  );
+
+  const resendOtp = useCallback(async () => {
+    if (resendInFlightRef.current) {
+      throw new Error('OTP resend is already in progress.');
+    }
+    const intent: 'login' | 'register' = pendingRegistrationProfile ? 'register' : authIntent;
+    if (!authIdentifierValue) {
+      throw new Error('Missing phone number or email for OTP resend.');
+    }
+    if (authIdentifierType === 'email' && intent === 'register') {
+      throw new Error('Registration requires a phone number.');
+    }
+    resendInFlightRef.current = true;
+    // Clear any previously displayed OTP immediately; replace only after authorized delivery.
+    clearStagingOtpHint();
+    try {
+      const identifier: AuthIdentifier =
+        authIdentifierType === 'email' ? { email: authIdentifierValue } : { phone: authIdentifierValue };
+      const res = await apiSendOtp(identifier, intent);
+      return applyOtpSendResult(authIdentifierValue, intent, res);
+    } finally {
+      resendInFlightRef.current = false;
+    }
+  }, [applyOtpSendResult, authIdentifierType, authIdentifierValue, authIntent, clearStagingOtpHint, pendingRegistrationProfile]);
 
   const confirmOtp = useCallback(
     async (otp: string) => {
       const isNewUser = !!pendingRegistrationProfile;
-      const intent = isNewUser ? 'register' : 'login';
+      const intent: 'login' | 'register' = isNewUser ? 'register' : authIntent;
       const identifier: AuthIdentifier =
         authIdentifierType === 'email' ? { email: authIdentifierValue } : { phone: authIdentifierValue };
       const res = await apiVerifyOtp(identifier, otp, intent);
+      clearStagingOtpHint();
       const nextTokens = { accessToken: res.accessToken, refreshToken: res.refreshToken };
       setAuthTokens(nextTokens);
       setTokens(nextTokens);
@@ -385,13 +500,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPendingRegistrationProfile(null);
       }
 
+      setAuthIntent('login');
       setNeedsRegistration(false);
       setIsAuthenticated(true);
       setAnnouncementSeen(false);
       // Read from `user` rather than state — setCurrentUser hasn't flushed yet.
       setWelcome({ name: user.name, isNewUser });
     },
-    [authIdentifierValue, authIdentifierType, pendingRegistrationProfile]
+    [authIdentifierValue, authIdentifierType, authIntent, clearStagingOtpHint, pendingRegistrationProfile]
   );
 
   const updateProfile = useCallback(
@@ -599,6 +715,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentUser(null);
     setAuthIdentifierValue('');
     setAuthIdentifierType('phone');
+    setAuthIntent('login');
+    setStagingOtpHint(null);
+    setStagingOtpNotice(null);
+    setOtpCooldownSeconds(30);
     setTokens(null);
     setBusinesses([]);
     setBusinessAccessLoading(false);
@@ -740,6 +860,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       currentUser,
       authIdentifierValue,
       authIdentifierType,
+      authIntent,
+      stagingOtpHint,
+      otpCooldownSeconds,
+      stagingOtpNotice,
+      clearStagingOtpHint,
       accessToken: tokens?.accessToken ?? null,
       businesses,
       businessAccessLoading,
@@ -750,6 +875,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       registerWithOAuth,
       requestOtp,
       startRegistration,
+      resendOtp,
       confirmOtp,
       updateProfile,
       refreshProfile,
@@ -787,6 +913,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       currentUser,
       authIdentifierValue,
       authIdentifierType,
+      authIntent,
+      stagingOtpHint,
+      otpCooldownSeconds,
+      stagingOtpNotice,
+      clearStagingOtpHint,
       tokens,
       businesses,
       businessAccessLoading,
@@ -797,6 +928,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       registerWithOAuth,
       requestOtp,
       startRegistration,
+      resendOtp,
       confirmOtp,
       updateProfile,
       refreshProfile,

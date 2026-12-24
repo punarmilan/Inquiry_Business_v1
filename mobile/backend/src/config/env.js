@@ -183,6 +183,10 @@ module.exports = {
   twilioFrom: process.env.TWILIO_FROM?.trim() || '',
   otpWebhookUrl: process.env.OTP_WEBHOOK_URL?.trim() || '',
   otpWebhookSecret: process.env.OTP_WEBHOOK_SECRET?.trim() || '',
+  appEnv: process.env.APP_ENV?.trim().toLowerCase() || '',
+  stagingOtpDisplayEnabled: parseBoolean(process.env.STAGING_OTP_DISPLAY_ENABLED, false),
+  stagingOtpDisplayKey: process.env.STAGING_OTP_DISPLAY_KEY?.trim() || '',
+  stagingOtpAllowedIdentifiers: process.env.STAGING_OTP_ALLOWED_IDENTIFIERS?.trim() || '',
   dreamzSmsEnabled: parseBoolean(process.env.DREAMZ_SMS_ENABLED, false),
   dreamzSmsUrl: process.env.DREAMZ_SMS_URL?.trim() || '',
   dreamzSmsUsername: process.env.DREAMZ_SMS_USERNAME?.trim() || '',
@@ -305,6 +309,23 @@ const assertProductionReadiness = (envVars = process.env) => {
 
   if (parseBoolean(envVars.OTP_DEV_RESPONSE_ENABLED, false)) {
     throw new Error('Production must not enable OTP_DEV_RESPONSE_ENABLED');
+  }
+
+  // Staging in-app OTP display must NEVER be enabled or keyed in production.
+  const stagingOtpAuthService = require('../services/stagingOtpAuthService');
+  const stagingDisplayRequested = parseBoolean(envVars.STAGING_OTP_DISPLAY_ENABLED, false);
+  const stagingDisplayKeyPresent = String(envVars.STAGING_OTP_DISPLAY_KEY || '').trim().length > 0;
+  const appEnv = String(envVars.APP_ENV || '').trim().toLowerCase();
+  if (stagingDisplayRequested) {
+    if (appEnv === 'production') {
+      throw new Error('Production must not enable STAGING_OTP_DISPLAY_ENABLED');
+    }
+    const stagingValidation = stagingOtpAuthService.validateStagingDisplayEnv(envVars);
+    if (!stagingValidation.ok) {
+      throw new Error(`Invalid STAGING_OTP_DISPLAY_ENABLED configuration: ${stagingValidation.issues.join('; ')}`);
+    }
+  } else if (stagingDisplayKeyPresent && appEnv !== 'staging') {
+    throw new Error('Production must not configure STAGING_OTP_DISPLAY_KEY');
   }
 
   const otpProvider = String(envVars.OTP_DELIVERY_PROVIDER || '').trim().toLowerCase();
