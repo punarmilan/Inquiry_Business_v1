@@ -286,8 +286,14 @@ save_failure_logs() {
   local fail_log="$log_dir/failed-$release_sha-$ts.log"
   {
     echo "=== FAILED RELEASE $stage $release_sha ($ts) ==="
-    docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json ps || true
-    docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json logs --no-color --tail 80 mobile-backend website-backend gateway 2>&1 \
+    docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json ps -a || true
+    local log_svcs=(mobile-backend website-backend gateway)
+    for opt_svc in prometheus grafana alertmanager metrics-collector; do
+      if grep -q "\"$opt_svc\"" compose.vps.json; then
+        log_svcs+=("$opt_svc")
+      fi
+    done
+    docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json logs --no-color --tail 80 "${log_svcs[@]}" 2>&1 \
       | sed -E 's/(password|apikey|api_key|secret|token|authorization)=[^&[:space:]]+/\1=[REDACTED]/Ig; s/mongodb(\+srv)?:\/\/[^@[:space:]]+@/mongodb\1:\/\/[REDACTED]@/g' || true
   } > "$fail_log" 2>&1 || true
   chmod 600 "$fail_log"
@@ -305,9 +311,9 @@ rollback_app() {
     audit_event "failed" "no_rollback_target"
     return 1
   fi
-  echo "Rolling back $stage application containers to $rollback_target (database untouched)..." >&2
+  echo "Rolling back $stage application containers to $rollback_target (database and monitoring volumes untouched)..." >&2
   cd "$rollback_target"
-  if docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json up -d --wait --wait-timeout 300; then
+  if docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json up -d --remove-orphans --wait --wait-timeout 300; then
     ln -sfnT "$rollback_target" "$root/current"
     local rb_code
     rb_code=$(curl -sS --max-time 10 --noproxy '*' --resolve "api.$domain:$gateway_port:127.0.0.1" -o /dev/null -w '%{http_code}' "http://api.$domain:$gateway_port/health/ready" || echo "000")

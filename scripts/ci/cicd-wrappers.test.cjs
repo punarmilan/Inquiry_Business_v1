@@ -77,6 +77,8 @@ test('VPS shell wrappers enforce locking, secret safety, and fail-closed guards'
   assert.match(releaseSrc, /stale_release_rejected/);
   assert.match(releaseSrc, /last-known-good/);
   assert.match(releaseSrc, /rollback_app/);
+  assert.match(releaseSrc, /--remove-orphans/);
+  assert.doesNotMatch(releaseSrc, /down\s+-v|--volumes/);
 
   const verifySrc = fs.readFileSync(path.join(repoRoot, 'deploy/vps/ie-verify.sh'), 'utf8');
   assert.match(verifySrc, /===IE_VERIFY_JSON_BEGIN===/);
@@ -90,6 +92,8 @@ test('VPS shell wrappers enforce locking, secret safety, and fail-closed guards'
   const rbSrc = fs.readFileSync(path.join(repoRoot, 'deploy/vps/ie-rollback.sh'), 'utf8');
   assert.match(rbSrc, /previous-release/);
   assert.match(rbSrc, /releases_base/);
+  assert.match(rbSrc, /--remove-orphans/);
+  assert.doesNotMatch(rbSrc, /down\s+-v|--volumes/);
 
   const backupSrc = fs.readFileSync(path.join(repoRoot, 'deploy/vps/db-backup-restore.sh'), 'utf8');
   assert.match(backupSrc, /flock -w 120 9/);

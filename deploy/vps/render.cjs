@@ -152,7 +152,9 @@ if (enableOllama) {
 }
 
 if (enableMonitoring) {
-  // Lightweight resource-capped profile for shared 2 vCPU / 7.8 GiB VPS (608 MiB total limits, 0.75 vCPU cap).
+  // Measured Linux VPS profile: Grafana 13.4.0 binary is 480.6 MiB inside a 2.02 GB image;
+  // 512m / 0.75 vCPU / GOMEMLIMIT=300MiB avoids GC storms & startup throttling (peak 349 MiB, 0 OOM).
+  // Total monitoring limits: 256 + 512 + 64 + 96 = 928 MiB (1.25 vCPU burst cap; ~4% idle CPU).
   s.prometheus.mem_limit = '256m';
   s.prometheus.cpus = 0.25;
   s.prometheus.environment = { GOMEMLIMIT: '176MiB' };
@@ -167,19 +169,39 @@ if (enableMonitoring) {
     '--query.max-concurrency=4',
     '--query.timeout=15s',
   ];
+  s.prometheus.healthcheck = {
+    ...s.prometheus.healthcheck,
+    interval: '15s',
+    timeout: '5s',
+    retries: 5,
+    start_period: '30s',
+  };
   s.prometheus.networks = ['monitoring-private'];
 
-  s.grafana.mem_limit = '192m';
-  s.grafana.cpus = 0.25;
+  s.grafana.mem_limit = '512m';
+  s.grafana.cpus = 0.75;
   Object.assign(s.grafana.environment, {
-    GOMEMLIMIT: '140MiB',
+    GOMEMLIMIT: '300MiB',
     GF_UNIFIED_ALERTING_ENABLED: 'false',
     GF_ALERTING_ENABLED: 'false',
     GF_METRICS_ENABLED: 'false',
     GF_LOG_LEVEL: 'warn',
     GF_DATABASE_CACHE_MODE: 'private',
+    GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false',
+    GF_PLUGINS_PREINSTALL_DISABLED: 'true',
+    GF_SNAPSHOTS_ENABLED: 'false',
+    GF_PUBLIC_DASHBOARDS_ENABLED: 'false',
+    GF_RECORDING_RULES_ENABLED: 'false',
+    GF_LIVE_ENABLED: 'false',
     GF_SERVER_ROOT_URL: '${GRAFANA_ROOT_URL:-http://127.0.0.1:' + grafanaPort + '}',
   });
+  s.grafana.healthcheck = {
+    test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/health'],
+    interval: '15s',
+    timeout: '5s',
+    retries: 6,
+    start_period: '90s',
+  };
   s.grafana.ports = ['127.0.0.1:' + grafanaPort + ':3000'];
 
   s.alertmanager.mem_limit = '64m';
@@ -191,6 +213,13 @@ if (enableMonitoring) {
     '--storage.path=/alertmanager',
     '--data.retention=24h',
   ];
+  s.alertmanager.healthcheck = {
+    ...s.alertmanager.healthcheck,
+    interval: '15s',
+    timeout: '5s',
+    retries: 5,
+    start_period: '20s',
+  };
   s.alertmanager.networks = enableWebhook ? ['monitoring-private', 'monitoring-access'] : ['monitoring-private'];
   if (enableWebhook) {
     s.alertmanager.volumes.push(privateDir + '/notify-url:/run/secrets/notify-url:ro');
@@ -208,6 +237,13 @@ if (enableMonitoring) {
   s['metrics-collector'].image = s['mobile-backend'].image;
   s['metrics-collector'].mem_limit = '96m';
   s['metrics-collector'].cpus = 0.15;
+  s['metrics-collector'].healthcheck = {
+    ...s['metrics-collector'].healthcheck,
+    interval: '15s',
+    timeout: '5s',
+    retries: 5,
+    start_period: '20s',
+  };
   Object.assign(s['metrics-collector'].environment, {
     COLLECTOR_POLL_MS: '30000',
     RATE_LIMIT_REDIS_PASSWORD_FILE: '/run/secrets/ratelimit-password',

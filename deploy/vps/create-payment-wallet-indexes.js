@@ -88,8 +88,10 @@ async function run() {
     const plan = [];
 
     for (const target of TARGETS) {
-      if (!collections.has(target.collection)) {
-        console.log(`SKIP ${target.collection}.${target.name}: collection does not exist yet`);
+      const colExists = collections.has(target.collection);
+      if (!colExists) {
+        console.log(`CREATE ${target.collection}.${target.name}: collection does not exist yet (will initialize empty collection + unique partial index; 0 duplicates)`);
+        plan.push({ colExists: false, target });
         continue;
       }
       const col = db.collection(target.collection);
@@ -112,12 +114,20 @@ async function run() {
         throw new Error(`ABORT ${target.collection}.${target.name}: conflicting index name exists with a different key`);
       }
       console.log(`CREATE ${target.collection}.${target.name}: missing (0 duplicates)`);
-      plan.push({ col, target });
+      plan.push({ colExists: true, target });
     }
 
     if (opts.apply) {
-      for (const { col, target } of plan) {
-        const created = await col.createIndex(target.key, target.options);
+      for (const { colExists, target } of plan) {
+        if (!colExists) {
+          try {
+            await db.createCollection(target.collection);
+            console.log(`INITIALIZED_COLLECTION ${target.collection}`);
+          } catch (err) {
+            if (err?.code !== 48) throw err; // NamespaceExists is safe/idempotent
+          }
+        }
+        const created = await db.collection(target.collection).createIndex(target.key, target.options);
         console.log(`CREATED ${target.collection}.${created}`);
       }
       if (plan.length > 0) {

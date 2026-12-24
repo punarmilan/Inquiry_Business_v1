@@ -67,7 +67,7 @@ cd "$target_dir"
 dc() { docker compose -p "ie-$stage" --env-file "$envfile" --env-file images.env -f compose.vps.json "$@"; }
 dc config --quiet
 dc pull
-dc up -d --wait --wait-timeout 300
+dc up -d --remove-orphans --wait --wait-timeout 300
 dc exec -T gateway nginx -t
 
 domain=inquiry.business
